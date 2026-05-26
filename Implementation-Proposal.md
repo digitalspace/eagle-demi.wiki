@@ -163,8 +163,11 @@ Deploy [Docling](https://docling-project.github.io/docling/) as a dedicated Pyth
 ```mermaid
 flowchart TD
     EAGLE[eagle-api] -->|POST /extract<br/>multipart file| DOCLING[docling-service<br/>CPU-only pod]
-    DOCLING --> STD[Standard Pipeline<br/>Layout → Tesseract CLI → TableFormer]
-    STD --> CONF{confidence ≥ 0.70?}
+    DOCLING --> NATIVE{Text layer present?}
+    NATIVE -->|Yes| EXTRACT[Algorithmic extraction<br/>No OCR needed]
+    NATIVE -->|No| STD[OCR: Tesseract CLI<br/>+ Layout + TableFormer]
+    EXTRACT --> CONF{confidence ≥ 0.70?}
+    STD --> CONF
     CONF -->|Yes| OUT[Return chunks + metadata]
     CONF -->|No| GRANITE[Granite-Docling-258M<br/>Local VLM, CPU-only]
     GRANITE --> CONF2{confidence ≥ 0.70?}

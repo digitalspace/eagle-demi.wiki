@@ -121,7 +121,46 @@ These Typesense features solve additional DFL needs without custom code or exter
 
 ### Full-Text Content Search (document_chunks)
 
-Already working. `content-extract.js` pulls PDF text, chunks it, stores in `document_chunks` collection. Users search document content via the chunks collection, results link back to parent document.
+Docling outputs structured chunks → eagle-api transforms into Typesense-ready JSON → stored in MongoDB → synced to Typesense via Change Stream.
+
+**Typesense `document_chunks` collection schema:**
+
+```javascript
+{
+  name: 'document_chunks',
+  fields: [
+    { name: 'id', type: 'string' },
+    { name: 'documentId', type: 'string', reference: 'documents.id' },  // JOIN to parent
+    { name: 'content', type: 'string' },           // chunk text for full-text search
+    { name: 'pageNumber', type: 'int32', facet: true },
+    { name: 'chunkIndex', type: 'int32' },         // ordering within document
+    { name: 'heading', type: 'string', optional: true },  // section heading from Docling
+    { name: 'allowed_roles', type: 'string[]' },   // RBAC filter injection
+    { name: 'embedding', type: 'float[]', embed: {
+      from: ['content'],
+      model_config: { model_name: 'ts/e5-small' }  // auto-embedding, $0
+    }}
+  ]
+}
+```
+
+**Docling output → MongoDB document (per chunk):**
+
+```javascript
+// eagle-api transforms Docling HierarchicalChunker output:
+{
+  documentId: parentDoc._id,              // reference to parent Document
+  content: chunk.text,                    // plain text (Typesense indexes this)
+  pageNumber: chunk.meta.page,            // from Docling page metadata
+  chunkIndex: idx,                        // sequential within document
+  heading: chunk.meta.headings?.[0],      // top heading from hierarchy
+  allowed_roles: parentDoc.allowed_roles, // inherited from parent visibility
+  ocrMethod: chunk.meta.ocr_method,       // 'native' | 'tesseract' | 'granite-vlm' | 'gpt4-vlm'
+  confidence: chunk.meta.confidence,      // per-chunk confidence score
+}
+```
+
+Typesense auto-generates embeddings from `content` field — no external embedding API needed. JOINs via `documentId` reference let searches return parent document metadata (title, project, type) alongside chunk hits.
 
 ### Semantic Search (Future, No External AI)
 
@@ -223,11 +262,13 @@ Docling runs two pipelines, both CPU-only on our OpenShift cluster:
 
 | Mode | Pipeline | GPU? | Handles |
 |------|----------|------|---------|
-| **Standard** | `StandardPdfPipeline` + Tesseract CLI OCR + TableFormer | No (CPU) | ~90% of documents — born-digital, clean scans, typed text |
+| **Standard** | `StandardPdfPipeline` — text layer extraction first, Tesseract CLI OCR only for pages without extractable text, TableFormer for tables | No (CPU) | ~90% of documents — born-digital, clean scans, typed text |
 | **Local VLM** | `VlmPipeline` + Granite-Docling-258M (CPU, `granite_docling` preset) | No (CPU) | ~8% — complex layouts, multi-column, degraded scans |
 | **Remote VLM fallback** | `VlmPipeline` → Azure OpenAI GPT-4.1-mini vision (remote) | Azure's GPU | ~2% — pages where local VLM confidence still below threshold |
 
-**Two-tier confidence routing**: Standard pipeline produces per-element confidence scores. Pages below threshold first re-process through **Granite-Docling-258M** (258M parameter document VLM from IBM, runs on CPU — specifically trained for document understanding, outputs DocTags format). If Granite confidence is still below threshold, page routes to **Azure OpenAI GPT-4.1-mini** vision (remote, Azure's GPU). If confidence remains low after remote VLM, the document is flagged (`low_confidence: true`) for manual review — no silent data quality degradation. Our pod stays CPU-only throughout.
+**Extraction-first, OCR-only-when-needed**: The standard pipeline extracts text algorithmically from native PDFs/DOCX/XLSX/PPTX (no OCR cost for documents with embedded text layers). OCR (Tesseract CLI) only activates for pages where no text layer is detected (scanned documents, image-only PDFs). `force_full_page_ocr=False` ensures this.
+
+**Two-tier confidence routing** (for OCR'd pages): Pages below confidence threshold first re-process through **Granite-Docling-258M** (258M parameter document VLM from IBM, runs on CPU — specifically trained for document understanding, outputs DocTags format). If Granite confidence is still below threshold, page routes to **Azure OpenAI GPT-4.1-mini** vision (remote, Azure's GPU). If confidence remains low after remote VLM, the document is flagged (`low_confidence: true`) for manual review — no silent data quality degradation. Our pod stays CPU-only throughout.
 
 > **Upgrade path**: Azure Document Intelligence Layout ($10/1K pages) could replace GPT-4.1-mini as the remote fallback if purpose-built table/figure extraction accuracy is needed. It provides per-cell confidence, bounding polygons, and figure cropping — but costs ~3x more per page than GPT-4.1-mini.
 
@@ -237,8 +278,10 @@ standard_options = PdfPipelineOptions()
 standard_options.accelerator_options = AcceleratorOptions(
     num_threads=8, device=AcceleratorDevice.CPU
 )
-standard_options.do_ocr = True
-standard_options.ocr_options = TesseractCliOcrOptions(force_full_page_ocr=False)
+standard_options.do_ocr = True  # Enable OCR capability
+standard_options.ocr_options = TesseractCliOcrOptions(
+    force_full_page_ocr=False  # Only OCR pages without extractable text layer
+)
 standard_options.do_table_structure = True
 
 # VLM fallback (Azure OpenAI, for pages where Granite also fails)
@@ -262,7 +305,11 @@ flowchart TD
 
     API --> DOCLING[docling-service<br/>Python microservice, CPU-only]
 
-    DOCLING --> STD{Standard Pipeline<br/>Layout → OCR → Tables → Chunk}
+    DOCLING --> NATIVE{Text layer present?}
+    NATIVE -->|Yes| EXTRACT[Algorithmic extraction<br/>No OCR needed]
+    NATIVE -->|No| STD[OCR: Tesseract CLI<br/>+ Layout + Tables + Chunk]
+    EXTRACT --> CONF{Confidence ≥ threshold?}
+    STD --> CONF
     STD --> CONF{Confidence ≥ threshold?}
     CONF -->|Yes| OUT[Structured output:<br/>chunks + metadata + markdown]
     CONF -->|No| GRANITE[Granite-Docling-258M<br/>Local VLM, CPU-only]
