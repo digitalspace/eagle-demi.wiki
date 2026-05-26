@@ -142,7 +142,7 @@ graph LR
 | Phase 1–4 (v1) | **$0** | ~$15–75 | Remote VLM fallback for degraded docs during ETL |
 | Phase 5 (v2 AI answers) | **$1–3** | — | GPT-4.1-nano, user-triggered only |
 
-> Full pricing breakdown: [[Implementation Proposal|Implementation-Proposal#cost-summary]]
+> Full pricing breakdown: [Implementation Proposal](Implementation-Proposal#cost-summary)
 
 ---
 

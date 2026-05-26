@@ -117,7 +117,7 @@ These Typesense features solve additional DFL needs without custom code or exter
 | **Update by Query** | Batch admit/retract all docs for a project | Filter + document update in one call |
 | **Range Facets** | Dynamic date-range filters ("last 30 days / all time") | Runtime range bucketing, no pre-defined bins |
 
-> Full API examples: [[ADR-001: Typesense|ADR-001-Typesense-for-DFL-Search#additional-typesense-capabilities-for-dfl]]
+> Full API examples: [ADR-001: Typesense](ADR-001-Typesense-for-DFL-Search#additional-typesense-capabilities-for-dfl)
 
 ### Full-Text Content Search (document_chunks)
 
@@ -191,7 +191,7 @@ Response includes BOTH `conversation.answer` (LLM-generated, grounded in retriev
 }
 ```
 
-> Full API usage and configuration: [[Technical Decisions|Technical-Decisions#decision-2-conversational-search-architecture]]
+> Full API usage and configuration: [Technical Decisions](Technical-Decisions#decision-2-conversational-search-architecture)
 
 **This replaces EPIC.search's entire 4-service RAG stack with ONE Typesense config object.**
 
@@ -250,7 +250,7 @@ vlm_opts = ApiVlmOptions(
 )
 ```
 
-> Full configuration with imports: [[Technical Decisions|Technical-Decisions#decision-7-document-processing-pipeline-docling]]
+> Full configuration with imports: [Technical Decisions](Technical-Decisions#decision-7-document-processing-pipeline-docling)
 
 ### Architecture
 

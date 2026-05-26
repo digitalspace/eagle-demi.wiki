@@ -28,15 +28,15 @@ Azure (pay-per-use API calls only):
 
 | Document | Purpose |
 |----------|---------|
-| [[Project Plan|Project-Plan]] | Business needs → work packages → delivery sequence |
-| [[Technical Decisions|Technical-Decisions]] | Research-backed technology choices with evidence |
-| [[Architecture Overview|Architecture-Overview]] | Master plan — Typesense-first, extend eagle-api |
-| [[OCR Pipeline|OCR-Pipeline]] | OCR + text extraction detailed design |
-| [[Eagle vs EPIC.search|Eagle-vs-EPIC-Search]] | Capability comparison — why Eagle is the better fit |
-| [[ADR-001: Typesense|ADR-001-Typesense-for-DFL-Search]] | ADR: Typesense as unified search engine |
-| [[ADR-002: Async Processing|ADR-002-Async-Processing-MongoDB-Queue]] | ADR: MongoDB-based async job queue |
-| [[ADR-003: Classification|ADR-003-Rule-Based-Classification]] | ADR: No-LLM classification in v1 |
-| [[Implementation Proposal|Implementation-Proposal]] | Costs, hosting, work packages |
+| [Project Plan](Project-Plan) | Business needs → work packages → delivery sequence |
+| [Technical Decisions](Technical-Decisions) | Research-backed technology choices with evidence |
+| [Architecture Overview](Architecture-Overview) | Master plan — Typesense-first, extend eagle-api |
+| [OCR Pipeline](OCR-Pipeline) | OCR + text extraction detailed design |
+| [Eagle vs EPIC.search](Eagle-vs-EPIC-Search) | Capability comparison — why Eagle is the better fit |
+| [ADR-001: Typesense](ADR-001-Typesense-for-DFL-Search) | ADR: Typesense as unified search engine |
+| [ADR-002: Async Processing](ADR-002-Async-Processing-MongoDB-Queue) | ADR: MongoDB-based async job queue |
+| [ADR-003: Classification](ADR-003-Rule-Based-Classification) | ADR: No-LLM classification in v1 |
+| [Implementation Proposal](Implementation-Proposal) | Costs, hosting, work packages |
 
 ## Source Briefs
 

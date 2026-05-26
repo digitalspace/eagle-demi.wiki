@@ -1,6 +1,6 @@
 # OCR Pipeline — Detailed Design
 
-> **Note**: This document was written for the original Node.js multi-library approach. The production implementation uses **Docling microservice** (see [[Architecture Overview|Architecture-Overview#document-ingestion-pipeline-docling-microservice]]) which handles OCR via Tesseract CLI internally. The concepts here (confidence routing, page-level OCR, hybrid extraction) still apply — they're now encapsulated within Docling's pipeline rather than custom code. The Azure DI fallback section is superseded by Docling's VLM fallback (Granite-Docling-258M → GPT-4.1-mini).
+> **Note**: This document was written for the original Node.js multi-library approach. The production implementation uses **Docling microservice** (see [Architecture Overview](Architecture-Overview#document-ingestion-pipeline-docling-microservice)) which handles OCR via Tesseract CLI internally. The concepts here (confidence routing, page-level OCR, hybrid extraction) still apply — they're now encapsulated within Docling's pipeline rather than custom code. The Azure DI fallback section is superseded by Docling's VLM fallback (Granite-Docling-258M → GPT-4.1-mini).
 
 ## Overview
 

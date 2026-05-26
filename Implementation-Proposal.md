@@ -427,7 +427,7 @@ Critical path: WP1 + WP2 (parallel) → WP3 → WP7 (ETL). UI (WP6) can parallel
 
 ## Decision Points
 
-See [[Technical Decisions|Technical-Decisions]] for research-backed analysis of each.
+See [Technical Decisions](Technical-Decisions) for research-backed analysis of each.
 
 1. **VLM fallback threshold**: What confidence score triggers Granite-Docling-258M (local) and then Azure OpenAI GPT-4.1-mini (remote)?
    - Recommended: 0.70 (pages below this get VLM re-processing)

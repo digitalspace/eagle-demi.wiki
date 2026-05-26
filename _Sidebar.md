@@ -1,24 +1,24 @@
 ## DEMI Wiki
 
-**[[Home]]**
+**[Home](Home)**
 
 ### Architecture
 
-- [[Architecture Overview|Architecture-Overview]]
-- [[OCR Pipeline|OCR-Pipeline]]
-- [[Eagle vs EPIC.search|Eagle-vs-EPIC-Search]]
+- [Architecture Overview](Architecture-Overview)
+- [OCR Pipeline](OCR-Pipeline)
+- [Eagle vs EPIC.search](Eagle-vs-EPIC-Search)
 
 ### Planning
 
-- [[Project Plan|Project-Plan]]
-- [[Technical Decisions|Technical-Decisions]]
-- [[Implementation Proposal|Implementation-Proposal]]
+- [Project Plan](Project-Plan)
+- [Technical Decisions](Technical-Decisions)
+- [Implementation Proposal](Implementation-Proposal)
 
 ### ADRs
 
-- [[001: Typesense for DFL Search|ADR-001-Typesense-for-DFL-Search]]
-- [[002: Async Processing (MongoDB Queue)|ADR-002-Async-Processing-MongoDB-Queue]]
-- [[003: Rule-Based Classification|ADR-003-Rule-Based-Classification]]
+- [001: Typesense for DFL Search](ADR-001-Typesense-for-DFL-Search)
+- [002: Async Processing (MongoDB Queue)](ADR-002-Async-Processing-MongoDB-Queue)
+- [003: Rule-Based Classification](ADR-003-Rule-Based-Classification)
 
 ### Related
 
