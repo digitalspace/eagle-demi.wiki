@@ -1,0 +1,26 @@
+## DEMI Wiki
+
+**[[Home]]**
+
+### Architecture
+
+- [[Architecture Overview|Architecture-Overview]]
+- [[OCR Pipeline|OCR-Pipeline]]
+- [[Eagle vs EPIC.search|Eagle-vs-EPIC-Search]]
+
+### Proposal
+
+- [[Implementation Proposal|Implementation-Proposal]]
+
+### ADRs
+
+- [[001: Typesense for DFL Search|ADR-001-Typesense-for-DFL-Search]]
+- [[002: Async Processing (MongoDB Queue)|ADR-002-Async-Processing-MongoDB-Queue]]
+- [[003: Rule-Based Classification|ADR-003-Rule-Based-Classification]]
+
+### Related
+
+- [eagle-api](https://github.com/bcgov/eagle-api)
+- [eagle-admin](https://github.com/bcgov/eagle-admin)
+- [eagle-public](https://github.com/bcgov/eagle-public)
+- [Eagle Dev Guides Wiki](https://github.com/bcgov/eagle-dev-guides/wiki)
