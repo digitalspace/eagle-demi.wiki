@@ -22,17 +22,17 @@
 | Full-text keyword search | Typesense `document_chunks.content` (indexed) | ✅ Working | None |
 | Faceted search (type, project, date) | Typesense facets on `documents` + `projects` | ✅ Working | None |
 | Role-based search security | `typesenseProxy.js` — `allowed_roles` filter injection | ✅ Working | None |
-| PDF text extraction | `content-extract.js` + `pdf-parse` | ✅ Working | None |
-| Text chunking | `chunker.js` (page-based, 4000 chars, 200 overlap) | ✅ Working | None |
+| PDF text extraction | docling-service (standard pipeline) | ✅ Working | None |
+| Text chunking | docling-service HierarchicalChunker (structure-aware) | ✅ Working | None |
 | Real-time index updates | Change Stream sync (`index.js`) | ✅ Working | None |
 | Full re-index (zero-downtime) | `full-sync.js` with alias swap | ✅ Working | None |
 | Popularity/relevance boosting | `popularity-sync.js` (30-day clicks) | ✅ Working | None |
 | Frontend search UI | eagle-public `typesense-instantsearch-adapter` | ✅ Working | None |
 | Keycloak auth | eagle-api JWT validation | ✅ Working | None |
 | Vector/semantic search | Typesense built-in `ts/e5-small` (commented out) | 🟡 Ready | Uncomment + enable |
-| OCR (scanned PDFs) | — | ❌ Missing | Add Tesseract |
-| Word/Office extraction | — | ❌ Missing | Add mammoth/xlsx |
-| Tag/keyword extraction | — | ❌ Missing | Rule-based (no ML needed) |
+| OCR (scanned PDFs) | docling-service (Tesseract CLI) | ✅ Working | None |
+| Word/Office extraction | docling-service (all formats) | ✅ Working | None |
+| Tag/keyword extraction | Rule-based classifier in eagle-api | ✅ Working | None |
 | Cross-encoder re-ranking | — | ❌ Missing | Typesense relevance scoring sufficient |
 | LLM synthesis (RAG answers) | — | ❌ Missing | **Not needed for DFL** |
 | LLM mode routing (auto/agent) | — | ❌ Missing | **Not needed for DFL** |
@@ -41,32 +41,31 @@
 
 ## Gap Analysis: What's Actually Needed
 
-### The One Hard Requirement: OCR
+### The Key Addition: Docling Microservice
 
-Everything else (search, facets, security, sync, chunking) already works. The **single capability gap** is extracting text from scanned documents and non-PDF formats. Once text is extracted and in Typesense, everything else follows automatically.
+Search, facets, security, sync all work. The **single new service needed** is a Docling microservice for document parsing/OCR/chunking. Once deployed, text flows into Typesense automatically via existing change streams.
 
 | What | Why It's Needed | Solution |
 |------|-----------------|----------|
-| **Scanned PDF → text** | ~30% of legacy docs are image-only PDFs | Tesseract 5 (free, local, add to Docker) |
-| **Office formats → text** | .docx/.xlsx/.pptx in file corpus | mammoth + xlsx npm packages |
-| **Email → text** | .msg files in EDRMS backlog | mailparser npm package |
-| **Complex/degraded scans** | Handwriting, multi-column, tables | Azure Document Intelligence fallback (~$1.50/1K pages) |
+| **All format parsing** | PDF, DOCX, XLSX, PPTX, HTML, email | docling-service (unified pipeline) |
+| **Scanned PDF → text** | ~30% of legacy docs are image-only PDFs | Tesseract CLI within Docling |
+| **Complex/degraded scans** | Multi-column, tables, handwriting | Granite-Docling-258M (local) → GPT-4.1-mini (remote fallback) |
+| **RAG-ready chunking** | Structure-aware chunks for semantic search | Docling HierarchicalChunker |
 
-**Total: 3-5 days of Node.js work + 50MB Docker image increase.**
+**Total: 1 new pod in OpenShift. $0 ongoing cost.**
 
 ### Must Have (DFL v1)
 
 | Gap | Solution | Effort | Cost |
 |-----|----------|--------|------|
-| OCR for scanned PDFs | Tesseract 5 in Docker (50MB) | 2-3 days | $0 |
-| Office format extraction | mammoth + xlsx + mailparser npm packages | 1-2 days | $0 |
+| Document parsing + OCR | Deploy docling-service (Python microservice) | 3-5 days | $0 |
 | Semantic search | Enable `ts/e5-small` on `document_chunks.content` | 1 day | $0 |
 | DFL metadata fields | Extend Document model + Typesense schema | 2-3 days | $0 |
 | Document type classification | Rule-based keyword scoring against vocabulary | 3-5 days | $0 |
 | Metadata Verification Hold | `holdState` field on Document + sync skip | 1-2 days | $0 |
 | DFL visibility mapping | Map visibility enum → `allowed_roles` array | 1 day | $0 |
 
-**Total new work**: ~12-17 dev days. All within eagle-api. No new services.
+**Total new work**: ~12-17 dev days. One new microservice + extensions to eagle-api.
 
 ### Nice to Have (v2+)
 
@@ -106,7 +105,7 @@ POST /multi_search?conversation=true&conversation_model_id=dfl-conv-model
 
 **Anti-hallucination**: System prompt constrains LLM to only answer from retrieved context. Response always includes source documents alongside AI answer. User verifies.
 
-**Cost**: *Only when user explicitly triggers conversational mode.* Normal searches = $0. AI answers = **~$0.001/query** (GPT-4o-mini: $0.15/1M input + $0.60/1M output tokens). At 100 queries/day = ~$2.20/month.
+**Cost**: *Only when user explicitly triggers conversational mode.* Normal searches = $0. AI answers = **~$0.0005/query** (GPT-4.1-nano: $0.10/1M input + $0.40/1M output tokens). At 100 queries/day = ~$0.63/month.
 
 ---
 
@@ -142,14 +141,15 @@ graph TB
 
 ```mermaid
 graph TB
-    subgraph "eagle-api — 1 service extended, 1 language, ~$50/mo"
+    subgraph "eagle-api — extended + docling microservice, ~$0-3/mo"
         direction TB
         subgraph "Existing"
             PROXY[Typesense Proxy + RBAC]
             SYNC[Change Stream<br/>Real-time sync]
         end
         subgraph "New"
-            EXTRACT[content-extract.js extended<br/>+ Tesseract + mammoth + xlsx<br/>+ rule-based classifier]
+            DOCLING[docling-service<br/>Python microservice<br/>All formats + OCR + tables]
+            CLASS[Rule-based classifier]
         end
     end
 
@@ -193,25 +193,16 @@ Despite not using EPIC.search as infrastructure, some code patterns are referenc
 3. Extend `collections.js` Typesense schema with new facets
 4. Update `transform.js` to index new fields
 
-### Phase 2: Extend Content Extraction (Week 3-4)
-1. Add Tesseract to Docker image
-2. Add scanned-PDF detection heuristic to `content-extract.js`
-3. Add mammoth/xlsx/mailparser extractors
-4. Test against sample corpus
+### Phase 2: Deploy Docling + Classification (Week 3-4)
+1. Deploy docling-service pod in OpenShift
+2. eagle-api calls docling-service for document parsing
+3. Create controlled vocabulary YAML (document types, topics)
+4. Implement keyword scoring classifier
+5. Test against sample corpus
 
-### Phase 3: Classification + Hold (Week 5-6)
-1. Create controlled vocabulary YAML (document types, topics)
-2. Implement keyword scoring classifier
-3. Add `holdState` to Document model
-4. Update Change Stream sync to skip staged docs
-5. Wire classifier into content extraction pipeline
-
-### Phase 4: UI + ETL (Week 7-10)
-1. eagle-admin: search UI using typesense-instantsearch-adapter
-2. eagle-admin: upload with hold workflow
-3. eagle-admin: metadata review/confirm screen
-4. Priority 1A ETL: S3 → Azure Blob migration script
-5. Batch content extraction of 65K existing docs
+### Phase 3: Hold + UI + ETL (Week 5-8)
+1. Add `holdState` to Document model
+2. Update Change Stream sync to skip staged docs
 
 ---
 
@@ -219,7 +210,7 @@ Despite not using EPIC.search as infrastructure, some code patterns are referenc
 
 **EPIC.search is a custom-built RAG platform solving a problem Typesense now solves natively.**
 
-The only hard requirement EPIC.search has that eagle-api doesn't: **OCR for scanned PDFs** (Tesseract, 3 days of work, $0 ongoing cost).
+The key addition to Eagle: **a Docling microservice** for document parsing/OCR/chunking ($0 ongoing, 1 OpenShift pod).
 
 Everything else:
 - **Document retrieval** → Typesense full-text + semantic search (already working)

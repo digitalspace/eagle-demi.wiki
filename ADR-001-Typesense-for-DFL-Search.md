@@ -84,3 +84,112 @@ No LLM. No external API. Typesense generates embeddings locally from text.
 - MongoDB remains source of truth — Typesense is read-only search index
 - If embedding quality insufficient, can upgrade to `ts/e5-base` or external model later
 - Legacy eagle-api MongoDB $text search continues for non-DFL endpoints during transition
+
+---
+
+## Additional Typesense Capabilities for DFL
+
+Beyond core search, Typesense 30.x provides features that solve further DFL requirements with zero additional infrastructure:
+
+### JOINs (Cross-Collection Queries)
+
+Link `document_chunks` → `documents` → `projects` at query time. Staff search "documents where proponent is X" without denormalizing proponent onto every chunk.
+
+```json
+{
+  "q": "fish habitat",
+  "query_by": "content",
+  "collection": "document_chunks",
+  "join": [{ "collection": "projects", "on": "projectId", "filter_by": "proponent:=BC Hydro" }]
+}
+```
+
+Eliminates data duplication across collections. No extra sync logic needed.
+
+### Analytics (Query Insights)
+
+Built-in query tracking — zero custom code:
+
+| Metric | Use for DFL |
+|--------|-------------|
+| Popular queries | Know what staff search for most → optimize facets |
+| Zero-result queries | Identify documents missing from corpus |
+| Click/view counts | Feed into popularity scoring (already have `popularity-sync.js`) |
+
+```json
+// Enable analytics rule
+{ "name": "dfl-queries", "type": "popular_queries", "params": { "source": { "collections": ["document_chunks"] }, "limit": 1000 } }
+```
+
+### Query Suggestions
+
+Auto-suggest from historical queries (powered by Analytics). Staff start typing → see what others searched. Zero extra code — Typesense generates suggestion collection automatically from analytics data.
+
+### Curation / Overrides
+
+Admin pins critical documents to top of results. Boost recent decisions, bury superseded docs. Tag-based rules for conditional curation.
+
+```json
+{
+  "rule": { "query": "assessment report", "match": "contains" },
+  "includes": [{ "id": "<active-report-id>", "position": 1 }],
+  "excludes": [{ "id": "<superseded-report-id>" }]
+}
+```
+
+Use case: When a new EA decision is published, admin pins it so staff always find current version first.
+
+### Synonyms
+
+Domain vocabulary mapping:
+
+```json
+{ "synonyms": ["EA", "Environmental Assessment"] }
+{ "synonyms": ["proponent", "applicant", "project holder"] }
+{ "synonyms": ["CEA", "Cumulative Effects Assessment"] }
+{ "synonyms": ["ORCS", "Operational Records Classification System"] }
+```
+
+Better recall without embedding overhead. Staff using different terms still find same docs.
+
+### Stemming + Stop Words
+
+- `stem: true` on content field — `assess/assessed/assessing/assessment` all match
+- Stop words list — exclude `the/a/an/of/in` from index, reduce noise
+
+### Grouped Hits
+
+Group search results by `projectId` or `documentType`:
+
+```json
+{ "q": "habitat assessment", "group_by": "projectId", "group_limit": 3 }
+```
+
+UI shows "3 results from Project X, 2 from Project Y" — much better UX for staff navigating multi-project results.
+
+### Union / Federated Search
+
+Single query searches `document_chunks` + `projects` + `activities` simultaneously:
+
+```json
+{
+  "searches": [
+    { "collection": "document_chunks", "q": "fish habitat", "query_by": "content" },
+    { "collection": "projects", "q": "fish habitat", "query_by": "name,description" },
+    { "collection": "activities", "q": "fish habitat", "query_by": "headline,content" }
+  ]
+}
+```
+
+One search bar, federated results from all collections. Staff don't need to know where to look.
+
+### Update by Query
+
+Mass-update `holdState` or `visibility` for all docs matching filter:
+
+```json
+// Admit all held docs for a specific project
+{ "filter_by": "projectId:=<id> && holdState:=staged", "document": { "holdState": "admitted" } }
+```
+
+Batch publish/retract without looping. Useful for bulk workflow operations.

@@ -1,12 +1,14 @@
 # OCR Pipeline — Detailed Design
 
+> **Note**: This document was written for the original Node.js multi-library approach. The production implementation uses **Docling microservice** (see [[Architecture Overview|Architecture-Overview#document-ingestion-pipeline-docling-microservice]]) which handles OCR via Tesseract CLI internally. The concepts here (confidence routing, page-level OCR, hybrid extraction) still apply — they're now encapsulated within Docling's pipeline rather than custom code. The Azure DI fallback section is superseded by Docling's VLM fallback (Granite-Docling-258M → GPT-4.1-mini).
+
 ## Overview
 
 OCR is text extraction from images. Not AI inference. Not classification. Just: image → characters.
 
 Two scenarios in DFL:
-1. **Native PDFs** — already have text layer. `pdf-parse` extracts directly. No OCR needed.
-2. **Scanned PDFs** — images of paper. Need OCR to get text.
+1. **Native PDFs** — already have text layer. Docling's standard pipeline extracts directly. No OCR needed.
+2. **Scanned PDFs** — images of paper. Need OCR (Tesseract CLI within Docling) to get text.
 
 Current `content-extract.js` handles scenario 1. This document covers extending it for scenario 2 + Office formats.
 

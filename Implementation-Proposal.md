@@ -4,11 +4,11 @@
 
 ## Executive Summary
 
-DFL (Digital File Library) and AICT (AI Classifier Tool) can be delivered by **extending eagle-api** — not building new services. The existing Eagle platform already handles 70% of what DFL needs. Net-new work is limited to: text extraction for non-PDF formats, OCR for scanned documents, and a rule-based classifier. No LLM required for v1.
+DFL (Digital File Library) and AICT (AI Classifier Tool) can be delivered by **extending eagle-api** with a **Docling microservice** for document ingestion. The existing Eagle platform already handles 70% of what DFL needs. Net-new work is: a Docling Python microservice (handles all document parsing, OCR, table extraction, chunking), and a rule-based classifier in eagle-api. No LLM required for v1.
 
-**Monthly cost: ~$50.** Compare to EPIC.search approach: ~$500–2000/mo.
+**Monthly cost: $0 (v1) to ~$3 (v2 with AI answers).** Compare to EPIC.search approach: ~$500–2000/mo.
 
-**Hosting: 100% OpenShift** (free for team). Azure used ONLY for AI model API calls when absolutely needed.
+**Hosting: 100% OpenShift** (free for team). Azure used ONLY for AI model API calls when absolutely needed (VLM fallback for degraded docs, conversational search).
 
 ---
 
@@ -16,8 +16,8 @@ DFL (Digital File Library) and AICT (AI Classifier Tool) can be delivered by **e
 
 | Where | What | Cost |
 |-------|------|------|
-| **OpenShift** (free) | eagle-api, MongoDB, Typesense, ClamAV, S3 Object Storage, Tesseract (in-pod), all application code | $0 |
-| **Azure** (pay-per-use) | Document Intelligence API (complex OCR fallback), Azure OpenAI API (v2 conversational search) | ~$5–20/mo + one-time ETL |
+| **OpenShift** (free) | eagle-api, MongoDB, Typesense, ClamAV, S3 Object Storage, docling-service (CPU), all application code | $0 |
+| **Azure** (pay-per-use) | OpenAI GPT-4.1-mini vision (remote VLM fallback after Granite-Docling fails), Azure OpenAI GPT-4.1-nano (v2 conversational search) | ~$1–3/mo + one-time ETL |
 
 **Rule: If it can run in a container, it runs in OpenShift.** Azure is only for external API calls to AI models that cannot be self-hosted cost-effectively.
 
@@ -29,21 +29,21 @@ graph LR
         TS[(Typesense)]
         S3[(S3 Object Store)]
         CLAM[ClamAV]
-        TESS[Tesseract 5]
+        DOCLING[docling-service<br/>Python, CPU-only]
     end
 
     subgraph "☁️ Azure (Pay-per-use API calls only)"
-        AZDI[Document Intelligence<br/>~$1.50/1K pages]
-        AOAI[OpenAI API<br/>~$0.002/query, v2 only]
+        VLM[OpenAI GPT-4.1-mini Vision<br/>~$0.003/page, remote fallback only]
+        AOAI[OpenAI GPT-4.1-nano<br/>~$0.0005/query, v2 only]
     end
 
-    API -.-> |complex OCR fallback| AZDI
+    DOCLING -.-> |VLM fallback for degraded docs| VLM
     TS -.-> |conversational search, v2| AOAI
 
     classDef free fill:#2a4a2a,stroke:#1a3a1a,color:#fff
     classDef paid fill:#4a1a1a,stroke:#3a0a0a,color:#fff
-    class API,MONGO,TS,S3,CLAM,TESS free
-    class AZDI,AOAI paid
+    class API,MONGO,TS,S3,CLAM,DOCLING free
+    class VLM,AOAI paid
 ```
 
 ---
@@ -136,45 +136,81 @@ No changes to Typesense proxy logic needed — `allowed_roles` filter injection 
 
 ---
 
-### Work Package 2: Extended Text Extraction
+### Work Package 2: Document Ingestion Microservice (Docling)
 
-**Effort**: ~5 days | **Cost**: $0 (all libraries are free/open-source)
+**Cost**: $0 (MIT license, runs on OpenShift CPU)
 
-Extend existing `content-extract.js` to handle:
+Deploy [Docling](https://docling-project.github.io/docling/) as a dedicated Python microservice that handles ALL document parsing, OCR, table extraction, and chunking:
 
-| Format | Library | npm Package | Status |
-|--------|---------|-------------|--------|
-| PDF (native) | pdf-parse | `pdf-parse` | ✅ Already works |
-| PDF (scanned) | Tesseract 5 | `tesseract.js` or CLI | 🆕 New |
-| Word (.docx) | mammoth | `mammoth` | 🆕 New |
-| Excel (.xlsx) | xlsx | `xlsx` | 🆕 New |
-| Email (.msg/.eml) | mailparser | `mailparser` | 🆕 New |
-| PowerPoint (.pptx) | pptx2md | custom or `officegen` | 🆕 New (low priority) |
+| Capability | How Docling Handles It | Reference |
+|-----------|----------------------|-----------|
+| PDF (native text) | Standard pipeline, layout analysis | [Architecture](https://docling-project.github.io/docling/concepts/architecture/) |
+| PDF (scanned) | Tesseract CLI OCR (CPU, pluggable) | [Full page OCR](https://docling-project.github.io/docling/examples/full_page_ocr/) |
+| Word (.docx) | DOCX backend | [Multi-format](https://docling-project.github.io/docling/examples/run_with_formats/) |
+| Excel (.xlsx) | XLSX backend | [Supported formats](https://docling-project.github.io/docling/usage/supported_formats/) |
+| Email (.msg/.eml) | Email parsing | [Supported formats](https://docling-project.github.io/docling/usage/supported_formats/) |
+| PowerPoint (.pptx) | PPTX backend | [Multi-format](https://docling-project.github.io/docling/examples/run_with_formats/) |
+| HTML | HTML backend | [Supported formats](https://docling-project.github.io/docling/usage/supported_formats/) |
+| Images (PNG/TIFF/JPEG) | Image pipeline + OCR | [Supported formats](https://docling-project.github.io/docling/usage/supported_formats/) |
+| Tables | TableFormer ML model (merged cells, spanning headers) | [Table export](https://docling-project.github.io/docling/examples/export_tables/) |
+| Chunking | HierarchicalChunker (RAG-optimized, by document structure) | [Chunking](https://docling-project.github.io/docling/concepts/chunking/) |
+| Degraded/complex docs | VLM: Granite-Docling-258M (local CPU) → Azure OpenAI GPT-4.1-mini vision (remote fallback) | [VLM pipeline](https://docling-project.github.io/docling/examples/vlm_pipeline_api_model/) |
 
-**Detection logic** (route to correct extractor):
+**Replaces**: pdf-parse, mammoth, xlsx, mailparser, pptx-parser, tesseract.js, custom chunker.js — ALL superseded by one microservice.
+
+**Architecture**:
 
 ```mermaid
 flowchart TD
-    FILE[Incoming File] --> MIME{MIME Type?}
-    MIME --> |application/pdf| PDF{Has text layer?}
-    PDF --> |Yes| NATIVE[pdf-parse<br/>✅ Existing]
-    PDF --> |No| TESS[Tesseract 5<br/>🆕 New]
-    MIME --> |docx| MAMMOTH[mammoth<br/>🆕 New]
-    MIME --> |xlsx| XLSX[xlsx parser<br/>🆕 New]
-    MIME --> |msg/eml| MAIL[mailparser<br/>🆕 New]
-    MIME --> |Other| SKIP[Store without extraction]
-
-    NATIVE --> CHUNK[chunker.js<br/>✅ Existing]
-    TESS --> CHUNK
-    MAMMOTH --> CHUNK
-    XLSX --> CHUNK
-    MAIL --> CHUNK
-
-    CHUNK --> MONGO[(MongoDB<br/>✅ Existing)]
-    MONGO --> |Change Stream| TS[(Typesense<br/>✅ Existing)]
+    EAGLE[eagle-api] -->|POST /extract<br/>multipart file| DOCLING[docling-service<br/>CPU-only pod]
+    DOCLING --> STD[Standard Pipeline<br/>Layout → Tesseract CLI → TableFormer]
+    STD --> CONF{confidence ≥ 0.70?}
+    CONF -->|Yes| OUT[Return chunks + metadata]
+    CONF -->|No| GRANITE[Granite-Docling-258M<br/>Local VLM, CPU-only]
+    GRANITE --> CONF2{confidence ≥ 0.70?}
+    CONF2 -->|Yes| OUT
+    CONF2 -->|No| VLM[Remote VLM<br/>→ Azure OpenAI GPT-4.1-mini]
+    VLM --> CONF3{confidence ≥ 0.70?}
+    CONF3 -->|Yes| OUT
+    CONF3 -->|No| FLAG[Flag: low_confidence = true]
+    FLAG --> OUT
+    OUT --> EAGLE
+    EAGLE --> MONGO[(MongoDB<br/>DocumentChunks)]
 ```
 
-**Docker change**: Add `tesseract-ocr` + `tesseract-ocr-eng` (~50MB) to eagle-api Dockerfile.
+**Deployment** (Helm):
+
+```yaml
+# docling-service pod (OpenShift, CPU-only)
+image: custom Dockerfile (python + docling + tesseract-ocr)
+resources:
+  requests: { cpu: 500m, memory: 1Gi }
+  limits: { cpu: 2000m, memory: 2Gi }
+replicas: 1    # scale to 3+ during ETL batch
+env:
+  AZURE_OPENAI_ENDPOINT: (from secret)
+  AZURE_OPENAI_API_KEY: (from secret)
+  VLM_CONFIDENCE_THRESHOLD: "0.70"
+  OCR_ENGINE: "tesseract_cli"
+```
+
+**API contract** (`POST /extract`):
+
+```json
+// Response
+{
+  "metadata": {
+    "format": "pdf", "pages": 42, "confidence": 0.87,
+    "tables_detected": 3, "pipeline_used": "standard"
+  },
+  "chunks": [
+    { "text": "...", "heading": "Section 1.2", "page": 3, "type": "paragraph" },
+    { "text": "...", "heading": "Table 4", "page": 7, "type": "table" }
+  ],
+  "full_text": "...",
+  "markdown": "..."
+}
+```
 
 ---
 
@@ -258,16 +294,17 @@ Reuses existing Angular patterns in eagle-admin.
 
 ### Work Package 7: Priority 1A ETL (Existing EPIC Documents)
 
-**Effort**: ~3 days | **Cost**: $0 (Tesseract) or ~$975 (Azure DI for complex docs)
+**Cost**: $0 standard pipeline / ~$15–75 remote VLM fallback for degraded docs
 
 Batch-process existing 65,000 EPIC documents:
 1. Read from current Minio storage
-2. Run through extended content-extract.js
-3. Run through classifier
-4. Stage with `holdState: 'staged'` for review (or auto-admit known-good)
-5. Change stream syncs admitted docs to Typesense
+2. POST to docling-service (scale replicas to 3+ for throughput)
+3. Store returned chunks in MongoDB
+4. Run through classifier
+5. Stage with `holdState: 'staged'` for review (or auto-admit known-good)
+6. Change stream syncs admitted docs to Typesense
 
-Pattern already exists in `full-sync.js` (zero-downtime reindex). Adapt for ETL.
+Pattern already exists in `full-sync.js` (zero-downtime reindex). Adapt for ETL. Scale docling-service replicas during batch to parallelize.
 
 ---
 
@@ -280,7 +317,7 @@ Typesense 30.x has built-in Conversational Search. One config object:
 ```json
 {
   "id": "dfl-conv-model",
-  "model_name": "openai/gpt-4o-mini",
+  "model_name": "openai/gpt-4.1-nano",
   "system_prompt": "Answer ONLY from provided context. Cite document name and page.",
   "max_bytes": 16384
 }
@@ -302,6 +339,9 @@ User triggers AI answer explicitly. Not automatic. Source docs always shown alon
 | sentence-transformers (Python) | Ops overhead | Typesense built-in | $0 |
 | Custom RAG pipeline | Dev time + LLM cost | Typesense built-in | Config only |
 | LLM classification per doc | ~$1950 one-time + ongoing | Rule-based keyword scoring | $0 |
+| Custom PDF/DOCX/XLSX extractors (6+ libs) | Maintenance | Docling (single unified pipeline) | $0 |
+| Custom chunking logic | Maintenance | Docling HierarchicalChunker | $0 |
+| Azure Document Intelligence | ~$293 one-time | Docling Tesseract + VLM fallback | ~$15-75 |
 
 ---
 
@@ -315,26 +355,25 @@ graph TB
         MONGO[(MongoDB)]
         PROXY[Typesense RBAC Proxy]
         SYNC[Change Stream Sync]
-        CHUNK[chunker.js]
     end
 
-    subgraph "🆕 New — OpenShift (Extend, Free)"
-        EXTRACT[content-extract.js<br/>+ Office + OCR]
+    subgraph "🆕 New — OpenShift (Free)"
+        DOCLING[docling-service<br/>Python microservice<br/>Parse + OCR + Tables + Chunk]
+        GRANITE_VLM[Granite-Docling-258M<br/>Local VLM, CPU-only]
         CLASS[Rule-Based Classifier]
         HOLD[Metadata Verification Hold]
         SCHEMA[Schema: DFL fields]
         EMBED[Typesense Embeddings<br/>ts/e5-small]
-        TESS[Tesseract 5<br/>In-pod]
     end
 
-    subgraph "🔮 Optional v2 — Azure API calls"
-        CONV[Conversational Search<br/>Azure OpenAI via Typesense]
-        AZDI[Document Intelligence<br/>Complex OCR fallback]
+    subgraph "🔮 Azure API calls (pay-per-use)"
+        VLM[GPT-4.1-mini Vision<br/>Remote VLM fallback]
+        CONV[GPT-4.1-nano<br/>Conversational search, v2]
     end
 
-    EXTRACT --> CHUNK
-    EXTRACT --> TESS
-    EXTRACT -.-> AZDI
+    DOCLING --> CLASS
+    DOCLING -.-> GRANITE_VLM
+    GRANITE_VLM -.-> VLM
     CLASS --> HOLD
     HOLD --> SYNC
     SYNC --> EMBED
@@ -344,9 +383,9 @@ graph TB
     classDef new fill:#4a3a1a,stroke:#3a2a0a,color:#fff
     classDef future fill:#4a1a1a,stroke:#3a0a0a,color:#fff
 
-    class CLAM,S3,MONGO,PROXY,SYNC,CHUNK existing
-    class EXTRACT,CLASS,HOLD,SCHEMA,EMBED,TESS new
-    class CONV,AZDI future
+    class CLAM,S3,MONGO,PROXY,SYNC existing
+    class DOCLING,CLASS,HOLD,SCHEMA,EMBED new
+    class VLM,CONV future
 ```
 
 ---
@@ -359,40 +398,40 @@ graph TB
 | MongoDB (OpenShift pod) | $0 | — |
 | S3 Object Storage (OpenShift) | $0 | — |
 | ClamAV (OpenShift pod) | $0 | — |
-| Tesseract (in eagle-api pod) | $0 | $0 |
+| docling-service (OpenShift pod, CPU) | $0 | $0 |
 | Rule-based classifier | $0 | $0 |
-| npm packages (mammoth, xlsx, mailparser) | $0 | $0 |
-| Azure Document Intelligence (complex scans only) | $0 | ~$29 (10% complex) to ~$293 (all scanned) |
-| Conversational Search — GPT-4o-mini (v2, user-triggered) | ~$2-11 | — |
-| **Total** | **$0** (v1) / **$2-11** (v2) | **$0–293** |
+| VLM fallback — Granite-Docling-258M local + GPT-4.1-mini remote (~2%) | ~$0–0.10/day | ~$15–75 (ETL batch) |
+| Conversational Search — GPT-4.1-nano (v2, user-triggered) | ~$1-3 | — |
+| **Total** | **$0** (v1) / **$1-3** (v2) | **$15–75** |
 
-> **Pricing basis** (May 2026): GPT-4o-mini: $0.15/1M input, $0.60/1M output tokens (~$0.001/query). Azure DI Read: $1.50/1K pages. OpenShift: $0 (free for team).
+> **Pricing basis** (May 2026): GPT-4.1-nano: $0.10/1M input, $0.40/1M output (~$0.0005/query). GPT-4.1-mini: $0.40/1M input, $1.60/1M output (~$0.003/page VLM). Granite-Docling-258M: $0 (local CPU). Azure DI Layout (upgrade path): $10/1K pages. OpenShift: $0. Docling: $0 (MIT).
 
 ---
 
 ## Effort Summary
 
-| Work Package | Days | Dependencies |
-|--------------|------|--------------|
-| WP1: Schema extension | 2 | None |
-| WP2: Extended text extraction | 5 | WP1 |
-| WP3: Rule-based classifier | 5 | WP2 |
-| WP4: Metadata verification hold | 3 | WP1 |
-| WP5: Typesense schema update | 1 | WP1 |
-| WP6: eagle-admin UI | 10 | WP1, WP4, WP5 |
-| WP7: Priority 1A ETL | 3 | WP2, WP3 |
-| WP8: Conversational search (v2) | 1 | WP5 |
-| **Total** | **~30 days** | — |
+| Work Package | Dependencies |
+|--------------|--------------|
+| WP1: Schema extension | None |
+| WP2: docling-service deployment | None |
+| WP3: Rule-based classifier | WP2 |
+| WP4: Metadata verification hold | WP1 |
+| WP5: Typesense schema update | WP1 |
+| WP6: eagle-admin UI | WP1, WP4, WP5 |
+| WP7: Priority 1A ETL | WP2, WP3 |
+| WP8: Conversational search (v2) | WP5 |
 
-Critical path: WP1 → WP2 → WP3 → WP7 (ETL). UI (WP6) can parallel after WP1.
+Critical path: WP1 + WP2 (parallel) → WP3 → WP7 (ETL). UI (WP6) can parallel after WP1.
 
 ---
 
 ## Decision Points
 
-1. **Azure Document Intelligence**: Use for ETL of complex/degraded scans? Or Tesseract-only?
-   - Tesseract: $0, good for clean docs, ~90% accuracy on typed text
-   - Azure DI: ~$975 one-time, excellent for complex layouts, tables, handwriting
+See [[Technical Decisions|Technical-Decisions]] for research-backed analysis of each.
+
+1. **VLM fallback threshold**: What confidence score triggers Granite-Docling-258M (local) and then Azure OpenAI GPT-4.1-mini (remote)?
+   - Recommended: 0.70 (pages below this get VLM re-processing)
+   - Tunable via env var, no code change needed
 
 2. **Conversational Search timing**: v1 (ship with search) or v2 (after core DFL)?
    - Recommendation: v2. Core DFL value is filing + finding, not AI chat.

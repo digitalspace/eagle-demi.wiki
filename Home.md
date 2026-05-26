@@ -4,25 +4,32 @@ Architecture documentation for BC EAO's Digital File Library (DFL) and AI Classi
 
 ## Key Decision
 
-**Extend the existing Eagle ecosystem** (eagle-api + Typesense) rather than adopting EPIC.search's multi-service architecture. Same capabilities, fewer moving parts.
+**Extend the existing Eagle ecosystem** (eagle-api + Typesense) with a **Docling microservice** for document ingestion. eagle-api handles workflow/auth/classification; docling-service handles all document parsing, OCR, table extraction, and chunking as a separate Python pod.
 
 ## Architecture Summary
 
 ```
-eagle-api (Node.js/Express) in OpenShift (free) — extended with:
-├── OCR: Tesseract 5 (in-pod, free) + Azure Document Intelligence API (fallback)
-├── Text extraction: pdf-parse + mammoth + xlsx + mailparser
-├── Classification: Rule-based keyword scoring (no LLM)
-├── Search: Typesense 30.x (keyword + semantic + faceted)
-├── AI answers: Typesense built-in Conversational Search/RAG (user-triggered, Azure OpenAI)
-├── Security: allowed_roles filter injection (already working)
-└── Sync: MongoDB Change Streams → Typesense (already working)
+OpenShift (free, CPU-only):
+├── eagle-api (Node.js/Express) — workflow, auth, classification, API
+├── docling-service (Python) — document parsing, OCR, tables, chunking
+│   ├── Standard pipeline: Tesseract CLI + TableFormer (CPU)
+│   └── Local VLM: Granite-Docling-258M (CPU, for complex layouts)
+├── Typesense 30.x — keyword + semantic + faceted search + RAG
+├── MongoDB — documents, metadata, audit log
+├── S3 Object Storage — file binaries
+└── ClamAV — virus scanning
+
+Azure (pay-per-use API calls only):
+├── GPT-4.1-mini vision — remote VLM fallback for degraded docs (~2%, after Granite fails)
+└── GPT-4.1-nano — conversational search answers (v2, user-triggered)
 ```
 
 ## Documentation
 
 | Document | Purpose |
 |----------|---------|
+| [[Project Plan|Project-Plan]] | Business needs → work packages → delivery sequence |
+| [[Technical Decisions|Technical-Decisions]] | Research-backed technology choices with evidence |
 | [[Architecture Overview|Architecture-Overview]] | Master plan — Typesense-first, extend eagle-api |
 | [[OCR Pipeline|OCR-Pipeline]] | OCR + text extraction detailed design |
 | [[Eagle vs EPIC.search|Eagle-vs-EPIC-Search]] | Capability comparison — why Eagle is the better fit |
@@ -43,13 +50,14 @@ In `briefs/`:
 
 | Component | Monthly | Notes |
 |-----------|---------|-------|
-| OpenShift (all infra) | $0 | Free for team — Typesense, MongoDB, ClamAV, S3, Tesseract all run here |
-| Conversational Search (optional v2) | ~$2-11 | GPT-4o-mini at $0.001/query, only when user triggers |
-| Azure Doc Intelligence (optional) | $0 | Only used if Tesseract fails on complex scans |
+| OpenShift (all infra) | $0 | Free — Typesense, MongoDB, ClamAV, S3, docling-service all run here |
+| docling-service (CPU) | $0 | MIT license, CPU-only pod in OpenShift |
+| VLM fallback (degraded docs) | ~$0–5 | Granite-Docling-258M local ($0) + GPT-4.1-mini remote (~2% of pages) |
+| Conversational Search (optional v2) | ~$1-3 | GPT-4.1-nano at $0.0005/query, only when user triggers |
 | Classification | $0 | Rule-based, no LLM |
-| **Total** | **$0–11** | vs $500-2000/mo for EPIC.search approach |
+| **Total** | **$0–3** (v1) / **$1–8** (v2) | vs $500-2000/mo for EPIC.search approach |
 
-> **Pricing sources** (May 2026): GPT-4o-mini: $0.15/1M input, $0.60/1M output tokens. Azure Document Intelligence Read: $1.50/1K pages.
+> **Pricing sources** (May 2026): GPT-4.1-nano: $0.10/1M input, $0.40/1M output. GPT-4.1-mini: $0.40/1M input, $1.60/1M output. Granite-Docling-258M: $0 (local CPU). Azure DI Layout (upgrade path): $10/1K pages. Docling: $0 (MIT). One-time ETL: ~$15–75.
 
 ## Related Repositories
 

@@ -8,8 +8,10 @@
 - [[OCR Pipeline|OCR-Pipeline]]
 - [[Eagle vs EPIC.search|Eagle-vs-EPIC-Search]]
 
-### Proposal
+### Planning
 
+- [[Project Plan|Project-Plan]]
+- [[Technical Decisions|Technical-Decisions]]
 - [[Implementation Proposal|Implementation-Proposal]]
 
 ### ADRs

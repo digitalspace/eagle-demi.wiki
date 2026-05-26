@@ -8,13 +8,13 @@
 
 AICT needs to suggest metadata for uploaded files: document type, topic tags, ORCS classification, retention class. The original DEMI brief assumed LLM-based classification.
 
-**Cost analysis of LLM classification (GPT-4o-mini, May 2026 pricing):**
-- GPT-4o-mini: ~$0.0004 per document (~2,000 input tokens at $0.15/1M + ~200 output at $0.60/1M)
+**Cost analysis of LLM classification (GPT-4.1-nano, May 2026 pricing):**
+- GPT-4.1-nano: ~$0.0001 per document (~2,000 input tokens at $0.10/1M + ~200 output at $0.40/1M)
 - 65,000 existing documents (Priority 1A): ~$26 one-time
 - Ongoing: ~$0.02/day at peak upload volume (50 docs/day)
 - Annual: ~$7/year for classification alone
 
-> Note: Even though LLM classification is cheap with GPT-4o-mini, the rule-based approach is preferred because it has **zero external dependencies**, works offline, and is deterministic/explainable.
+> Note: Even though LLM classification is cheap with GPT-4.1-nano, the rule-based approach is preferred because it has **zero external dependencies**, works offline, and is deterministic/explainable.
 
 **Question**: Is LLM accuracy necessary, or can simpler methods achieve "good enough" suggestions that a human reviewer confirms anyway?
 
@@ -121,7 +121,7 @@ Or with the auto-embedding field, use vector similarity implicitly. Documents wi
 If rule-based accuracy proves insufficient after production deployment:
 
 1. **First upgrade**: Enable Typesense `ts/e5-small` embedding similarity for document type classification. Compare new document's embedding against known-type centroids. Still free, still local.
-2. **Second upgrade**: If centroids insufficient, add LLM classification as a premium feature (opt-in per project). Use Azure OpenAI `gpt-4o-mini` (~$0.0004/doc) only where confidence from rules is below threshold.
+2. **Second upgrade**: If centroids insufficient, add LLM classification as a premium feature (opt-in per project). Use Azure OpenAI `gpt-4.1-nano` (~$0.0001/doc) only where confidence from rules is below threshold.
 
 ### Decision Criteria for Upgrade
 
