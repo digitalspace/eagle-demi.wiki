@@ -58,14 +58,14 @@ Tesseract OCR → confidence score per page
 
 **Recommendation**: Start with Tesseract-only for ETL. Track confidence scores. If >5% of pages have confidence <50%, enable Azure DI fallback for those specific pages.
 
-> **Note**: Decision 7 (Docling) supersedes the OCR strategy for production. Docling uses Tesseract CLI internally + VLM fallback for degraded pages. Azure DI Read remains a potential upgrade path but is not the primary fallback.
+> **Note**: Decision 7 (Docling) supersedes the OCR strategy for production. Docling uses **RapidOCR** internally (configurable via `DOCLING_SERVE_DEFAULT_OCR_ENGINE`) + VLM fallback for degraded pages. Azure DI Read remains a potential upgrade path but is not the primary fallback.
 
 ### Implementation Notes
 
-- Docling uses system `tesseract-ocr` via CLI backend (faster than WASM for batch)
-- Store confidence scores in document metadata for quality auditing
-- VLM fallback (Granite-Docling → GPT-4.1-mini) replaces Azure DI Read as primary degraded-page strategy
-- Documents still below confidence threshold after remote VLM are flagged (`low_confidence: true`) for manual review
+- Docling uses `rapidocr` backend (faster than Tesseract for our workloads and less prone to hanging).
+- Store confidence scores in document metadata for quality auditing.
+- VLM fallback (Granite-Docling → GPT-4.1-mini) replaces Azure DI Read as primary degraded-page strategy.
+- Documents still below confidence threshold after remote VLM are flagged (`low_confidence: true`) for manual review.
 
 ---
 
@@ -324,7 +324,7 @@ Decision 6 uses multiple Node.js libraries (pdf-parse, mammoth, xlsx, mailparser
 - **MCP server**: Built-in, for agentic integration
 - **Integrations**: LangChain, LlamaIndex, Haystack, CrewAI, spaCy
 
-**Deployment model**: Runs as a microservice in OpenShift. eagle-api POSTs document binary → Docling returns structured JSON → eagle-api indexes into Typesense.
+**Deployment model**: Runs as a microservice in OpenShift. We use the **RQ (Redis Queue)** execution mode to decouple the API from the heavy extraction tasks. `eagle-api` splits large PDFs into **10-page batches** and POSTs them to the Docling API. The API enqueues the batches into Redis. A pool of `docling-serve-worker` pods picks them up. **KEDA** autoscales the workers based on the Redis queue length. This prevents timeouts on massive legacy documents and ensures stable memory usage.
 
 **Dual-mode operation (no GPU required on OpenShift)**:
 

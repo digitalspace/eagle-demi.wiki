@@ -245,13 +245,12 @@ Response includes BOTH `conversation.answer` (LLM-generated, grounded in retriev
 | Capability | Docling Feature | Reference |
 |-----------|----------------|-----------|
 | Multi-format parsing | PDF, DOCX, PPTX, XLSX, HTML, images, email, CSV | [Supported formats](https://docling-project.github.io/docling/usage/supported_formats/) |
-| OCR (scanned PDFs) | Pluggable: Tesseract CLI, EasyOCR, RapidOCR | [Full page OCR](https://docling-project.github.io/docling/examples/full_page_ocr/) |
+| OCR (scanned PDFs) | RapidOCR (configured as default for stability and speed) | [Full page OCR](https://docling-project.github.io/docling/examples/full_page_ocr/) |
 | Table extraction | ML-based TableFormer model (merged cells, spanning headers) | [Table export](https://docling-project.github.io/docling/examples/export_tables/) |
 | Layout understanding | Reading order, multi-column, header hierarchy | [Architecture](https://docling-project.github.io/docling/concepts/architecture/) |
 | Chunking | HierarchicalChunker, HybridChunker (RAG-optimized) | [Chunking concepts](https://docling-project.github.io/docling/concepts/chunking/) |
-| Confidence scores | Per-element confidence built into pipeline | [Confidence scores](https://docling-project.github.io/docling/concepts/confidence_scores/) |
-| VLM (local) | Granite-Docling-258M — purpose-built document VLM, runs on CPU via `granite_docling` preset | [VLM pipeline](https://docling-project.github.io/docling/examples/vlm_pipeline_api_model/) |
-| VLM fallback (remote) | Azure OpenAI GPT-4.1-mini vision for pages where local VLM confidence < threshold | [API VLM options](https://docling-project.github.io/docling/examples/vlm_pipeline_api_model/) |
+| Batching & Queues | Runs in RQ mode with Redis; eagle-api batches PDFs 10-pages at a time | - |
+| Autoscaling | KEDA scales workers 0→N based on Redis queue depth | - |
 | Structured extraction | Schema-based (dict or Pydantic template) | [Information extraction](https://docling-project.github.io/docling/examples/extraction/) |
 | PII detection | GLiNER model enrichment | [PII obfuscation](https://docling-project.github.io/docling/examples/pii_obfuscate/) |
 | CPU-only operation | `AcceleratorDevice.CPU`, `use_gpu=False` | [Accelerator options](https://docling-project.github.io/docling/examples/run_with_accelerator/) |
@@ -301,53 +300,50 @@ vlm_opts = ApiVlmOptions(
 flowchart TD
     UPLOAD[File Upload] --> CLAM[ClamAV scan]
     CLAM --> STORE[(S3 Object Storage<br/>OpenShift)]
-    STORE --> API[eagle-api<br/>POST /extract to Docling]
-
-    API --> DOCLING[docling-service<br/>Python microservice, CPU-only]
-
-    DOCLING --> NATIVE{Text layer present?}
+    STORE --> API[eagle-api<br/>Splits into 10-page batches]
+    
+    API --> POST[POST /v1/convert/file]
+    POST --> DOCLING_API[docling-serve API]
+    DOCLING_API --> REDIS[(Redis Queue)]
+    
+    REDIS --> KEDA[KEDA Autoscaler<br/>0 to N workers]
+    KEDA --> WORKER[docling-serve workers<br/>RapidOCR (CPU-only)]
+    
+    WORKER --> NATIVE{Text layer present?}
     NATIVE -->|Yes| EXTRACT[Algorithmic extraction<br/>No OCR needed]
-    NATIVE -->|No| STD[OCR: Tesseract CLI<br/>+ Layout + Tables + Chunk]
-    EXTRACT --> CONF{Confidence ≥ threshold?}
-    STD --> CONF
-    STD --> CONF{Confidence ≥ threshold?}
-    CONF -->|Yes| OUT[Structured output:<br/>chunks + metadata + markdown]
-    CONF -->|No| GRANITE[Granite-Docling-258M<br/>Local VLM, CPU-only]
-    GRANITE --> CONF2{Confidence ≥ threshold?}
-    CONF2 -->|Yes| OUT
-    CONF2 -->|No| VLM[Remote VLM Fallback<br/>→ Azure OpenAI GPT-4.1-mini vision]
-    VLM --> CONF3{Confidence ≥ threshold?}
-    CONF3 -->|Yes| OUT
-    CONF3 -->|No| FLAG[Flag document:<br/>low_confidence = true]
-    FLAG --> OUT
+    NATIVE -->|No| STD[OCR: RapidOCR<br/>+ Layout + Tables + Chunk]
+    
+    EXTRACT --> OUT[Structured output:<br/>chunks + metadata + markdown]
+    STD --> OUT
 
-    OUT --> EAGLEAPI[eagle-api receives chunks]
-    EAGLEAPI --> MONGO[(MongoDB<br/>DocumentChunk + metadata)]
+    OUT --> DOCLING_API
+    DOCLING_API --> API_POLL[eagle-api polls for completion]
+    API_POLL --> ASSEMBLE[Assemble batches]
+    ASSEMBLE --> MONGO[(MongoDB<br/>DocumentChunk + metadata)]
     MONGO --> |Change Stream| TS[(Typesense<br/>document_chunks + embeddings)]
 ```
 
 ### Deployment (OpenShift)
 
 ```yaml
-# docling-service pod
-image: custom Dockerfile based on docling
-resources:
-  requests:
-    cpu: 500m
-    memory: 1Gi
-  limits:
-    cpu: 2000m
-    memory: 2Gi
-replicas: 1          # scale to 3+ during ETL batch
+# docling-serve components
+image: ghcr.io/docling-project/docling-serve-cpu:v1.21.0
+components:
+  api:
+    replicas: 1
+    resources: { requests: { cpu: 100m, memory: 512Mi } }
+  worker:
+    replicas: 0-5 (managed by KEDA)
+    resources: 
+      requests: { cpu: 250m, memory: 5Gi }
+      limits: { cpu: 3000m, memory: 6Gi }
+  redis:
+    replicas: 1
 env:
-  - name: AZURE_OPENAI_ENDPOINT
-    valueFrom: { secretKeyRef: { name: docling-secrets, key: azure-endpoint } }
-  - name: AZURE_OPENAI_API_KEY
-    valueFrom: { secretKeyRef: { name: docling-secrets, key: azure-key } }
-  - name: VLM_CONFIDENCE_THRESHOLD
-    value: "0.70"
-  - name: OCR_ENGINE
-    value: "tesseract_cli"
+  - name: DOCLING_SERVE_ENG_KIND
+    value: "rq"
+  - name: DOCLING_SERVE_DEFAULT_OCR_ENGINE
+    value: "rapidocr"
 ```
 
 ### What Docling Replaces
