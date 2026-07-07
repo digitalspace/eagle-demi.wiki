@@ -40,11 +40,17 @@ Azure (pay-per-use API calls only):
 
 ## Source Briefs
 
-In `briefs/`:
-- `Developer Brief - Digital File Library - APR 2026 2.docx`
-- `Developer Brief - AI Classifier Tool - APR 2026 3.docx`
-- `Developer Brief - EPIC.system Integration - APR 2026 1.docx`
-- `Context Based Tags in the DFL.vsdx`
+Converted Markdown (For AI parsing and online viewing) & Original Source:
+- **Digital File Library**: [Developer-Brief-Digital-File-Library.md](briefs/Developer-Brief-Digital-File-Library.md) ([Original docx](briefs/Developer%20Brief%20-%20Digital%20File%20Library%20-%20APR%202026%202.docx))
+- **AI Classifier Tool**: [Developer-Brief-AI-Classifier-Tool.md](briefs/Developer-Brief-AI-Classifier-Tool.md) ([Original docx](briefs/Developer%20Brief%20-%20AI%20Classifier%20Tool%20-%20APR%202026%203.docx))
+- **EPIC System Integration**: [Developer-Brief-EPIC-System-Integration.md](briefs/Developer-Brief-EPIC-System-Integration.md) ([Original docx](briefs/Developer%20Brief%20-%20EPIC.system%20Integration%20-%20APR%202026%201.docx))
+- **Context Based Tags**: [Context Based Tags in the DFL.vsdx](briefs/Context%20Based%20Tags%20in%20the%20DFL.vsdx)
+
+## Policy Guidelines
+
+Converted Markdown (For AI parsing and online viewing) & Original Source:
+- **Documenting Decisions**: [Guidelines-on-Documenting-Government-Decisions-2019.md](policies/Guidelines-on-Documenting-Government-Decisions-2019.md) ([Original pdf](policies/Guidelines%20on%20Documenting%20Government%20Decisions%20-%202019.pdf))
+- **Managing Information Policy**: [Managing-Government-Information-Policy-2022.md](policies/Managing-Government-Information-Policy-2022.md) ([Original pdf](policies/Managing%20Government%20Information%20Policy%20-%202022.pdf))
 
 ## Cost
 
