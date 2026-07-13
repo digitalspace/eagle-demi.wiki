@@ -69,7 +69,8 @@ Converted Markdown (For AI parsing and online viewing) & Original Source:
 
 | Repo | Role |
 |------|------|
-| [eagle-api](https://github.com/bcgov/eagle-api) | Backend — extends with DFL features |
-| [eagle-admin](https://github.com/bcgov/eagle-admin) | Staff UI — search + upload + metadata review |
-| [eagle-public](https://github.com/bcgov/eagle-public) | Public UI — document search |
+| [eagle-demi](https://github.com/digitalspace/eagle-demi) | Ingestion Registry — Dedicated upload interface & Central REST API |
+| [eagle-api](https://github.com/bcgov/eagle-api) | Backend — Synchronizes read-only caches of projects/documents |
+| [eagle-admin](https://github.com/bcgov/eagle-admin) | Staff UI — Internal EAO reviews (document upload functionality removed) |
+| [eagle-public](https://github.com/bcgov/eagle-public) | Public UI — Citizen project and document search |
 | [EPIC.search](/root/repos/EPIC.search) | Reference — OCR patterns salvageable, architecture not adopted |
