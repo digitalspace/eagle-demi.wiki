@@ -49,41 +49,38 @@ document_chunks  — PDF page text (content field, indexed for full-text search)
 
 ## DFL Integration Strategy
 
-### Approach: Extend eagle-api + Typesense (Not Replace)
+### Standalone Master Registry & Search Architecture
 
-Instead of building a standalone DFL service, extend the existing infrastructure:
+To ensure project-document data integrity and establish a solid source of truth, DEMI operates as a standalone repository (`eagle-demi`) housing `demi-api` (the central master database) and its own Angular dashboard, rather than running inside `eagle-api`:
 
 ```
-eagle-api (Express/Node.js)
-├── Existing: MongoDB (projects, documents, activities)
-├── Existing: S3 Object Storage (OpenShift, free)
-├── Existing: Typesense 30.1 (search + chunked content)
-├── Existing: ClamAV (virus scanning)
-├── Existing: Change Stream sync (real-time search updates)
-│
-├── NEW: DFL metadata fields on Document model
-├── NEW: DFL visibility/status enforcement
-├── NEW: DFL staging collection (Metadata Verification Hold)
-├── NEW: Typesense auto-embedding on document_chunks
-├── NEW: DFL audit event logging
-└── NEW: HTTP client to docling-service for ingestion
+eagle-demi (Standalone Master Repository)
+├── demi-api (Express/Node.js REST Server)
+│   ├── MongoDB master directory (projects, documents, boundaries)
+│   ├── Keycloak + Api-Key Dual-Layered Authentication
+│   ├── Embedded Typesense Proxy (search and filtering)
+│   └── Embedded Typesense Change Stream sync daemon
+├── Frontend (Angular Ingestion Dashboard)
+│   ├── Served directly by demi-api
+│   ├── Interactive Map Explorer (geospatial centroids)
+│   └── Searchable project intake dropdown (ObjectIDs & numbers)
+└── eagle-demi-worker (Background Worker)
+    ├── Splits PDFs into 10-page chunks (via pdf-lib)
+    ├── Calls docling-serve for sync extraction
+    └── Performs RAG-ready chunking into MongoDB DocumentChunks
 
-docling-service (Python microservice)
-├── NEW: Document parsing (all formats)
-├── NEW: OCR (Tesseract CLI, CPU)
-├── NEW: Table extraction (TableFormer, CPU)
-├── NEW: Layout analysis + reading order
-├── NEW: RAG-ready chunking (HierarchicalChunker)
-└── NEW: VLM fallback (Azure OpenAI, for degraded docs)
+eagle-api (Consuming / Local Read Replicas Cache)
+├── Local MongoDB read-only cache collections (synced from DEMI)
+└── Webhook sync routes (POST /api/document/sync, POST /api/project/sync)
 ```
 
-### Why Extend (Not Replace)
+### Why Standalone (Not Embedded in eagle-api)
 
-1. **Typesense proxy already handles RBAC** — DFL visibility maps directly to `allowed_roles`
-2. **Change stream sync already works** — New DFL fields auto-sync to Typesense
-3. **Docling handles all extraction** — Single microservice replaces 6 Node.js libraries
-4. **No new services to deploy** — Docling is one additional pod with a simple HTTP API
-5. **Clean separation of concerns** — eagle-api = workflow/auth, docling-service = parse/extract/chunk, Typesense = search/embed
+1. **Singular Source of Truth** — Prevents "split-brain" data silos across Track (`epictrack-api`) and Submit (`epic.submit`). DEMI is the master repository.
+2. **Decommissioned Admin Panel Writes** — Projects and documents cannot be modified via Eagle Admin (`eagle-admin`). Permitted writes are strictly restricted to news feeds (`RecentActivity`) and contacts (`Organization`).
+3. **Decoupled Security & Webhook Sync** — Search, indexing, and ingestion remain 100% self-contained in `eagle-demi` with no changes or risk to the main `eagle-api` or legacy PCPs and comment flows.
+4. **Clean Webhook Invalidation** — Changes to projects/documents in Track/Submit are pushed to `demi-api` and sync down to `eagle-api` read-caches instantly via simple webhook notifications.
+
 
 ---
 
@@ -298,29 +295,27 @@ vlm_opts = ApiVlmOptions(
 
 ```mermaid
 flowchart TD
-    UPLOAD[File Upload] --> CLAM[ClamAV scan]
+    UPLOAD[File Ingestion via Submit or Admin Dashboard] --> API[demi-api<br/>Uploads to S3 & Saves Document metadata]
+    API --> CLAM[ClamAV scan]
     CLAM --> STORE[(S3 Object Storage<br/>OpenShift)]
-    STORE --> API[eagle-api<br/>Splits into 10-page batches]
     
-    API --> POST[POST /v1/convert/file]
-    POST --> DOCLING_API[docling-serve API]
-    DOCLING_API --> REDIS[(Redis Queue)]
+    WORKER[eagle-demi-worker<br/>Nightly CronJob / Queue Worker] -->|Query unextracted docs| STORE
+    WORKER --> SPLIT[Split into 10-page batches<br/>via pdf-lib]
     
-    REDIS --> KEDA[KEDA Autoscaler<br/>0 to N workers]
-    KEDA --> WORKER[docling-serve workers<br/>RapidOCR (CPU-only)]
+    SPLIT --> POST[POST /v1/convert/file]
+    POST --> DOC_API[docling-serve API<br/>Cluster-internal only]
     
-    WORKER --> NATIVE{Text layer present?}
+    DOC_API --> NATIVE{Text layer present?}
     NATIVE -->|Yes| EXTRACT[Algorithmic extraction<br/>No OCR needed]
     NATIVE -->|No| STD[OCR: RapidOCR<br/>+ Layout + Tables + Chunk]
     
-    EXTRACT --> OUT[Structured output:<br/>chunks + metadata + markdown]
+    EXTRACT --> OUT[Structured output:<br/>markdown]
     STD --> OUT
-
-    OUT --> DOCLING_API
-    DOCLING_API --> API_POLL[eagle-api polls for completion]
-    API_POLL --> ASSEMBLE[Assemble batches]
+    
+    OUT --> WORKER
+    WORKER --> ASSEMBLE[Assemble batches &<br/>generate 4000-char chunks]
     ASSEMBLE --> MONGO[(MongoDB<br/>DocumentChunk + metadata)]
-    MONGO --> |Change Stream| TS[(Typesense<br/>document_chunks + embeddings)]
+    MONGO --> |Change Stream Sync Daemon| TS[(Typesense<br/>document_chunks + embeddings)]
 ```
 
 ### Deployment (OpenShift)
@@ -479,55 +474,65 @@ graph TB
     subgraph "Frontends"
         EP[EPIC.public<br/>Angular]
         EC[EPIC.centre<br/>eagle-admin Angular]
+        EDD[DEMI Ingest Dashboard<br/>Angular 19, inside eagle-demi]
         ES[EPIC.submit]
     end
 
-    subgraph "eagle-api (Node.js)"
-        PROXY[Typesense Proxy<br/>Role injection + filter sanitization]
-        API[Express REST API<br/>Upload, metadata, visibility, workflow]
-        SYNC[Change Stream Sync<br/>Real-time MongoDB → Typesense]
-        CLASSIFY[Rule-Based Classifier<br/>Keyword scoring, metadata extraction]
+    subgraph "eagle-demi Repository"
+        DEMI[demi-api Express REST API<br/>Master Database Server]
+        PROXY[Typesense Search Proxy<br/>Role injection + filter gating]
+        SYNC[Typesense Sync Daemon<br/>Embedded Change Stream Indexer]
+        WORKER[eagle-demi-worker<br/>Nightly Extraction Script]
     end
 
-    subgraph "docling-service (Python)"
-        DOCLING[Document Processing<br/>Parse → OCR → Tables → Chunk]
-        GRANITE_VLM[Granite-Docling-258M<br/>Local VLM, CPU-only]
-        VLM[Remote VLM Fallback<br/>Azure OpenAI GPT-4.1-mini<br/>☁️ for degraded docs only]
+    subgraph "eagle-api Repository"
+        API[Express REST API<br/>Read-only Local Cache]
+        API_SYNC[Webhook Receivers<br/>POST /api/* /sync]
+    end
+
+    subgraph "docling-serve pod (Python)"
+        DOCLING[docling-serve<br/>Parse → Layout → Tables]
     end
 
     subgraph "Data (All OpenShift)"
-        MONGO[(MongoDB<br/>Documents, Projects,<br/>DFL metadata, Audit log)]
-        TS[(Typesense 30.1<br/>Search + Embeddings<br/>Built-in ts/e5-small)]
-        BLOB[(S3 Object Storage<br/>File binaries)]
+        MONGO[(MongoDB<br/>Master Documents & Projects,<br/>Read-only caches)]
+        TS[(Typesense 30.1<br/>Search Index)]
+        BLOB[(S3 Object Storage / MinIO<br/>File binaries)]
         CLAM[ClamAV]
     end
 
     EP --> PROXY
     EC --> PROXY
-    EC --> API
-    ES --> API
+    EDD --> DEMI
+    ES --> DEMI
 
+    DEMI --> MONGO
+    DEMI --> BLOB
+    DEMI --> CLAM
+    DEMI --> PROXY
+
+    DEMI -->|Trigger Sync Webhook| API_SYNC
+    API_SYNC --> API
     API --> MONGO
-    API --> BLOB
-    API --> CLAM
-    API --> DOCLING
-    DOCLING --> GRANITE_VLM
-    GRANITE_VLM --> VLM
-    DOCLING --> API
-    API --> CLASSIFY
-    CLASSIFY --> MONGO
 
-    SYNC --> MONGO
-    SYNC --> TS
-    PROXY --> TS
+    WORKER -->|Query unextracted| MONGO
+    WORKER -->|Download file| BLOB
+    WORKER -->|POST /v1/convert/file| DOCLING
+    DOCLING -->|Markdown| WORKER
+    WORKER -->|Insert DocumentChunks| MONGO
+
+    SYNC -->|MongoDB Change Stream| MONGO
+    SYNC -->|Upsert Chunks| TS
+    PROXY -->|Query| TS
 
     classDef existing fill:#2a4a2a,stroke:#1a3a1a,color:#fff
     classDef new fill:#4a3a1a,stroke:#3a2a0a,color:#fff
     classDef micro fill:#1a3a4a,stroke:#0a2a3a,color:#fff
-    class PROXY,API,SYNC,MONGO,TS,BLOB,CLAM,EP,EC,ES existing
-    class CLASSIFY new
-    class DOCLING,GRANITE_VLM,VLM micro
+    class PROXY,API,MONGO,TS,BLOB,CLAM,EP,EC,ES existing
+    class DEMI,SYNC,WORKER,EDD,API_SYNC,EDD new
+    class DOCLING micro
 ```
+
 
 ---
 

@@ -4,25 +4,26 @@ Architecture documentation for BC EAO's Digital File Library (DFL) and AI Classi
 
 ## Key Decision
 
-**Extend the existing Eagle ecosystem** (eagle-api + Typesense) with a **Docling microservice** for document ingestion. eagle-api handles workflow/auth/classification; docling-service handles all document parsing, OCR, table extraction, and chunking as a separate Python pod.
+**Standalone Master Registry & Search Architecture**: Establish `eagle-demi` as a standalone, central data hub housing **demi-api** (the master directory of truth for projects, documents, and boundaries) and an embedded Angular intake frontend. It runs its own background **Typesense sync stream daemon** and coordinates async document processing via **docling-serve** (Python extraction service) and **eagle-demi-worker**. Other EPIC frontends (like `eagle-public` and `eagle-admin`) consume cached, read-only read replicas via **eagle-api** synced through webhooks.
 
 ## Architecture Summary
 
 ```
 OpenShift (free, CPU-only):
-├── eagle-api (Node.js/Express) — workflow, auth, classification, API
-├── docling-service (Python) — document parsing, OCR, tables, chunking
-│   ├── Standard pipeline: Tesseract CLI + TableFormer (CPU)
-│   └── Local VLM: Granite-Docling-258M (CPU, for complex layouts)
-├── Typesense 30.x — keyword + semantic + faceted search + RAG
-├── MongoDB — documents, metadata, audit log
-├── S3 Object Storage — file binaries
+├── eagle-demi (Node.js/Express) — demi-api master database, admin upload dashboard, Typesense sync daemon
+├── docling-serve (Python) — document parsing, OCR, tables, chunking (via RapidOCR)
+├── eagle-demi-worker (nightly CronJob) — sequential 10-page document parsing worker
+├── eagle-api (Node.js/Express) — read-only cache of projects/documents; syncs via webhooks
+├── Typesense 30.x — standalone search indexing (keyword + semantic + faceted search + RAG)
+├── MongoDB — central epic master collection & staging collection (Metadata Verification Hold)
+├── S3 Object Storage (MinIO) — file binaries
 └── ClamAV — virus scanning
 
 Azure (pay-per-use API calls only):
-├── GPT-4.1-mini vision — remote VLM fallback for degraded docs (~2%, after Granite fails)
+├── GPT-4.1-mini vision — remote VLM fallback for degraded docs (~2%, after Granite/RapidOCR fails)
 └── GPT-4.1-nano — conversational search answers (v2, user-triggered)
 ```
+
 
 ## Documentation
 
