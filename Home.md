@@ -38,6 +38,7 @@ Azure (pay-per-use API calls only):
 | [ADR-002: Async Processing](ADR-002-Async-Processing-MongoDB-Queue) | ADR: MongoDB-based async job queue |
 | [ADR-003: Classification](ADR-003-Rule-Based-Classification) | ADR: No-LLM classification in v1 |
 | [Implementation Proposal](Implementation-Proposal) | Costs, hosting, work packages |
+| [Azure Environments](Azure-Environments) | Azure subscriptions & CLI login notes |
 
 ## Source Briefs
 

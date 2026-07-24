@@ -14,6 +14,7 @@
 - [Business Case & Roadmap](Business-Case-and-Roadmap)
 - [Technical Decisions](Technical-Decisions)
 - [Implementation Proposal](Implementation-Proposal)
+- [Azure Environments](Azure-Environments)
 
 ### ADRs
 
