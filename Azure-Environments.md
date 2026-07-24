@@ -56,17 +56,17 @@ eagle-demi/
 ```
 User Browser
     │
-    ├──▶ 1. Azure Static Web Apps (Angular Frontend)
+    ├──▶ 1. Azure Static Web Apps (Angular Frontend - Free Tier CDN)
     │         │
-    │         └──▶ 2. Azure Functions (Node.js REST API)
+    │         └──▶ 2. Azure Functions (Node.js REST API - Y1 Serverless)
     │                   │
     │                   ├──▶ 3. Azure Cosmos DB for MongoDB (Project/Doc Metadata)
     │                   ├──▶ 4. Azure Container Apps (Typesense Search Engine)
     │                   │
     │                   └──────────────────────────────────────────┐
     │                                                              │ (HTTPS S3 API)
-                                                                   ▼
-                                                       5. OpenShift MinIO (Document Storage)
+    │                                                              ▼
+    └──────────────────────────────────────────────────▶ 5. OpenShift MinIO (Document Storage)
 ```
 
 ---
@@ -113,80 +113,46 @@ az bicep build --file azure/main.bicep
 
 ---
 
-## 6. Local-to-Azure App Service Deployment Procedure (Direct Zip Workflow)
+## 6. Deployment Procedure & CI/CD Pipeline
 
-### Rationale: Why Deploy Directly From Local CLI?
+### A. Target Azure Resources
 
-1. **Pending GitHub Runner Tokens**: Automated GitHub Actions workflows are currently pending access tokens and service principal secrets for the GitHub runner environment. Direct deployment from the local CLI serves as the active deployment mechanism.
-2. **Rapid Iteration Cycle**: Code updates, performance tuning, and spatial index fixes deploy directly to Azure in ~1–2 minutes without waiting for external pipeline queues.
-3. **Explicit Dependency Control**: Native Node C++ bindings or `node_modules` production trees are compiled and bundled directly locally prior to zip upload, avoiding remote build timeouts on Azure App Service.
-
-### Target Resources
-
-| Service | Target App Service | Resource Group | Runtime Stack |
+| Service | Azure Resource Type | Resource Name | Hosting Model |
 |---|---|---|---|
-| **Backend API** | `demi-api-dev` | `c4b0a8-dev-rg` | Node 20 LTS (Express API) |
-| **Frontend App** | `demi-frontend-dev` | `c4b0a8-dev-rg` | Node 20 LTS (Angular 19 SPA) |
+| **Frontend App** | `Microsoft.Web/staticSites` | `demi-frontend-dev` | Azure Static Web App (Free Tier CDN) |
+| **Backend API** | `Microsoft.Web/sites` | `demi-api-dev` | Azure Functions (Node 20 Y1 Serverless) |
+| **Search Engine** | `Microsoft.App/containerApps` | `demi-typesense-dev` | Azure Container Apps (Typesense 27.1) |
+| **Database** | `Microsoft.DocumentDB/databaseAccounts` | `demi-cosmos-dev` | Cosmos DB MongoDB (Serverless) |
 
 ---
 
-### Step-by-Step Deployment Commands
+### B. Automated GitHub Actions Workflow (`.github/workflows/azure-deploy-dev.yaml`)
 
-#### A. Deploying Backend API (`demi-api-dev`)
+The GitHub Actions workflow automates infrastructure provisioning and app deployment:
 
-```bash
-# 1. Package backend source code and production dependencies
-python3 -c "
-import zipfile, os
-exclude_dirs = {'.git', 'frontend', '.angular', 'dist', 'coverage'}
-with zipfile.ZipFile('/tmp/api-deploy.zip', 'w', zipfile.ZIP_DEFLATED) as z:
-    for root, dirs, files in os.walk('/root/repos/eagle-demi'):
-        dirs[:] = [d for d in dirs if d not in exclude_dirs]
-        for file in files:
-            if file.endswith('.zip') or file.endswith('.tar.gz'): continue
-            full_path = os.path.join(root, file)
-            rel_path = os.path.relpath(full_path, '/root/repos/eagle-demi')
-            z.write(full_path, rel_path)
-"
+1. **OIDC Passwordless Authentication**:
+   - Uses `id-token: write` permission to exchange GitHub OIDC token for Azure access via `azure/login@v2`.
+   - Requires repo secrets: `AZURE_CLIENT_ID` and `AZURE_TENANT_ID`.
 
-# 2. Deploy zip package to Azure App Service
-az webapp deployment source config-zip \
-  --resource-group c4b0a8-dev-rg \
-  --name demi-api-dev \
-  --src /tmp/api-deploy.zip
-```
+2. **Automated Steps**:
+   - `deploy-infra`: Runs `az bicep build` validation and provisions Bicep IaC stack (`azure/main.bicep`).
+   - `deploy-frontend`: Builds Angular production bundle and deploys to Azure Static Web App via `Azure/static-web-apps-deploy@v1`.
+   - `deploy-api`: Installs dependencies and deploys API package to Azure Functions via `Azure/functions-action@v1`.
 
-#### B. Deploying Frontend SPA (`demi-frontend-dev`)
+---
+
+### C. Unified CLI Deployment Script (`scripts/deploy-azure.sh`)
+
+To deploy directly from terminal or local development environments:
 
 ```bash
-# 1. Build optimized Angular production bundle
-cd /root/repos/eagle-demi
-yarn --cwd frontend build
+# Deploy both Frontend and API
+./scripts/deploy-azure.sh all dev
 
-# 2. Package dist directory
-python3 -c "
-import zipfile, os
-with zipfile.ZipFile('/tmp/frontend-deploy.zip', 'w', zipfile.ZIP_DEFLATED) as z:
-    for root, dirs, files in os.walk('/root/repos/eagle-demi/frontend/dist'):
-        for file in files:
-            full_path = os.path.join(root, file)
-            rel_path = os.path.relpath(full_path, '/root/repos/eagle-demi/frontend/dist')
-            z.write(full_path, rel_path)
-"
+# Deploy Frontend static bundle to Azure Static Web App only
+./scripts/deploy-azure.sh frontend dev
 
-# 3. Deploy zip package to Azure App Service
-az webapp deployment source config-zip \
-  --resource-group c4b0a8-dev-rg \
-  --name demi-frontend-dev \
-  --src /tmp/frontend-deploy.zip
+# Deploy API package to Azure Functions only
+./scripts/deploy-azure.sh api dev
 ```
 
-#### C. Verification
-
-```bash
-# Verify API Config Endpoint
-curl -s -i "https://demi-api-dev.azurewebsites.net/api/config"
-
-# Verify Frontend Endpoint
-curl -s -i "https://demi-frontend-dev.azurewebsites.net/map"
-```
