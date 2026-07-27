@@ -40,7 +40,7 @@ eagle-demi/
 │   └── modules/
 │       ├── static-web-app.bicep # Azure Static Web App (Frontend)
 │       ├── function-app.bicep   # Azure Functions (Node.js API)
-│       ├── cosmos-mongo.bicep   # Cosmos DB (MongoDB API)
+│       ├── cosmos-db.bicep      # Cosmos DB (MongoDB API v7.0, PublicNetworkAccess: Disabled)
 │       ├── container-apps.bicep # Azure Container Apps (Typesense Search)
 │       └── cost-budget.bicep    # Budget alert module ($50/mo limit)
 │
