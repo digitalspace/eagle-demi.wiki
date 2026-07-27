@@ -85,6 +85,13 @@ No LLM. No external API. Typesense generates embeddings locally from text.
 - If embedding quality insufficient, can upgrade to `ts/e5-base` or external model later
 - Legacy eagle-api MongoDB $text search continues for non-DFL endpoints during transition
 
+### Azure Container Apps Deployment Configuration
+
+- **Internal VNet Ingress**: Restricted to port 8108 (`external: false`) accessible only by `demi-api`.
+- **Always-On Instance**: Configured with `minReplicas: 1` (`maxReplicas: 1`) to eliminate cold starts and avoid RocksDB file lock corruption.
+- **Memory Allocation**: Sized at `1.0 vCPU` / `2.0Gi RAM` to handle the 2x RAM footprint required for zero-downtime collection alias swaps (`full-sync.js`) while maintaining RAM usage below the 85% safety ceiling.
+- **Vector Search**: Enabled 768-dimensional float embedding field on `document_chunks`.
+
 ---
 
 ## Additional Typesense Capabilities for DFL

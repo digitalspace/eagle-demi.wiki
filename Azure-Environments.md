@@ -39,9 +39,9 @@ eagle-demi/
 │   ├── main.bicepparam          # Parameters (Dev/Test settings)
 │   └── modules/
 │       ├── static-web-app.bicep # Azure Static Web App (Frontend)
-│       ├── function-app.bicep   # Azure Functions (Node.js API)
+│       ├── api-web-app.bicep    # Azure App Service / Web App (Node.js REST API)
 │       ├── cosmos-db.bicep      # Cosmos DB (MongoDB API v7.0, PublicNetworkAccess: Disabled)
-│       ├── container-apps.bicep # Azure Container Apps (Typesense Search)
+│       ├── container-apps.bicep # Azure Container Apps (Typesense Search - Internal VNet, 1 vCPU / 2.0Gi RAM)
 │       └── cost-budget.bicep    # Budget alert module ($50/mo limit)
 │
 └── .github/workflows/
@@ -58,10 +58,10 @@ User Browser
     │
     ├──▶ 1. Azure Static Web Apps (Angular Frontend - Free Tier CDN)
     │         │
-    │         └──▶ 2. Azure Functions (Node.js REST API - Y1 Serverless)
+    │         └──▶ 2. Azure App Service / Web App (Node.js REST API)
     │                   │
-    │                   ├──▶ 3. Azure Cosmos DB for MongoDB (Project/Doc Metadata)
-    │                   ├──▶ 4. Azure Container Apps (Typesense Search Engine)
+    │                   ├──▶ 3. Azure Cosmos DB for MongoDB (Project/Doc Metadata - VNet Private)
+    │                   ├──▶ 4. Azure Container Apps (Typesense Search Engine - Internal VNet, 1.0 vCPU / 2.0Gi RAM)
     │                   │
     │                   └──────────────────────────────────────────┐
     │                                                              │ (HTTPS S3 API)
