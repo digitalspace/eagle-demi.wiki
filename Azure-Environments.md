@@ -1,6 +1,6 @@
 # Azure Environments, Architecture & Deployment Guide
 
-This document details the Azure subscription setup, dual-deployment strategy (Azure + OpenShift), resource tagging policy, and Infrastructure-as-Code (Bicep) guidelines for **DEMI** (`c4b0a8: EPIC.AI`).
+This document details the Azure subscription setup, architecture, resource tagging policy, and Infrastructure-as-Code (Bicep) guidelines for **DEMI** (`c4b0a8: EPIC.AI`).
 
 ---
 
@@ -21,52 +21,49 @@ This document details the Azure subscription setup, dual-deployment strategy (Az
 
 ---
 
-## 2. Dual-Deployment Strategy (OpenShift & Azure)
+## 2. Infrastructure-as-Code (Bicep Structure)
 
-To enable side-by-side performance, cost, and operational comparison during early development, DEMI supports dual deployment targets with strict isolation:
-
-- **OpenShift Deployment Assets**: Contained within `helm/` directory and `.github/workflows/deploy-to-*.yaml`.
-- **Azure Deployment Assets**: Contained within `azure/` directory (Bicep IaC) and `.github/workflows/azure-deploy-*.yaml`.
+All Azure resources are declaratively defined in `azure/` via modular Bicep templates:
 
 ```
 eagle-demi/
-├── helm/                        # OPENSHIFT: Helm charts & templates
-│   ├── templates/
-│   └── values.yaml
-│
 ├── azure/                       # AZURE: Bicep Infrastructure-as-Code
 │   ├── main.bicep               # Root Bicep orchestrator
 │   ├── main.bicepparam          # Parameters (Dev/Test settings)
 │   └── modules/
-│       ├── static-web-app.bicep # Azure Static Web App (Frontend)
-│       ├── api-web-app.bicep    # Azure App Service / Web App (Node.js REST API)
-│       ├── cosmos-db.bicep      # Cosmos DB (MongoDB API v7.0, PublicNetworkAccess: Disabled)
-│       ├── container-apps.bicep # Azure Container Apps (Typesense Search - Internal VNet, 1 vCPU / 2.0Gi RAM)
+│       ├── static-web-app.bicep # Azure Static Web App (Frontend - Free Tier CDN)
+│       ├── api-web-app.bicep    # Azure Functions v4 (Node 22 Y1 Consumption Plan)
+│       ├── cosmos-db.bicep      # Cosmos DB (MongoDB API v7.0, Serverless, Private Endpoints)
+│       ├── container-apps.bicep # Azure Container Apps (Typesense Search - Internal VNet)
 │       └── cost-budget.bicep    # Budget alert module ($50/mo limit)
 │
 └── .github/workflows/
-    ├── deploy-to-dev.yaml       # OPENSHIFT: Dev deployment
-    └── azure-deploy-dev.yaml    # AZURE: Dev deployment
+    ├── azure-deploy-dev.yaml    # Dev environment workflow
+    ├── azure-deploy-test.yaml   # Test environment workflow
+    └── azure-deploy-prod.yaml   # Production environment workflow
 ```
 
 ---
 
-## 3. Azure Target Architecture
+## 3. Azure Serverless Architecture
 
 ```
 User Browser
     │
-    ├──▶ 1. Azure Static Web Apps (Angular Frontend - Free Tier CDN)
+    ├──▶ 1. Azure Static Web Apps / Web App (Angular Frontend - Static CDN)
     │         │
-    │         └──▶ 2. Azure App Service / Web App (Node.js REST API)
+    │         └──▶ 2. Azure Functions v4 (`demi-api-{env}`, Node 22 Y1 Consumption)
+    │                   │   ├── Native Stream Adapter (api/index.js)
+    │                   │   ├── WEBSITE_RUN_FROM_PACKAGE=1 (Read-Only Zip Mount)
+    │                   │   └── Serverless-Safe Rate Limiter (inlineCleanup)
     │                   │
-    │                   ├──▶ 3. Azure Cosmos DB for MongoDB (Project/Doc Metadata - VNet Private)
-    │                   ├──▶ 4. Azure Container Apps (Typesense Search Engine - Internal VNet, 1.0 vCPU / 2.0Gi RAM)
+    │                   ├──▶ 3. Azure Cosmos DB for MongoDB (VNet Private Endpoints)
+    │                   ├──▶ 4. Azure Container Apps (Typesense Search - Internal VNet)
     │                   │
     │                   └──────────────────────────────────────────┐
     │                                                              │ (HTTPS S3 API)
     │                                                              ▼
-    └──────────────────────────────────────────────────▶ 5. OpenShift MinIO (Document Storage)
+    └──────────────────────────────────────────────────▶ 5. S3 Object Storage (MinIO)
 ```
 
 ---
@@ -120,9 +117,9 @@ az bicep build --file azure/main.bicep
 | Service | Azure Resource Type | Resource Name | Hosting Model |
 |---|---|---|---|
 | **Frontend App** | `Microsoft.Web/staticSites` | `demi-frontend-dev` | Azure Static Web App (Free Tier CDN) |
-| **Backend API** | `Microsoft.Web/sites` | `demi-api-dev` | Azure Functions (Node 20 Y1 Serverless) |
+| **Backend API** | `Microsoft.Web/sites` | `demi-api-dev` | Azure Functions (Node 22 Y1 Consumption) |
 | **Search Engine** | `Microsoft.App/containerApps` | `demi-typesense-dev` | Azure Container Apps (Typesense 27.1) |
-| **Database** | `Microsoft.DocumentDB/databaseAccounts` | `demi-cosmos-dev` | Cosmos DB MongoDB (Serverless) |
+| **Database** | `Microsoft.DocumentDB/databaseAccounts` | `demi-cosmos-dev` | Cosmos DB MongoDB v7.0 (Serverless) |
 
 ---
 
@@ -147,12 +144,13 @@ To deploy directly from terminal or local development environments:
 
 ```bash
 # Deploy both Frontend and API
-./scripts/deploy-azure.sh all dev
+./scripts/deploy-azure.sh all c4b0a8-dev-rg
 
 # Deploy Frontend static bundle to Azure Static Web App only
-./scripts/deploy-azure.sh frontend dev
+./scripts/deploy-azure.sh frontend c4b0a8-dev-rg
 
 # Deploy API package to Azure Functions only
-./scripts/deploy-azure.sh api dev
+./scripts/deploy-azure.sh api c4b0a8-dev-rg
 ```
+
 
