@@ -62,7 +62,7 @@ eagle-demi (Standalone Master Repository)
 │   └── Embedded Typesense Change Stream sync daemon
 ├── Frontend (Angular Ingestion Dashboard)
 │   ├── Served directly by demi-api
-│   ├── Interactive Map Explorer (geospatial centroids)
+│   ├── Interactive Map Explorer (geospatial centroids & static Mapshaper topological boundaries)
 │   └── Searchable project intake dropdown (ObjectIDs & numbers)
 └── eagle-demi-worker (Background Worker)
     ├── Splits PDFs into 10-page chunks (via pdf-lib)

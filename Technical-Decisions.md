@@ -505,6 +505,33 @@ Decision 6 (Node.js libraries) is **superseded**. Phased approach:
 
 ---
 
+## Decision 8: GIS Static Asset Architecture & Topological Simplification
+
+### Context
+
+Loading 160 Municipalities, 28 Regional Districts, and 93 Electoral District shapefiles dynamically from live B.C. OpenMaps WFS endpoints created latency overhead (3–8s per layer download) and hit severe Azure App Service / WFS rate limits. Initial naive downsampling caused polygon decoupling, resulting in overlapping shapes and missing slivers/gaps on the Leaflet map.
+
+### Research Findings & GIS Best Practices
+
+1. **Topological Arc Network vs. Individual Polygon Downsampling**:
+   - Downsampling coordinate points on individual polygons independently breaks shared boundaries because neighboring polygons store shared edges in reverse vertex order.
+   - **Mapshaper (Visvalingam-Whyatt algorithm)** converts GeoJSON features into a shared topological arc graph (`-clean -simplify visvalingam keep-shapes`).
+   - Shared borders are simplified **once** along shared arcs, guaranteeing **zero overlaps, zero gaps (slivers), and 100% coincident borders**.
+
+2. **Static Asset Pre-Generation**:
+   - Serving pre-simplified GeoJSON assets (`regional_districts.geojson`, `municipalities.geojson`, `electoral_districts.geojson`) directly from Angular `frontend/public/assets/geojson/` reduces load times from 5,000ms to < 30ms.
+   - Asset sizes are optimized: Municipalities (552 KB), Regional Districts (1.1 MB), Electoral Districts (1.3 MB).
+
+3. **UX & Zoom Independence**:
+   - Environmental Regions (`'regions'`) are set active by default (`activeBoundaryLayers = ['regions']`).
+   - Artificial zoom gating (previously hiding municipalities at zoom ≤ 6) was removed. Canvas-rendered static topological shapes render smoothly across all zoom levels.
+
+### Decision
+
+**Use Mapshaper topological simplification script (`scripts/export-topological-boundaries.js`) to generate static frontend GeoJSON boundary assets.**
+
+---
+
 ## Summary Table
 
 | # | Decision | Choice | Cost | Risk Level |
@@ -516,5 +543,6 @@ Decision 6 (Node.js libraries) is **superseded**. Phased approach:
 | 5 | Classification | Rule-based → embedding → LLM (tiered) | $0 (v1) | Medium (accuracy TBD) |
 | 6 | ~~Text Extraction~~ | ~~Pure JS libraries~~ — superseded by Decision 7 | — | — |
 | 7 | Document Processing | Docling microservice (CPU standard + Granite-Docling-258M local VLM + Azure OpenAI GPT-4.1-mini remote fallback) | $0 daily / ~$15–75 ETL | Low |
+| 8 | GIS Boundary Layers | Static pre-rendered Mapshaper topological GeoJSON assets with zero overlaps/gaps | $0 | Low |
 
 **Total risk**: Low. Every decision has a fallback path. No irreversible choices.
