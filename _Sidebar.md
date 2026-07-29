@@ -5,6 +5,7 @@
 ### Architecture
 
 - [Architecture Overview](Architecture-Overview)
+- [Environment Reality & Gotchas](Environment-Reality-and-Operational-Gotchas)
 - [OCR Pipeline](OCR-Pipeline)
 - [Eagle vs EPIC.search](Eagle-vs-EPIC-Search)
 

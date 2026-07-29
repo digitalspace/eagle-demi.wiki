@@ -73,9 +73,17 @@ canRead(doc, roles)        // for point reads (findById) that bypass the query f
 Tier 3 exists only because rows predating this ADR carry neither marker and were already
 served publicly. Encoding them as public preserves the status quo rather than blanking the
 public site. It is deliberately narrow — an explicit `isPublished: false` is never matched,
-and every write path now sets `read[]` explicitly, so no new row can land in tier 3.
+and every write path sets `read[]` explicitly, so no new row can land in tier 3.
 
-Run `src/scripts/backfill-read-acl.js` per environment, then delete tier 3.
+> **Correction (2026-07-29):** when first published, this ADR claimed every write path set
+> `read[]`. That was wrong — `extractDocument` (the intake upload) set only `isPublished` and
+> no ACL, and skipped the parent-project constraint, so an uploaded file could be published
+> under a private project. Both document write paths now share `resolveDocumentAcl()` in
+> `src/controllers/document.js`, covered by regression tests. The lesson: a claim of the form
+> "every path does X" needs a test that fails when a path doesn't, not just review.
+
+Run `src/scripts/backfill-read-acl.js` per environment, then delete tier 3. Cosmos is behind
+a private endpoint, so run it inside the network (the app's Kudu console or Cloud Shell).
 
 Privileged roles (`sysadmin`, `staff`, `demi-admin`) receive `{}` — an unfiltered read.
 This is not a bypass branch bolted onto the filter; it is the same code path returning a
