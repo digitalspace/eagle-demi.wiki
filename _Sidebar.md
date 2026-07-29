@@ -21,6 +21,7 @@
 - [001: Typesense for DFL Search](ADR-001-Typesense-for-DFL-Search)
 - [002: Async Processing (MongoDB Queue)](ADR-002-Async-Processing-MongoDB-Queue)
 - [003: Rule-Based Classification](ADR-003-Rule-Based-Classification)
+- [004: Read ACL Authorization Model](ADR-004-Read-ACL-Authorization-Model)
 
 ### Related
 
