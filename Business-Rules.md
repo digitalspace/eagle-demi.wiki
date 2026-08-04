@@ -76,3 +76,12 @@ Document security and authorization levels must strictly align with the `0–4` 
 ### BR-09: Project-Level Act Transition Assembly
 - **Rule**: Individual documents must remain tagged under a single Operative Act. 
 - **Action**: If a project spans multiple Acts (detected via transition documents like "Section 10 Order" matching with "Section 19 Order" pairs), the AICT compiles a project-level transition timeline block rather than duplicating act fields at the document level.
+
+---
+
+## Related
+
+[[EPIC-Search-Business-Rules]] catalogues the ~250 business rules read out of the `EPIC.search`
+codebase. **It is a validation worksheet, not adopted policy** — it carries a blank Status column
+for business to mark each rule Valid / Invalid / Modify / Defer. Rules marked Valid get promoted
+into this page as new `BR-` entries, keeping their `ES-` number as provenance.
