@@ -2,7 +2,14 @@
 
 ## Status
 
-**Accepted** — implemented 2026-07-29, deployed to dev.
+**Accepted** — implemented 2026-07-29, deployed to dev. Still in force.
+
+The decision survived the move to Cosmos DB for NoSQL; the mechanics did not. Where this page
+describes a MongoDB filter object, the current implementation builds SQL in `readClause(roles)` in
+`src/db/access-sql.js`, and `helpers/access.js` is gone. Tier 3 below was retired with it, and the
+`backfill-read-acl.js` script was deleted — every seeder now writes `read[]` explicitly, so nothing
+can land in that tier. [[Architecture]] has the current shape, including how project scope rides the
+partition key rather than sitting in `read[]`.
 
 ## Context
 
@@ -49,7 +56,9 @@ route every read through a single visibility helper.**
 
 Records carry a `read[]` array of role names. A record is visible when `read[]` intersects
 the caller's roles. This matches `eagle-api`'s schemas (`api/helpers/models/document.js`,
-`project.js`) and lets `eagle-typesense`'s `extractRoles` consume DEMI records directly.
+`project.js`). It was also chosen so `eagle-typesense` could consume DEMI records directly; that
+consumer is gone, but the model outlived it and now maps onto an Azure AI Search OData filter just as
+cleanly.
 
 `isPublished` is retained as a convenience mirror, exactly as `eagle-api` does in
 `api/helpers/actions.js` — publishing sets `isPublished: true` *and* pushes `'public'` into
@@ -82,14 +91,23 @@ and every write path sets `read[]` explicitly, so no new row can land in tier 3.
 > `src/controllers/document.js`, covered by regression tests. The lesson: a claim of the form
 > "every path does X" needs a test that fails when a path doesn't, not just review.
 
-Run `src/scripts/backfill-read-acl.js` per environment, then delete tier 3. Cosmos is behind
-a private endpoint, so run it inside the network (the app's Kudu console or Cloud Shell).
+> **Closed 2026-08-04.** Tier 3 and `backfill-read-acl.js` are both gone. The NoSQL rewrite's
+> `readClause` never carried the tier, because the re-seed writes `read[]` on every item — the
+> database was rebuilt from source rather than migrated, so there were no legacy rows left to widen
+> for. Note that Kudu cannot reach Cosmos; see
+> [[Environment-Reality-and-Operational-Gotchas]] for the route that works.
 
 Privileged roles (`sysadmin`, `staff`, `demi-admin`) receive `{}` — an unfiltered read.
 This is not a bypass branch bolted onto the filter; it is the same code path returning a
-wider filter, mirroring how `eagle-api` mints Typesense scoped keys.
+wider filter. (The original of this pattern was how `eagle-api` minted Typesense scoped keys.)
 
-### 3. The query layer takes MongoDB filters and fails closed
+### 3. The query layer fails closed
+
+> Restated for the NoSQL API, 2026-08-04: there is no filter-object interface any more and no
+> translator. `query(name, spec, opts)` throws unless the spec is `{query: string, parameters: array}`,
+> parameters only and never interpolation, and each repository method owns its SQL so none can emit an
+> unfiltered read. The property below is the one that mattered and it still holds. The original text
+> follows.
 
 The SQL-string interface is gone. `BaseRepository.find/findOne/countDocuments` and
 `queryContainer/countContainer` accept a MongoDB filter object. Anything else — a string, an
@@ -112,8 +130,9 @@ become an unfiltered read.
 - `createProject` / `createDocument` default to `read: [...SECURE_ROLES]` — private unless
   explicitly published.
 - A document can never out-rank its parent project (mirrors `constrainToProject`).
-- `src/typesense/transform.js` `extractRoles` returns `['sysadmin']`, not `['public']`, for
-  records with no explicit marker.
+- Role extraction defaults to `['sysadmin']`, not `['public']`, for records with no explicit
+  marker. This shipped in `src/typesense/transform.js`; the equivalent today is
+  `src/helpers/access-odata.js`, where "matches nothing" is an `empty` flag rather than a filter.
 - `getProject` gained the publication check `getDocument` already had.
 
 ## Consequences
@@ -123,20 +142,21 @@ become an unfiltered read.
 - Visibility is enforced in one place. No controller can forget it, and skipping it now
   requires deliberately not calling the helper.
 - Public and admin views genuinely differ.
-- DEMI records are directly indexable by `eagle-typesense` with no translation shim; the
-  `readPerms` conversion in `eagle-api/api/controllers/demi.js` becomes redundant.
+- `read[]` maps onto a search filter with no translation shim. Under Azure AI Search this is
+  `filterFor(access, partitionField)` in `src/helpers/access-odata.js`; note that OData has no `false`
+  literal, so "matches nothing" is an `empty` flag and the caller issues no request at all.
 - Silent fail-open is structurally impossible — the failure mode is now a 500.
 
 **Negative / accepted trade-offs**
 
 - Tier 3 is a temporary widening that must be removed after the backfill. It is documented
   in `readFilter` and in the backfill script.
-- **Sorting is done in memory.** Cosmos DB for MongoDB rejects `cursor.sort()` on any field
-  without a supporting index, and that rejection surfaces as a query error which the query
-  layer converts to an empty result — silently blanking the page. Sorting after the limit is
-  applied means ordering is per-page, not global. Add a Cosmos index and move the sort back
-  into the query if true global ordering is needed. Marked with a `ponytail:` comment in
-  `src/db/cosmos.js`.
+- **Sorting was done in memory.** Cosmos DB for MongoDB rejected `cursor.sort()` on any field without
+  a supporting index, and that rejection surfaced as a query error which the query layer converted to
+  an empty result — silently blanking the page. This was Mongo-API-specific. Under the NoSQL API
+  `/name` is indexed precisely so `ORDER BY` works, and the indexing policy notes that leaving it out
+  makes `ORDER BY` fail outright. Re-check the current behaviour rather than carrying the old rule
+  forward.
 - Callers that relied on unlimited reads now get capped page sizes. `GET /api/documents`
   previously returned all 18,969 documents in one unpaginated response.
 
@@ -148,8 +168,11 @@ trust boundary:
 - **Hardcoded admin API keys removed.** `src/helpers/auth.js` carried
   `'demi-admin-key-dev-2026'` and `'eagle-demi-api-key'` in `validKeys` with no environment
   guard, granting `sysadmin` on every write route including `POST /db/import`. The repository
-  is public. Keys now come from configuration only, compared with `crypto.timingSafeEqual`.
-  *Rotation of the leaked values is still required — the old values remain in git history.*
+  is public. Keys now come from configuration only, compared with `crypto.timingSafeEqual`. The
+  leaked literals remain in git history and the values they named are dead. A related split shipped
+  later: `DOCLING_API_KEY` was simultaneously an outbound secret and an inbound sysadmin credential,
+  so a logged request header was full admin. `ADMIN_API_KEY` is now the admin credential and the old
+  key 401s.
 - **`GET /api/config` no longer returns `TYPESENSE_API_KEY`.** The endpoint is
   unauthenticated and was serving the same key used for index writes. The frontend never
   used it; all search is proxied through `GET /api/search`.
@@ -172,8 +195,9 @@ key list in front of it and the authorization behind it.
 ## References
 
 - `src/helpers/access.js` — the visibility helper
-- `src/db/cosmos.js` — filter guard and in-memory sort
-- `src/scripts/backfill-read-acl.js` — one-off ACL backfill
+- `src/db/cosmos.js` — filter guard and in-memory sort *(deleted at Phase 8)*
+- `src/scripts/backfill-read-acl.js` — one-off ACL backfill *(deleted; tier 3 is gone)*
 - `test/helpers/access.test.js`, `test/db/cosmos-filter.test.js` — regression tests
 - `eagle-api/api/helpers/utils.js` `runDataQuery` — the pattern this follows
 - `eagle-typesense/src/transform.js` — fail-closed `extractRoles` / `constrainToProject`
+  *(DEMI no longer uses Typesense; kept as the origin of the pattern)*

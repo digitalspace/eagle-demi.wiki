@@ -1,116 +1,153 @@
-# Environment Reality & Operational Gotchas
+# Environment reality and operational gotchas
 
-Verified 2026-07-29 against the live dev environment. Written because several existing docs
-described a system that does not exist, and that gap produced real bugs.
+Verified 2026-08-04 against live dev. Start here: this page says what exists, and where another page
+disagrees, check the live system rather than the doc.
 
-**Verify before believing an older doc.** Where this page and another disagree, check the
-live system.
+It was originally written because several docs described a system that did not exist, and that gap
+produced real bugs. That is still the reason it leads.
 
-## What actually exists
+## What exists
 
 | | Reality |
 |---|---|
-| Environments | **Dev only.** The `c4b0a8-test` and `c4b0a8-prod` subscriptions contain **zero** DEMI resources |
-| API | `demi-api-dev.azurewebsites.net` — Azure Function App, Express behind an `expressApi` `{*rest}` catch-all |
-| Frontend | `demi-frontend-dev.azurewebsites.net` — Azure Web App, `pm2 serve --spa` |
-| Database | Cosmos DB `demi-mongo-dev-*` — **MongoDB API**, serverless, private endpoint |
-| Search | Container app `demi-typesense-dev` — running, healthy, index populated |
-| Object store | `nrs.objectstore.gov.bc.ca`, bucket `asnpnn` |
-| Nightly sync | Azure Functions timer `nightlySyncTimer` |
+| Environments | Dev only. The `c4b0a8-test`, `c4b0a8-tools` and `c4b0a8-prod` subscriptions contain zero DEMI resources |
 | Resource group | `c4b0a8-dev-rg`, subscription `c4b0a8-dev - EPIC.AI` |
+| API | `demi-api-dev.azurewebsites.net`. Registered as `kind: functionapp,linux`, hosted on the **B1 Basic** plan `demi-plan-dev`. Express behind an `expressApi` `{*rest}` catch-all |
+| Frontend | `demi-frontend-dev.azurewebsites.net`, its own B1 plan, `pm2 serve --spa` |
+| Database | `demi-cosmos-dev` — Cosmos DB for **NoSQL**, serverless, keyless (`disableLocalAuth: true`), `publicNetworkAccess: Disabled` |
+| Search | `demi-search-dev` — Azure AI Search **Basic**, `publicNetworkAccess: Disabled` |
+| Private endpoints | Exactly two: `pe-cosmos-nosql-dev`, `pe-demi-search-dev`. Both load-bearing |
+| Object store | `nrs.objectstore.gov.bc.ca`, bucket `asnpnn`, S3 API via the MinIO client |
 
-## Documented claims that are false
+Gone, and not coming back: the Cosmos DB for MongoDB API account (`demi-mongo-dev-pcbd7cygyic52`,
+deleted 2026-08-04 with its private endpoint), the `demi-typesense-dev` container app (deleted
+2026-07-31), and the `nightlySyncTimer` Functions timer. There is no MinIO in OpenShift — the object
+store is the shared BC Gov one.
 
-| Claim | Where | Reality |
-|---|---|---|
-| mongo drivers removed, uses `@azure/cosmos` native SQL models | `DEMI_PLAN.md` (now corrected) | `mongodb` is the only driver; `@azure/cosmos` imported nowhere |
-| Container app job `demi-sync-job-dev` runs nightly | `DEMI_PLAN.md` (now corrected) | No such job — it's a Functions timer |
-| `helm/` chart, docling-serve Deployment on ClusterIP :5000 | old `CLAUDE.md` | Gone; Azure Functions + Web App via Bicep |
-| MinIO at `minio-6cdc9e-dev.apps.silver.devops.gov.bc.ca` | Azure app settings | **No MinIO exists in `6cdc9e-dev`.** The 503 was the router's page for a hostname with no backend |
+It is a Function App by `kind` on a Basic App Service plan, so `az webapp` is the right command family
+and "Y1 Consumption" in any older document is wrong. Two consequences follow from B1: the 10-minute
+timeout is `host.json` configuration rather than a platform ceiling, so it can be raised; and one vCPU
+with a single worker means one blocked request takes down every endpoint, which is exactly what the
+Cosmos ranked-query defect did.
 
-The first of these was not merely cosmetic: it led to Cosmos-SQL `WHERE` strings being
-written against what was actually the MongoDB driver, bridged by a substring "translator"
-that silently dropped unrecognised predicates. All `isPublished` gating became dead code
-that failed open. See [ADR-004](ADR-004-Read-ACL-Authorization-Model).
+## The network is not what the Bicep describes
 
-## The database is already Cosmos DB
+There is no VNet in the resource group. `azure/modules/vnet.bicep` was never deployed, and
+`main.bicep` never instantiates `cosmos-nosql`, `ai-search`, `document-storage` or `identity` — the
+four modules that build the current architecture.
 
-Account `demi-mongo-dev-*`, `kind: MongoDB`, capability `EnableMongo`. The `mongodb` npm
-driver is the **correct and required** client. `@azure/cosmos` — the NoSQL-API SDK — cannot
-connect to a Mongo-API account.
+The real subnet is the platform vWAN spoke:
 
-"Migrate off MongoDB" therefore means migrating to the **NoSQL API**, which requires a new
-account (existing ones cannot be converted), moving ~4,100 projects and ~19,000 documents,
-choosing partition keys, and rewriting the Typesense change-stream integration to use the
-change feed. A project, not a refactor.
-
-## Operational gotchas
-
-**`az functionapp restart` does not recycle the Node worker.** App-setting changes appear to
-have no effect and you will chase phantom bugs. Use `az functionapp stop` then
-`az functionapp start`. Confirmed twice.
-
-**Cosmos is behind a private endpoint.** Connecting from a laptop or container fails with
-"Request blocked by network firewall". To run a script against the database, execute it
-*inside* the app:
-
-```bash
-# creds: az webapp deployment list-publishing-profiles -g c4b0a8-dev-rg -n demi-api-dev \
-#          --query "[?publishMethod=='MSDeploy'].{u:userName,p:userPWD}" -o json
-curl -u "$U:$P" -X POST https://demi-api-dev.scm.azurewebsites.net/api/command \
-  -H 'Content-Type: application/json' \
-  -d '{"command":"node -e \"...\"","dir":"site/wwwroot"}'
+```
+/subscriptions/…/resourceGroups/c4b0a8-dev-networking/providers/Microsoft.Network/
+  virtualNetworks/c4b0a8-dev-vwan-spoke/subnets/c4b0a8-dev-cond-ext-pe-subnet
 ```
 
-Azure Cloud Shell also works.
+Pass that as `peSubnetId`. Do not deploy `main.bicep` expecting it to build networking, and do not
+expect it to be how live app settings change.
 
-**Deploy packaging trap.** Excluding `dist` by directory name at every depth also strips
-`node_modules/**/dist` — notably `@mongodb-js/saslprep` — producing a deployment that 500s on
-every request with a missing-module error. Prune only at the repo root. Fixed in
-`.github/workflows/azure-deploy-*.yaml` and `scripts/package-api.py`.
+Private DNS is attached by Azure Policy, not by this repo. Each endpoint carries a zone group named
+`deployedByPolicy` whose zone lives in a different subscription (`bcgov-managed-lz-live-dns`). Rolling
+our own would have failed on `virtualNetworkLinks` — the VNet is in `c4b0a8-dev-networking`, which
+this identity cannot even list — and would have created a second zone competing with the platform's.
+Create the endpoint only, and let policy wire DNS. See [[BC-Gov-Azure-Landing-Zone]].
 
-**Never ship `.env`** in the deploy package; it holds live credentials and Azure app settings
-already supply the environment. Excluded in the workflows.
+## App settings on `demi-api-dev`
 
-**Cosmos rejects `cursor.sort()` on unindexed fields.** The query layer catches errors and
-returns `[]`, so the failure surfaces as a silently blank page rather than an error. Sorting
-is currently done in memory (and therefore per-page). Add a Cosmos index before moving the
-sort back into the query.
+| Setting | State |
+|---|---|
+| `COSMOS_ENDPOINT` | `https://demi-cosmos-dev.documents.azure.com:443/` — the NoSQL account |
+| `COSMOS_NOSQL_DATABASE` | `demi`. Not `COSMOS_DATABASE`, which reads `epic` and is inert |
+| `AZURE_CLIENT_ID` | the UAMI client id, which selects the identity |
+| `SEARCH_ENDPOINT`, `SEARCH_INDEX` | `https://demi-search-dev.search.windows.net`, `demi-chunks`. `SEARCH_INDEX_PROJECTS` / `_DOCUMENTS` default to `demi-projects` / `demi-documents` |
+| `STORAGE_BACKEND` | `minio`, set explicitly 2026-08-04. It was previously carried by the default in `src/config.js`, and the "never a side effect" rule should not rest on a default |
+| `MINIO_*` | eight settings, still the live object store |
+| `WEBSITE_VNET_ROUTE_ALL`, `WEBSITE_DNS_SERVER` | required for private-endpoint DNS |
+| `ENABLE_ORYX_BUILD` | `false`, and must stay that way |
+| `WEBSITE_RUN_FROM_PACKAGE` | `0` — the package is unzipped into `wwwroot`, not mounted read-only |
 
-**`_id` is not consistently typed.** Records imported from EPIC have genuine `ObjectId`s;
-DEMI-created records use string ids. A lookup matching only the string form 404s every
-imported document — `getItem` must try both.
+Deleted along the way: `USE_COSMOS_NOSQL` and `AzureWebJobs.nightlySyncTimer.Disabled` (2026-08-01,
+with the switch and the timer they controlled), and `MONGODB_URI` / `MONGODB_DATABASE` (2026-08-04,
+with the account).
 
-**Object store needs `MINIO_PORT=443`, `MINIO_USE_SSL=true`, and a pinned region.** Without an
-explicit region the SDK performs a bucket-region lookup on every presign, which hangs ~135 s
-before failing. The bucket layout is `<projectId>/<file>`; EPIC-imported records carry legacy
-`etl/<slug>/…` keys whose binaries are not in this bucket.
+There is no rollback any more, by design. It used to be `git revert` plus a redeploy, and only while
+the Mongo settings and account still stood. A revert now restores code that points at nothing.
 
-## CI/CD
+## Deployment
 
-All three workflows currently fail at **Azure Login**. `AZURE_TENANT_ID` is present in repo
-secrets; **`AZURE_CLIENT_ID` is missing**. It requires an Entra app registration with a
-federated credential for `digitalspace/eagle-demi` and Contributor on the subscription.
-Creating one needs Microsoft Graph access, which conditional access blocks without
-`az login --scope https://graph.microsoft.com//.default` plus directory permission.
+Cosmos is private-endpoint-only and keyless, so anything touching the database has to run inside the
+network. The repo README carries the SSH-tunnel recipe, which is the only route that works.
 
-**Before adding that credential:** `azure-deploy-prod.yaml` and `azure-deploy-test.yaml`
-trigger on **every push to `main`**, with no tag and no approval, exactly like dev. Harmless
-while auth fails and no prod exists, but it should be gated to `workflow_dispatch` first.
+- **`az functionapp restart` does not recycle the Node worker.** Use `stop` then `start`. Confirmed
+  twice. And `stop`/`start` still does not prove new code or a new app setting is live — a warm worker
+  served the old build after both, for minutes past the ~50 s cold start. Poll a discriminator until
+  it flips.
+- **`config-zip` merges rather than clean-deploys.** A file deleted from the repo will not disappear
+  from `wwwroot`. Verify by content, never by mtime, since the zip carries source mtimes.
+- **`ENABLE_ORYX_BUILD` must stay `false`.** Oryx runs `yarn install` inside the VNet, which has no
+  route to `registry.yarnpkg.com`. Build the package from a checkout that already has `node_modules`.
+- **`az webapp deploy` 502s** on a ~27 MB package. `POST /api/zipdeploy?isAsync=true` accepts it in
+  about 1.6 s. Kudu status 3 is FAILED and 4 is SUCCESS; `complete: true` on its own means nothing.
+- **SCM basic auth: check it, do not assume either way.** This entry used to state flatly that basic
+  auth is disabled by landing-zone policy and that Kudu 401s to publishing credentials. That was false
+  on 2026-08-04: `basicPublishingCredentialsPolicies/scm` read `allow: true`, and every Kudu call in
+  that day's `wwwroot` sweep authenticated with publishing credentials and returned 200. Either the
+  policy changed or the original 401 came from a different app or moment. Try publishing credentials
+  first (`az webapp deployment list-publishing-credentials -n <app> -g <rg>`) and fall back to an AAD
+  bearer if the policy is turned off again. Re-read `properties.allow` rather than trusting this line.
+- **Deploy zip trap.** Pruning `dist` by name at every depth also strips `node_modules/**/dist`, for
+  example `@mongodb-js/saslprep`, shipping an app that 500s on every request. Prune at the repo root
+  only.
+- **Never ship `.env`** in the deploy package.
 
-Manual deploy, which is what has been used:
+## Reaching the data plane
 
-```bash
-# API  (package from repo root, prune only at root, exclude .env)
-az functionapp deployment source config-zip -g c4b0a8-dev-rg -n demi-api-dev --src /tmp/api.zip
-# Frontend (zip the contents of frontend/dist)
-az webapp deploy -g c4b0a8-dev-rg -n demi-frontend-dev --src-path /tmp/frontend.zip --type zip
-```
+Kudu's `/api/command` cannot reach Cosmos, but not for the obvious reason. Measured 2026-07-31: the
+SCM container does have the VNet data path. What it lacks is a managed identity (`IDENTITY_ENDPOINT`
+unset), and with local auth disabled there is no key to fall back on. For the same reason app settings
+cannot be read back from the SCM container.
 
-## Known incomplete work
+So Kudu is usable wherever a token can be supplied from outside — auth minted outside, network from
+inside, which is exactly how the AI Search spike drove the data plane. For Cosmos the route is the App
+Service SSH tunnel into the *app* container. Kudu remains correct for deploying and for reading
+`wwwroot` through the VFS API.
 
-- **Extraction never runs.** `src/extract.js` executes only under `require.main === module` and nothing schedules it. Uploads store the file; no text is extracted.
-- **`document_chunks` is indexed but never queried** — Deep Search is metadata-only, so the extraction pipeline's output is unreachable from the UI.
-- **The Typesense change stream is a no-op on Cosmos** — the watcher exits when `db.command({hello:1})` reports no `setName`, which the Mongo API never does. Sync is nightly-full only.
-- **Incremental sync is unscheduled** — `src/scripts/incremental-sync.js` is complete but reachable only via `npm run db:sync-incremental`.
-- **Chunk collection mismatch** — `extract.js` writes to `epic`, `seed-documents.js` to `document_chunks`.
+Prefer an API endpoint over out-of-band database access where one exists. `GET /admin/index-progress`
+issues no container query at all, so it answers when `/db/stats` counts are timing out.
+
+## Runtime gotchas
+
+- **`POST /admin/sync/nrpti` 504s at 240 s** on the App Service request timeout and keeps running
+  server-side regardless. Use `?async=true` and watch `/db/stats` records until stable.
+- **`pageSize` caps at 1000** on list reads whatever you ask for. Never answer a data-loss question
+  from a list response; read the ids individually.
+- **`_id` is mixed.** EPIC imports carry real ObjectIds, DEMI-created rows use strings.
+- **The object store needs port 443, SSL, and a pinned region**, or presign hangs about 135 s while the
+  SDK does a bucket-region lookup. Credentials are in the OpenShift secret `eagle-api-minio-keys`,
+  namespace `6cdc9e-dev`.
+- **Sorting was done in memory** because Cosmos DB *for MongoDB* rejected `cursor.sort()` on any field
+  without a supporting index, and the query layer swallowed the error into `[]` — a silently blank
+  page. That constraint was Mongo-API-specific. Under the NoSQL API, `/name` is indexed precisely so
+  `ORDER BY` works; re-check before carrying the old rule forward.
+- **The OpenShift `eagle-demi-api` pod crash-loops on its own unpaginated `/documents`.** Seed
+  documents from `eagle-api` directly.
+
+## CI/CD is blocked
+
+All three workflows fail at Azure Login. `AZURE_TENANT_ID` is present in repo secrets;
+`AZURE_CLIENT_ID` is missing. It needs an Entra app registration with a federated credential for
+`digitalspace/eagle-demi` and Contributor on the subscription, and creating one needs Microsoft Graph
+access, which conditional access blocks.
+
+Before adding that credential: `azure-deploy-prod.yaml` and `azure-deploy-test.yaml` trigger on every
+push to `main`, with no tag and no approval, exactly like dev. Inert today, but gate them to
+`workflow_dispatch` first.
+
+Manual deploy is what has been used throughout. The repo README has the current commands.
+
+## See also
+
+- [[Architecture]] — what the application does with all this
+- [[Search-and-Retrieval]] — AI Search, including its private-endpoint traps
+- [[Azure-Environments]] — subscriptions, Bicep layout, cost
+- [[BC-Gov-Azure-Landing-Zone]] — the platform rules behind most of the above

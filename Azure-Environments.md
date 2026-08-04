@@ -1,156 +1,106 @@
-# Azure Environments, Architecture & Deployment Guide
+# Azure environments
 
-This document details the Azure subscription setup, architecture, resource tagging policy, and Infrastructure-as-Code (Bicep) guidelines for **DEMI** (`c4b0a8: EPIC.AI`).
+Subscriptions, infrastructure-as-code layout, and what DEMI costs. License plate `c4b0a8: EPIC.AI`.
 
----
+For what is actually deployed and the traps around it, see
+[[Environment-Reality-and-Operational-Gotchas]].
 
-## 1. Account & Subscription Details
+## Subscriptions
 
-- **Account User**: `Daniel.T.Truong@gov.bc.ca`
-- **Tenant Name**: `Government of BC` (`bcgov.onmicrosoft.com`)
-- **Tenant ID**: `6fdb5200-3d0d-4a8a-b036-d3685e359adc`
+- Tenant: `Government of BC` (`bcgov.onmicrosoft.com`), `6fdb5200-3d0d-4a8a-b036-d3685e359adc`
 
-### Subscriptions
-
-| Environment | Subscription Name | Subscription ID | Role |
+| Environment | Subscription | ID | Role |
 |---|---|---|---|
-| **dev** | `c4b0a8-dev - EPIC.AI` | `d2f8d048-2af3-44fd-81cc-858c040001f2` | Owner |
-| **test** | `c4b0a8-test - EPIC.AI` | `7897ceb1-9a86-4639-87d7-7f9ff67142b3` | Owner |
-| **tools** | `c4b0a8-tools - EPIC.AI` | `82efd4f0-7548-4fe6-8741-9e6c3297092f` | Owner |
-| **prod** | `c4b0a8-prod - EPIC.AI` | `be5924ac-1083-4a1b-be92-7b444882cfd9` | Owner |
+| dev | `c4b0a8-dev - EPIC.AI` | `d2f8d048-2af3-44fd-81cc-858c040001f2` | Owner |
+| test | `c4b0a8-test - EPIC.AI` | `7897ceb1-9a86-4639-87d7-7f9ff67142b3` | Owner |
+| tools | `c4b0a8-tools - EPIC.AI` | `82efd4f0-7548-4fe6-8741-9e6c3297092f` | Owner |
+| prod | `c4b0a8-prod - EPIC.AI` | `be5924ac-1083-4a1b-be92-7b444882cfd9` | Owner |
 
----
+Only dev holds any DEMI resources. The other three are empty.
 
-## 2. Infrastructure-as-Code (Bicep Structure)
-
-All Azure resources are declaratively defined in `azure/` via modular Bicep templates:
+## Bicep
 
 ```
-eagle-demi/
-├── azure/                       # AZURE: Bicep Infrastructure-as-Code
-│   ├── main.bicep               # Root Bicep orchestrator
-│   ├── main.bicepparam          # Parameters (Dev/Test settings)
-│   └── modules/
-│       ├── static-web-app.bicep # Azure Static Web App (Frontend - Free Tier CDN)
-│       ├── api-web-app.bicep    # Azure Functions v4 (Node 22 Y1 Consumption Plan)
-│       ├── cosmos-db.bicep      # Cosmos DB (MongoDB API v7.0, Serverless, Private Endpoints)
-│       ├── container-apps.bicep # Azure Container Apps (Typesense Search - Internal VNet)
-│       └── cost-budget.bicep    # Budget alert module ($50/mo limit)
-│
-└── .github/workflows/
-    ├── azure-deploy-dev.yaml    # Dev environment workflow
-    ├── azure-deploy-test.yaml   # Test environment workflow
-    └── azure-deploy-prod.yaml   # Production environment workflow
+azure/
+├── main.bicep               # root orchestrator
+├── main.bicepparam
+└── modules/
+    ├── api-web-app.bicep         # demi-api-dev
+    ├── static-web-app.bicep      # frontend
+    ├── cosmos-nosql.bicep        # demi-cosmos-dev + private endpoint
+    ├── ai-search.bicep           # demi-search-dev + private endpoint
+    ├── document-storage.bicep    # Azure Blob, Phase 3b — written, not deployed
+    ├── identity.bicep            # user-assigned managed identity
+    ├── vnet.bicep                # never deployed; the real subnet is the platform vWAN spoke
+    └── cost-budget.bicep         # demi-budget-dev
 ```
 
----
+`main.bicep` does not instantiate `cosmos-nosql`, `ai-search`, `document-storage` or `identity`. Those
+four modules build the current architecture and were applied individually. Deploying `main.bicep`
+today would not reproduce the environment, and it is not how live app settings change. Rewriting it to
+match reality is open work.
 
-## 3. Azure Serverless Architecture
+Containers cannot be created by the app's managed identity — container creation is control-plane, and
+the data-plane token gets `403 ... cannot be authorized by AAD token in data plane`. Containers come
+from ARM or Bicep only.
 
-```
-User Browser
-    │
-    ├──▶ 1. Azure Static Web Apps / Web App (Angular Frontend - Static CDN)
-    │         │
-    │         └──▶ 2. Azure Functions v4 (`demi-api-{env}`, Node 22 Y1 Consumption)
-    │                   │   ├── Native Stream Adapter (api/index.js)
-    │                   │   ├── WEBSITE_RUN_FROM_PACKAGE=1 (Read-Only Zip Mount)
-    │                   │   └── Serverless-Safe Rate Limiter (inlineCleanup)
-    │                   │
-    │                   ├──▶ 3. Azure Cosmos DB for MongoDB (VNet Private Endpoints)
-    │                   ├──▶ 4. Azure Container Apps (Typesense Search - Internal VNet)
-    │                   │
-    │                   └──────────────────────────────────────────┐
-    │                                                              │ (HTTPS S3 API)
-    │                                                              ▼
-    └──────────────────────────────────────────────────▶ 5. S3 Object Storage (MinIO)
-```
+## Cost
 
----
+`demi-budget-dev` is 100 CAD/month. Actual spend is roughly double that.
 
-## 4. Mandatory Cost Tagging Policy
+First post-Typesense reading, month-to-date over 2026-08-01 to 08-04: 26.08 CAD, or about 6.5 CAD/day,
+which annualises to roughly 200 CAD/month. (The budget API's own `currentSpend` said 24.56 — same
+story, it lags.)
 
-To track and audit Azure expenses accurately, **ALL** Azure resources deployed via Bicep must specify the following tags:
-
-```bicep
-param defaultTags object = {
-  Project: 'DEMI'
-  Application: 'eagle-demi'
-  Environment: envName // 'dev' | 'test' | 'prod'
-  ManagedBy: 'Bicep'
-  CostCenter: 'c4b0a8'
-}
-```
-
-### Cost Management & Budget Alerts
-A budget alert module (`azure/modules/cost-budget.bicep`) configures `Microsoft.Consumption/budgets` on the resource group (`c4b0a8-dev-rg`) to send automated email alerts when monthly spend reaches **80%** and **100%** of the target budget (default: **$50/month**).
-
----
-
-## 5. Connecting & Azure CLI Commands
-
-### 1. Check Login & Switch Subscription
-```bash
-az account show
-
-# Switch to dev subscription
-az account set --subscription "d2f8d048-2af3-44fd-81cc-858c040001f2"
-```
-
-### 2. Login Troubleshooting (BC Gov VPN / Conditional Access)
-If signing in from CLI outside a managed device:
-- Use device code authentication: `az login --use-device-code`
-- Must complete sign-in from a **BC Gov Managed Device** connected to **BC Gov VPN (GlobalProtect)** to satisfy Entra ID Conditional Access policies.
-- Alternatively, run commands via **Azure Cloud Shell** at `portal.azure.com`.
-
-### 3. Local Bicep Build Validation
-```bash
-az bicep build --file azure/main.bicep
-```
-
----
-
-## 6. Deployment Procedure & CI/CD Pipeline
-
-### A. Target Azure Resources
-
-| Service | Azure Resource Type | Resource Name | Hosting Model |
+| Service | MTD (CAD) | ~/month | Note |
 |---|---|---|---|
-| **Frontend App** | `Microsoft.Web/staticSites` | `demi-frontend-dev` | Azure Static Web App (Free Tier CDN) |
-| **Backend API** | `Microsoft.Web/sites` | `demi-api-dev` | Azure Functions (Node 22 Y1 Consumption) |
-| **Search Engine** | `Microsoft.App/containerApps` | `demi-typesense-dev` | Azure Container Apps (Typesense 27.1) |
-| **Database** | `Microsoft.DocumentDB/databaseAccounts` | `demi-cosmos-dev` | Cosmos DB MongoDB v7.0 (Serverless) |
+| Azure Cognitive Search | 9.55 | ~74 | Basic, fixed whether queried or idle |
+| Microsoft Defender for Cloud | 6.29 | ~48 | Second-largest line, and was not recorded anywhere |
+| Azure Cosmos DB | 4.67 | ~36 | Serverless RU + storage on ~1.13M chunks |
+| Virtual Network | 3.80 | ~29 | Three private endpoints during this window; two since |
+| Azure App Service | 1.70 | ~13 | B1 Basic |
+| Storage | 0.07 | ~0.5 | |
 
----
+The table is a measurement of that specific window and is left as measured. Two notes on how to read
+it:
 
-### B. Automated GitHub Actions Workflow (`.github/workflows/azure-deploy-dev.yaml`)
+**Defender for Cloud is about 24% of the bill and nobody had counted it.** Fourteen plans sit on
+Standard (`VirtualMachines`, `SqlServers`, `AppServices`, `StorageAccounts`,
+`SqlServerVirtualMachines`, `KeyVaults`, `Arm`, `OpenSourceRelationalDatabases`, `CosmosDbs`,
+`Containers`, `CloudPosture`, `AI`, `Discovery`, `FoundationalCspm`) on a dev subscription holding one
+App Service, one Cosmos account and one storage account. Do not turn these off. This is a BC Gov
+landing zone and Defender tiers are almost certainly set by platform or security policy rather than by
+this team. Ask the platform team before touching anything, and treat it as a question rather than a
+saving to take.
 
-The GitHub Actions workflow automates infrastructure provisioning and app deployment:
+**The Virtual Network line was never a single ~$7/month private endpoint**, which this project
+believed for a while. During the measured window `c4b0a8-dev-rg` held three endpoints —
+`demi-mongo-pe`, `pe-cosmos-nosql-dev` and `pe-demi-search-dev` — and the ~29 CAD was split across
+them. Since 2026-08-04 there are two; the teardown realised roughly a third of the line, about
+10 CAD/month. The remaining two are load-bearing, so this does not shrink further.
 
-1. **OIDC Passwordless Authentication**:
-   - Uses `id-token: write` permission to exchange GitHub OIDC token for Azure access via `azure/login@v2`.
-   - Requires repo secrets: `AZURE_CLIENT_ID` and `AZURE_TENANT_ID`.
+AI Search Basic is the only controllable line, and dropping it means losing fuzzy search — see
+[[ADR-005-Cosmos-Full-Text-Search-Ruled-Out]] for what the cheaper option actually delivers.
 
-2. **Automated Steps**:
-   - `deploy-infra`: Runs `az bicep build` validation and provisions Bicep IaC stack (`azure/main.bicep`).
-   - `deploy-frontend`: Builds Angular production bundle and deploys to Azure Static Web App via `Azure/static-web-apps-deploy@v1`.
-   - `deploy-api`: Installs dependencies and deploys API package to Azure Functions via `Azure/functions-action@v1`.
+### Reading the cost
 
----
+Use Cost Management directly:
 
-### C. Unified CLI Deployment Script (`scripts/deploy-azure.sh`)
-
-To deploy directly from terminal or local development environments:
-
-```bash
-# Deploy both Frontend and API
-./scripts/deploy-azure.sh all c4b0a8-dev-rg
-
-# Deploy Frontend static bundle to Azure Static Web App only
-./scripts/deploy-azure.sh frontend c4b0a8-dev-rg
-
-# Deploy API package to Azure Functions only
-./scripts/deploy-azure.sh api c4b0a8-dev-rg
+```
+az rest --method post \
+  ".../providers/Microsoft.CostManagement/query?api-version=2023-03-01"
 ```
 
+grouping on `ServiceName`. `az consumption usage list` does not work here — it returns `pretaxCost` as
+the literal string `"None"` on this subscription.
 
+## Tagging
+
+The platform auto-applies `account_coding`, `billing_group` and `ministry_name` from subscription
+tags. Additional tags are additive and only tag usage from the moment they are applied, never
+retroactively.
+
+## See also
+
+- [[Environment-Reality-and-Operational-Gotchas]] — what is deployed, and how to deploy to it
+- [[BC-Gov-Azure-Landing-Zone]] — platform constraints, private DNS, AI Services Hub

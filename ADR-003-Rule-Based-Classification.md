@@ -1,4 +1,4 @@
-# ADR-004: Rule-Based Classification Over LLM Inference
+# ADR-003: Rule-Based Classification Over LLM Inference
 
 ## Status
 
@@ -82,20 +82,12 @@ function classifyDocument(text, vocabulary) {
 }
 ```
 
-### Typesense "More Like This" for Deduplication
+### Deduplication
 
-Instead of LLM-based semantic similarity, use Typesense's built-in similar document feature:
-
-```json
-{
-  "q": "*",
-  "query_by": "content",
-  "similar_document_id": "<new-document-chunk-id>",
-  "per_page": 5
-}
-```
-
-Or with the auto-embedding field, use vector similarity implicitly. Documents with high embedding cosine similarity flagged as potential duplicates.
+Not built. The original plan used Typesense's `similar_document_id` feature, which went with Typesense
+in 2026-07-31. There is no equivalent in the current stack: retrieval is lexical BM25 with no vector
+component, so there is no embedding to take a cosine of. Anything here would have to be built from
+scratch — see [[Search-and-Retrieval]].
 
 ## Consequences
 
@@ -120,8 +112,13 @@ Or with the auto-embedding field, use vector similarity implicitly. Documents wi
 
 If rule-based accuracy proves insufficient after production deployment:
 
-1. **First upgrade**: Enable Typesense `ts/e5-small` embedding similarity for document type classification. Compare new document's embedding against known-type centroids. Still free, still local.
-2. **Second upgrade**: If centroids insufficient, add LLM classification as a premium feature (opt-in per project). Use Azure OpenAI `gpt-4.1-nano` (~$0.0001/doc) only where confidence from rules is below threshold.
+The original first step was Typesense `ts/e5-small` embedding similarity against known-type centroids.
+That option no longer exists — the embeddings were never enabled and Typesense is gone — so an
+embedding step would mean introducing a vector pipeline the project has deliberately not built.
+
+What remains: add LLM classification as an opt-in per project, using a small model only where
+confidence from rules is below threshold. AI is already in the stack as a search-result summarizer, so
+this is no longer a question of adding a first external dependency.
 
 ### Decision Criteria for Upgrade
 

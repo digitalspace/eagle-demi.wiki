@@ -40,7 +40,7 @@ Document security and authorization levels must strictly align with the `0–4` 
 - **Rule**: For a DFL document to be searchable or viewable by the general public (citizens), it must pass a dual status check:
   1. The document's publishing flag must be active: `isPublished: true`.
   2. The associated parent project's publishing flag must also be active: `projectIsPublished: true`.
-- **Enforcement**: Any search query from an unauthenticated public session must automatically append these filters to the Typesense search execution.
+- **Enforcement**: Any search query from an unauthenticated public session must automatically append these filters to the Azure AI Search search execution.
 
 ---
 

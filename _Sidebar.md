@@ -2,27 +2,33 @@
 
 **[Home](Home)**
 
-### Architecture
+### Current system
 
-- [Architecture Overview](Architecture-Overview)
 - [Environment Reality & Gotchas](Environment-Reality-and-Operational-Gotchas)
-- [OCR Pipeline](OCR-Pipeline)
-- [Eagle vs EPIC.search](Eagle-vs-EPIC-Search)
+- [Architecture](Architecture)
+- [Search & Retrieval](Search-and-Retrieval)
+- [Extraction Pipeline](Extraction-Pipeline)
 
-### Planning
+### Azure
 
-- [Project Plan](Project-Plan)
-- [Business Case & Roadmap](Business-Case-and-Roadmap)
-- [Technical Decisions](Technical-Decisions)
-- [Implementation Proposal](Implementation-Proposal)
 - [Azure Environments](Azure-Environments)
+- [BC Gov Landing Zone](BC-Gov-Azure-Landing-Zone)
+
+### Domain
+
+- [Business Rules](Business-Rules)
 
 ### ADRs
 
-- [001: Typesense for DFL Search](ADR-001-Typesense-for-DFL-Search)
-- [002: Async Processing (MongoDB Queue)](ADR-002-Async-Processing-MongoDB-Queue)
+- [001: Typesense for DFL Search](ADR-001-Typesense-for-DFL-Search) — superseded
+- [002: Async Processing (MongoDB Queue)](ADR-002-Async-Processing-MongoDB-Queue) — superseded
 - [003: Rule-Based Classification](ADR-003-Rule-Based-Classification)
 - [004: Read ACL Authorization Model](ADR-004-Read-ACL-Authorization-Model)
+- [005: Cosmos Full-Text Search Ruled Out](ADR-005-Cosmos-Full-Text-Search-Ruled-Out)
+
+### History
+
+- [Cosmos Migration Record](Cosmos-Migration-Record)
 
 ### Related
 

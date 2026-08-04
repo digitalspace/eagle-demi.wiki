@@ -1,78 +1,77 @@
-# DEMI — Digital Ecosystem Modernization Initiative
+# DEMI — Document Extraction & Machine Intelligence
 
-Architecture documentation for BC EAO's Digital File Library (DFL) and AI Classifier Tool (AICT).
+Documentation for BC EAO's Digital File Library (DFL) and AI Classifier Tool (AICT), built in the
+`eagle-demi` repository.
 
-## Key Decision
+Dev only. There is no test or prod environment. Last reconciled against the live system 2026-08-04.
 
-**Standalone Master Registry & Search Architecture**: Establish `eagle-demi` as a standalone, central data hub housing **demi-api** (the master directory of truth for projects, documents, and boundaries) and an embedded Angular intake frontend. It runs its own background **Typesense sync stream daemon** and coordinates async document processing via **docling-serve** (Python extraction service) and **eagle-demi-worker**. Other EPIC frontends (like `eagle-public` and `eagle-admin`) consume cached, read-only read replicas via **eagle-api** synced through webhooks.
+## What it is
 
-## Architecture Summary
+`eagle-demi` is a standalone central data hub. `demi-api` is the master directory for projects,
+documents, chunks and administrative boundaries, with an Angular intake and search frontend alongside
+it. It holds a merged model across `epic.track` (authoritative for projects), `eagle` (richer
+EA-process data) and NRPTI, and eventually `epic.submit`.
 
-```
-OpenShift (free, CPU-only):
-├── eagle-demi (Node.js/Express) — demi-api master database, admin upload dashboard, Typesense sync daemon
-├── docling-serve (Python) — document parsing, OCR, tables, chunking (via RapidOCR)
-├── eagle-demi-worker (nightly CronJob) — sequential 10-page document parsing worker
-├── eagle-api (Node.js/Express) — read-only cache of projects/documents; syncs via webhooks
-├── Typesense 30.x — standalone search indexing (keyword + semantic + faceted search + RAG)
-├── MongoDB — central epic master collection & staging collection (Metadata Verification Hold)
-├── S3 Object Storage (MinIO) — file binaries
-└── ClamAV — virus scanning
+It runs on Azure: App Service, Cosmos DB for NoSQL, and Azure AI Search, all private-endpoint only.
 
-Azure (pay-per-use API calls only):
-├── GPT-4.1-mini vision — remote VLM fallback for degraded docs (~2%, after Granite/RapidOCR fails)
-└── GPT-4.1-nano — conversational search answers (v2, user-triggered)
-```
+## Why
 
+Three developer briefs from April 2026 define the scope. They are the requirements source and are kept
+frozen under `briefs/`.
 
-## Documentation
+**Digital File Library.** Staff cannot efficiently find, file or retrieve EA documents. 65,000+
+documents in EPIC have limited metadata, no full-text search and no structured filing system. The
+outcome wanted: documents findable in seconds, classified by type, topic and ORCS code, with
+visibility controls that enforce who sees what, and a digital path forward for a 27,000-record paper
+backlog.
 
-| Document | Purpose |
-|----------|---------|
-| [Project Plan](Project-Plan) | Business needs → work packages → delivery sequence |
-| [Technical Decisions](Technical-Decisions) | Research-backed technology choices with evidence |
-| [Architecture Overview](Architecture-Overview) | Master plan — Typesense-first, extend eagle-api |
-| [OCR Pipeline](OCR-Pipeline) | OCR + text extraction detailed design |
-| [Eagle vs EPIC.search](Eagle-vs-EPIC-Search) | Capability comparison — why Eagle is the better fit |
-| [ADR-001: Typesense](ADR-001-Typesense-for-DFL-Search) | ADR: Typesense as unified search engine |
-| [ADR-002: Async Processing](ADR-002-Async-Processing-MongoDB-Queue) | ADR: MongoDB-based async job queue |
-| [ADR-003: Classification](ADR-003-Rule-Based-Classification) | ADR: No-LLM classification in v1 |
-| [Implementation Proposal](Implementation-Proposal) | Costs, hosting, work packages |
-| [Azure Environments](Azure-Environments) | Azure subscriptions & CLI login notes |
+**AI Classifier Tool.** Manual metadata entry for every upload is slow and inconsistent — staff skip
+fields, use wrong categories, or leave documents untagged. The outcome wanted: automatic metadata
+suggestions that staff review and confirm rather than replace, consistent across the whole corpus.
 
-## Source Briefs
+**EPIC integration.** DFL and AICT have to work with the existing EPIC platform. Note that the
+original brief assumed they would live *inside* `eagle-api` on a single MongoDB; the architecture that
+was actually built is a standalone service with its own database, which other EPIC frontends consume
+as a read-only cache.
 
-Converted Markdown (For AI parsing and online viewing) & Original Source:
-- **Digital File Library**: [Developer-Brief-Digital-File-Library.md](briefs/Developer-Brief-Digital-File-Library.md) ([Original docx](briefs/Developer%20Brief%20-%20Digital%20File%20Library%20-%20APR%202026%202.docx))
-- **AI Classifier Tool**: [Developer-Brief-AI-Classifier-Tool.md](briefs/Developer-Brief-AI-Classifier-Tool.md) ([Original docx](briefs/Developer%20Brief%20-%20AI%20Classifier%20Tool%20-%20APR%202026%203.docx))
-- **EPIC System Integration**: [Developer-Brief-EPIC-System-Integration.md](briefs/Developer-Brief-EPIC-System-Integration.md) ([Original docx](briefs/Developer%20Brief%20-%20EPIC.system%20Integration%20-%20APR%202026%201.docx))
-- **Context Based Tags**: [Context Based Tags in the DFL.vsdx](briefs/Context%20Based%20Tags%20in%20the%20DFL.vsdx)
+## Start here
 
-## Policy Guidelines
+| Page | What it covers |
+|---|---|
+| [[Environment-Reality-and-Operational-Gotchas]] | What exists in Azure right now, and the traps. Read this before trusting anything else |
+| [[Architecture]] | Containers, the merge model, authorization, deletion semantics, storage |
+| [[Search-and-Retrieval]] | Azure AI Search config, query construction, and the retrieval measurements |
+| [[Extraction-Pipeline]] | How a PDF becomes searchable chunks |
+| [[Azure-Environments]] | Subscriptions, Bicep, and what it costs |
+| [[BC-Gov-Azure-Landing-Zone]] | The platform rules that block deploys |
+| [[Business-Rules]] | BR-01…BR-09 — hold states, sensitivity ladder, ORCS mapping |
 
-Converted Markdown (For AI parsing and online viewing) & Original Source:
-- **Documenting Decisions**: [Guidelines-on-Documenting-Government-Decisions-2019.md](policies/Guidelines-on-Documenting-Government-Decisions-2019.md) ([Original pdf](policies/Guidelines%20on%20Documenting%20Government%20Decisions%20-%202019.pdf))
-- **Managing Information Policy**: [Managing-Government-Information-Policy-2022.md](policies/Managing-Government-Information-Policy-2022.md) ([Original pdf](policies/Managing%20Government%20Information%20Policy%20-%202022.pdf))
+## Decisions
+
+| ADR | Status |
+|---|---|
+| [[ADR-001-Typesense-for-DFL-Search]] | Superseded 2026-07-31 by Azure AI Search |
+| [[ADR-002-Async-Processing-MongoDB-Queue]] | Superseded. Never implemented; change streams do not exist on the Cosmos Mongo API |
+| [[ADR-003-Rule-Based-Classification]] | Accepted |
+| [[ADR-004-Read-ACL-Authorization-Model]] | Accepted. Mechanics restated for the NoSQL API |
+| [[ADR-005-Cosmos-Full-Text-Search-Ruled-Out]] | Rejected 2026-07-31 — fuzzy is a silent no-op |
+
+## History
+
+[[Cosmos-Migration-Record]] — the move off the MongoDB API, the Typesense removal, and the Phase 8
+teardown. Closed 2026-08-04.
 
 ## Cost
 
-| Component | Monthly | Notes |
-|-----------|---------|-------|
-| OpenShift (all infra) | $0 | Free — Typesense, MongoDB, ClamAV, S3, docling-service all run here |
-| docling-service (CPU) | $0 | MIT license, CPU-only pod in OpenShift |
-| VLM fallback (degraded docs) | ~$0–5 | Granite-Docling-258M local ($0) + GPT-4.1-mini remote (~2% of pages) |
-| Conversational Search (optional v2) | ~$1-3 | GPT-4.1-nano at $0.0005/query, only when user triggers |
-| Classification | $0 | Rule-based, no LLM |
-| **Total** | **$0–3** (v1) / **$1–8** (v2) | vs $500-2000/mo for EPIC.search approach |
+Roughly 200 CAD/month against a 100 CAD budget. AI Search Basic (~74) and Defender for Cloud (~48) are
+the two largest lines, and only the first is ours to control. Full breakdown in
+[[Azure-Environments]].
 
-> **Pricing sources** (May 2026): GPT-4.1-nano: $0.10/1M input, $0.40/1M output. GPT-4.1-mini: $0.40/1M input, $1.60/1M output. Granite-Docling-258M: $0 (local CPU). Azure DI Layout (upgrade path): $10/1K pages. Docling: $0 (MIT). One-time ETL: ~$15–75.
+## A note on older pages
 
-## Related Repositories
+Several pages here were written between May and July 2026 to make the case for funding DEMI, and
+described a planned OpenShift, Typesense and MongoDB system rather than a built one. They were removed
+on 2026-08-04 rather than corrected, since none described anything that exists. Wiki history has them
+if the funding-era argument is ever needed.
 
-| Repo | Role |
-|------|------|
-| [eagle-demi](https://github.com/digitalspace/eagle-demi) | Ingestion Registry — Dedicated upload interface & Central REST API |
-| [eagle-api](https://github.com/bcgov/eagle-api) | Backend — Synchronizes read-only caches of projects/documents |
-| [eagle-admin](https://github.com/bcgov/eagle-admin) | Staff UI — Internal EAO reviews (document upload functionality removed) |
-| [eagle-public](https://github.com/bcgov/eagle-public) | Public UI — Citizen project and document search |
-| [EPIC.search](/root/repos/EPIC.search) | Reference — OCR patterns salvageable, architecture not adopted |
+Where two pages disagree, check the live system. That is what produced most of the corrections above.

@@ -2,7 +2,18 @@
 
 ## Status
 
-**Accepted** (simplified from previous pg-boss proposal)
+**Superseded.** Never implemented, and its premise never held in this environment.
+
+The pattern depends on MongoDB change streams. Cosmos DB for MongoDB API does not support them — the
+watcher exits when `db.command({hello:1})` reports no `setName`, which the Mongo API never does — so
+this was a no-op from the first day it was written. The Mongo API account was deleted 2026-08-04 and
+the `mongodb` driver removed from the repo.
+
+What actually happens now: extraction runs off-platform and posts markdown to
+`POST /documents/:id/chunks`, which is idempotent, and Azure AI Search indexers pull from Cosmos on a
+`PT5M` schedule. There is no queue. See [[Extraction-Pipeline]].
+
+Kept as a numbered record. Everything below is the original proposal.
 
 ## Context
 
