@@ -17,6 +17,7 @@
 ### Domain
 
 - [Business Rules](Business-Rules)
+- [EPIC.search Business Rules](EPIC-Search-Business-Rules) — worksheet, not adopted
 
 ### ADRs
 
@@ -25,6 +26,7 @@
 - [003: Rule-Based Classification](ADR-003-Rule-Based-Classification)
 - [004: Read ACL Authorization Model](ADR-004-Read-ACL-Authorization-Model)
 - [005: Cosmos Full-Text Search Ruled Out](ADR-005-Cosmos-Full-Text-Search-Ruled-Out)
+- [006: AI Summarization over BM25](ADR-006-AI-Summarization-over-BM25)
 
 ### History
 

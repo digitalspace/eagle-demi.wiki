@@ -12,6 +12,27 @@ and none are planned. AI's role in DEMI is a final summarizer over results the l
 returned. Cosmos full-text search was evaluated and rejected — see
 [[ADR-005-Cosmos-Full-Text-Search-Ruled-Out]].
 
+EAO's other search product, `EPIC.search`, is a vector/RAG stack and shares none of this
+implementation. Its *rules* — scope refusal, project and document-type inference, filter precedence,
+result presentation — are catalogued in [[EPIC-Search-Business-Rules]] for comparison and business
+validation. Nothing there is adopted policy yet.
+
+The summarizer is the fifth step of the pipeline and the only one that touches a model. Steps 1–4
+are unchanged by it:
+
+| | Step | AI? |
+|---|---|---|
+| 1 | tokenize, build the Lucene query — `ai-search.js:208-329` | no |
+| 2 | BM25 + the OData ACL filter — `ai-search.js:335-429` | no |
+| 3 | top N chunk ids, ranked by BM25 score | no |
+| 4 | fetch those chunks' text from Cosmos — `chunks.js:69` | no |
+| 5 | LLM composes a short answer with `[n]` citations | **yes** |
+
+Step 4 exists because `content` is `retrievable: false`, so the index cannot serve the text the
+model needs. Delete the model deployment and steps 1–4 still work; only the summary panel
+disappears. Design, rejected alternatives and limitations:
+[[ADR-006-AI-Summarization-over-BM25]].
+
 ## Why AI Search and not the alternatives
 
 Costed against the real corpus using the Azure retail pricing API, canadacentral, 2026-07-30.
@@ -20,8 +41,10 @@ Costed against the real corpus using the Azure retail pricing API, canadacentral
 |---|---|---|---|
 | Cosmos DB full-text search | ~$9 | no — silent no-op | ruled out |
 | Azure AI Search Basic | ~$75–81 | yes, GA | chosen. Also gives highlighting, faceting and synonyms natively |
-<!-- Definitions for the three indexes, indexers and data sources are committed under
-     azure/search/ as of 2026-08-04. They previously existed only on the live service. -->
+<!-- The index, indexer and data-source definitions are committed under azure/search/ — but on
+     `chore/finish-todo` (39e7b2a), NOT on `main`. Checked 2026-08-04. Until that branch merges,
+     nothing on main can rebuild them and TODO.md's "only in the live service" entry still stands.
+     `git show 39e7b2a:azure/search/indexes/demi-chunks.json` reads them without checking out. -->
 | Typesense Dedicated D8 | ~$700 | yes, GA | corpus needs 17–26 GB RAM against an 8 GiB ceiling |
 
 Typesense could not stay. Its indexed fields are RAM-only with no on-disk mode, clustering is
@@ -361,4 +384,5 @@ competing hypothesis equally. Check what a probe can distinguish before reading 
 - [[Architecture]] — containers, ACL model, deletion semantics
 - [[Extraction-Pipeline]] — how the indexed text is produced
 - [[ADR-005-Cosmos-Full-Text-Search-Ruled-Out]] — the backend that was measured and rejected
+- [[ADR-006-AI-Summarization-over-BM25]] — the summarizer, and why the built-in AI Search features were not used
 - [[ADR-001-Typesense-for-DFL-Search]] — superseded, kept for why Typesense was chosen and dropped

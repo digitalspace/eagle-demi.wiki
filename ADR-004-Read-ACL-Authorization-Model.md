@@ -6,7 +6,7 @@
 
 The decision survived the move to Cosmos DB for NoSQL; the mechanics did not. Where this page
 describes a MongoDB filter object, the current implementation builds SQL in `readClause(roles)` in
-`src/db/access-sql.js`, and `helpers/access.js` is gone. Tier 3 below was retired with it, and the
+`src/helpers/access-sql.js`, and `helpers/access.js` is gone. Tier 3 below was retired with it, and the
 `backfill-read-acl.js` script was deleted — every seeder now writes `read[]` explicitly, so nothing
 can land in that tier. [[Architecture]] has the current shape, including how project scope rides the
 partition key rather than sitting in `read[]`.
@@ -186,6 +186,48 @@ trust boundary:
   on `/api` while the router is mounted at both `/api` and `/`, leaving the root-mounted
   duplicates unlimited.
 
+## Amendment, 2026-08-04 — the scoped tier was never reachable
+
+Found while scoping [[ADR-006-AI-Summarization-over-BM25]]. Same class of failure as the original:
+the ACL is correct, and a gate in front of it makes part of it unreachable.
+
+`helpers/auth.js` put an **authorization** decision inside the **authentication** function:
+
+```js
+const hasPermission = roles.includes('sysadmin') || roles.includes('staff') || roles.includes('demi-admin');
+if (!hasPermission) return onFailure(403, 'Forbidden. …');
+```
+
+`authenticate()` has two callers. On `middleware/auth.js` (admin routes) that check is correct. On
+`middleware/passiveAuth.js` it is not: the 403 was caught, logged as *"Continuing as anonymous"*,
+and `req.user` was never set. A valid Keycloak user was therefore indistinguishable from a
+logged-out visitor:
+
+| Token | Intended | Actual before the fix |
+|---|---|---|
+| `sysadmin` / `staff` / `demi-admin` | everything | everything ✓ |
+| `project:207` | project 207 + public | **public only** |
+| `compliance` (any other role type) | `read:['compliance']` rows + public | **public only** |
+
+So `resolveAccess()` never returned `TIER.SCOPED`, and `projectScopeFor()` could never fire — it
+reads `project:` roles off a `req.user` the 403 had already prevented from existing. Tier 2 of this
+ADR was fully implemented in `access-sql.js` / `access-odata.js` and completely dead in production.
+
+**Fix** (`fix/auth-scoped-tier`): the privilege check moved to `middleware/auth.js`, leaving
+`authenticate()` doing authentication only. `middleware/auth.js` now imports `isPrivileged` rather
+than re-listing the role names, so `SECURE_ROLES` has one definition instead of two.
+
+Behaviour of admin routes is unchanged — `authMiddleware` still means privileged-only, which is also
+why [[ADR-006-AI-Summarization-over-BM25]]'s privileged-only gate survives the fix untouched.
+
+**Regression test** — `test/middleware/passiveAuth.test.js`. Verified to fail on the old code and
+pass on the new; a test that cannot fail proves nothing:
+
+- a verified non-privileged token populates `req.user`
+- that `req.user` reaches the ACL as `TIER.SCOPED` with `projectScope: ['207']`, and `filterFor()`
+  emits both the `read/any(...)` clause and the `projectId` clause — with no `project:` string
+  leaking into the role list
+
 ## Notes
 
 The token verification itself was already sound and was not changed: JWKS via `jwks-rsa`,
@@ -194,7 +236,9 @@ key list in front of it and the authorization behind it.
 
 ## References
 
-- `src/helpers/access.js` — the visibility helper
+- `src/helpers/access-sql.js` — the visibility helper (was `src/helpers/access.js`, deleted at Phase 8)
+- `src/helpers/access-odata.js` — the AI Search twin, and the `empty` fail-closed flag
+- `src/helpers/auth.js`, `src/middleware/auth.js` — authentication and the privilege gate, split per the 2026-08-04 amendment
 - `src/db/cosmos.js` — filter guard and in-memory sort *(deleted at Phase 8)*
 - `src/scripts/backfill-read-acl.js` — one-off ACL backfill *(deleted; tier 3 is gone)*
 - `test/helpers/access.test.js`, `test/db/cosmos-filter.test.js` — regression tests
