@@ -32,9 +32,14 @@ Cosmos ranked-query defect did.
 
 ## The network is not what the Bicep describes
 
-There is no VNet in the resource group. `azure/modules/vnet.bicep` was never deployed, and
-`main.bicep` never instantiates `cosmos-nosql`, `ai-search`, `document-storage` or `identity` — the
-four modules that build the current architecture.
+There is no VNet in the resource group, and there must not be — the landing zone owns one. As of
+2026-08-04 `main.bicep` says so: subnet IDs are parameters pointing into the platform spoke, and
+`azure/modules/vnet.bicep` is left unreferenced rather than deleted, because it is the only written
+record of the topology this was designed against before the landing zone supplied one. Instantiating
+it would build a second, disconnected network.
+
+(Before that rewrite, `main.bicep` deployed its own VNet and instantiated none of the modules that
+build the current architecture. Older notes describing that state are out of date.)
 
 The real subnet is the platform vWAN spoke:
 

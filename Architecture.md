@@ -52,7 +52,10 @@ an invented one. Without the sign repair, Zincton plots in Uzbekistan.
 | `boundaries` | `/type` | The only filter that exists; 244 items |
 | `logs` | `/id` | 14 day TTL |
 | `wildfires` | `/id` | Spatial index, 7 day TTL |
-| `syncState`, `leases` | `/id` | High-water marks and change-feed leases. Both unwritten by anything today |
+| `leases` | `/id` | Change-feed leases. Unwritten by anything today, and kept deliberately: its original reason died with Typesense, but a change-feed trigger stays the only route to automatic delete propagation |
+
+`syncState` was deleted from the live account on 2026-08-04 — empty, referenced by nothing, and
+already removed from the template.
 
 Indexing excludes `/*` and includes only filtered paths. Two are load-bearing: `/read/[]/?` must be
 indexed or every ACL read is a full scan, and `/name` must be indexed or `ORDER BY` fails outright.

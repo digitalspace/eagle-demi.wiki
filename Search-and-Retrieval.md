@@ -20,6 +20,8 @@ Costed against the real corpus using the Azure retail pricing API, canadacentral
 |---|---|---|---|
 | Cosmos DB full-text search | ~$9 | no — silent no-op | ruled out |
 | Azure AI Search Basic | ~$75–81 | yes, GA | chosen. Also gives highlighting, faceting and synonyms natively |
+<!-- Definitions for the three indexes, indexers and data sources are committed under
+     azure/search/ as of 2026-08-04. They previously existed only on the live service. -->
 | Typesense Dedicated D8 | ~$700 | yes, GA | corpus needs 17–26 GB RAM against an 8 GiB ceiling |
 
 Typesense could not stay. Its indexed fields are RAM-only with no on-disk mode, clustering is
@@ -74,8 +76,21 @@ Reads compose `src/helpers/access-odata.js` — `filterFor(access, partitionFiel
 while the response carries no chunk text at all. This is why any probe that needs to read chunk text
 must read Cosmos, not the search service.
 
+Since 2026-08-04 the project and document cards use the same mechanism. They previously rebuilt
+highlighting in the browser from the raw query with a regex and a hand-rolled Levenshtein, which
+marks words the index never hit and misses stemmed ones it did — `en.microsoft` matches `flooding`
+for `flood`, and the client marked neither. The client path survives for results from the Cosmos
+fallback, which has no analyzer to ask, and for boundary-name lists that never touch the search API.
+
+Field-level markup is dropped wherever the frontend substitutes text of its own — a rebuilt document
+title, a generated project description — because marking a phrase inside a sentence we wrote claims
+a match that did not happen. Documents pulled in by the project-name fan-out carry no marks for the
+same reason.
+
 The `_ts` high-water mark cannot see deletes. After hard-deleting a probe document, a re-run
-processed 0 items and the row stayed searchable until it was deleted from the index explicitly.
+processed 0 items and the row stayed searchable until it was deleted from the index explicitly. The
+exported data-source definitions in `azure/search/datasources/` show why in one line: none of the
+three declares a `dataDeletionDetectionPolicy`.
 Delete propagation is application work, not indexer configuration: `aiSearch.deleteFromIndex` in
 `deleteProject` and `deleteDocument`, and `deleteChunksForDocument` for chunk text.
 
@@ -158,17 +173,22 @@ rather than guessed at.
 
 ### Current state
 
-Pooled across 71 labels, control excluded:
+Pooled across the labelled strata, control excluded:
 
-| | recall@1 | recall@10 | MRR |
-|---|---|---|---|
-| Baseline, 2026-08-03 | 0.282 | 0.549 | 0.382 |
-| After the stopword fix | 0.282 | 0.592 | 0.382 |
-| After the fuzzy down-weight (current) | 0.310 | **0.620** | 0.403 |
+| | n | recall@1 | recall@10 | MRR |
+|---|---|---|---|---|
+| Baseline, 2026-08-03 | 71 | 0.282 | 0.549 | 0.382 |
+| After the stopword fix | 71 | 0.282 | 0.592 | 0.382 |
+| After the fuzzy down-weight | 71 | 0.310 | **0.620** | 0.403 |
+| After labelling the tiled stratum, 2026-08-04 | 78 | 0.308 | **0.590** | 0.392 |
 
-One standard error on this label set is about 0.059. Both improvements are inside it. Treat 0.620 as
-the same number as 0.549 until the label debt is paid and n is larger; the case for shipping each
-change rests on its mechanism and on zero regressions, not on the aggregate.
+One standard error is ~0.059 at n=71 and ~0.056 at n=78. Every step above is inside it, including the
+last: the 2026-08-04 row re-scored the same index with seven more tiled labels and no code change, so
+the drop from 0.620 to 0.590 is the label set moving, not retrieval. Treat them as one number. The
+case for shipping each change rests on its mechanism and on zero regressions, not on the aggregate.
+
+That run reproduced the 0.620 / 0.310 / 0.403 row exactly when restricted to the original 71 labels,
+which is what makes the two comparable at all.
 
 The negative control — three documents extracted to nothing but image placeholders — scored 0 in
 every arm of every experiment. That is what makes the rest meaningful. Without it, a uniform ~0.5
@@ -282,10 +302,28 @@ Two hypotheses tested and rejected, recorded so nobody re-runs them: that misses
 structured page furniture rather than running prose (0.50 at n=10 against 0.62 at n=29, well inside
 noise), and that label length predicts it (0.75 / 0.43 / 0.53 by word count at n=46 — noise).
 
-The label debt is the blocker on any further work here. `retrieval-labels-ocr.jsonl` was cherry-picked
-but deliberately not scored: its own header says the 25 lines are candidates seeded from document
-titles, which are metadata and not verified to be on the page, so scoring them would measure the
-title rather than the extraction. The `tiled` stratum has 2 labels, not 10.
+The label debt is largely paid, and paying it produced a finding.
+
+`retrieval-labels-ocr.jsonl` was deleted rather than scored, on its own header's reasoning: the 25
+lines were candidates seeded from document titles, which are metadata and were never verified to be
+on the page, and 13 were marked STARVED. Scoring them would have measured the title. Rebuilding that
+stratum needs renders of scans, and ~1,496 source PDFs 404 in the dev object store.
+
+The `tiled` stratum went from 2 labels to 9 on 2026-08-04. The seven page renders in
+`/root/demi-tiled-review/` were read by eye — the label file's own rule allows "a page render read
+by eye" as an independent reader — and a verbatim phrase taken off each title block, legend or sheet
+note.
+
+**Tiled retrieval is binary, and one miss is a pure ranking failure.** recall@1, @5 and @10 are all
+0.333 on the new stratum: every hit ranks first, nothing ever lands at 2–10. Cross-tabulating
+`probe-phrase-presence.js` against the scorecard splits the 6 misses into 4 where the text really is
+absent from the extraction, 1 word-joining, and 1 where the phrase is present verbatim —
+`58869332de49fe015163a0c9`, `class: exact`, coverage 1.0, a single chunk, not truncated — and the
+document still does not reach the top 10. Two of the 3 hits went the other way, surfacing without the
+phrase being fully extracted.
+
+That last pair matters: on this stratum, presence in the extraction and presence in the results are
+close to independent. More extraction effort will not fix the ranking half.
 
 ## Result paging does not exist
 

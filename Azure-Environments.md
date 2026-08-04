@@ -25,8 +25,10 @@ azure/
 ├── main.bicep               # root orchestrator
 ├── main.bicepparam
 └── modules/
-    ├── api-web-app.bicep         # demi-api-dev
-    ├── static-web-app.bicep      # frontend
+    ├── api-web-app.bicep         # demi-api-dev + demi-plan-dev (B1)
+    ├── frontend-web-app.bicep    # demi-frontend-dev + demi-frontend-plan-dev (B1)
+    ├── static-web-app.bicep      # unreferenced; the frontend is an App Service, not a SWA
+    ├── key-vault.bicep           # unreferenced; never deployed, secrets are app settings
     ├── cosmos-nosql.bicep        # demi-cosmos-dev + private endpoint
     ├── ai-search.bicep           # demi-search-dev + private endpoint
     ├── document-storage.bicep    # Azure Blob, Phase 3b — written, not deployed
@@ -35,10 +37,24 @@ azure/
     └── cost-budget.bicep         # demi-budget-dev
 ```
 
-`main.bicep` does not instantiate `cosmos-nosql`, `ai-search`, `document-storage` or `identity`. Those
-four modules build the current architecture and were applied individually. Deploying `main.bicep`
-today would not reproduce the environment, and it is not how live app settings change. Rewriting it to
-match reality is open work.
+**Rewritten 2026-08-04 to describe what exists.** It previously deployed a VNet, a Key Vault and a
+Static Web App — none of which are in the resource group — and instantiated none of the modules that
+build the current architecture. It now wires `identity`, `cosmos-nosql`, `ai-search`, `api-web-app`,
+`frontend-web-app` and `cost-budget`; `document-storage` sits behind `deployDocumentStorage`, which
+defaults false because Phase 3b is not deployed. `vnet`, `key-vault` and `static-web-app` are left in
+the tree unreferenced.
+
+Verified with `az deployment group what-if` against the live group: **zero creates, zero deletes** —
+every live resource is matched. Residual property diffs are read-only fields and ARM defaults.
+
+The rewrite surfaced drift the modules had carried for months: `api-web-app` declared a
+`SystemAssigned` identity while the live app has always run as the user-assigned `demi-identity-dev`;
+its plan was `Y1`/Dynamic against a live `B1`; fifteen app settings existed only on the live app,
+including `AZURE_CLIENT_ID`, `COSMOS_ENDPOINT` and `WEBSITE_VNET_ROUTE_ALL`; and the identity's
+Search Index Data Contributor role was a hand-made assignment nothing in git described.
+
+It has still **never been deployed**, and doing so for the first time is its own decision — it needs
+a credential that does not exist, and it is not how live app settings change.
 
 Containers cannot be created by the app's managed identity — container creation is control-plane, and
 the data-plane token gets `403 ... cannot be authorized by AAD token in data plane`. Containers come
