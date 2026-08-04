@@ -79,6 +79,13 @@ processed 0 items and the row stayed searchable until it was deleted from the in
 Delete propagation is application work, not indexer configuration: `aiSearch.deleteFromIndex` in
 `deleteProject` and `deleteDocument`, and `deleteChunksForDocument` for chunk text.
 
+`deleteChunksForDocument` pages. A search returns at most 1000 keys, and until 2026-08-04 it deleted
+that one page, logged that a remainder existed, and returned — so a document over 1000 chunks kept
+most of its text searchable permanently, because nothing re-ran the delete and the high-water mark
+never revisits it. It now loops until the reported count is exhausted, capped at 25 rounds. Deletes
+here are not read-your-write, so re-seeing keys is expected; a total that does not fall between
+rounds is the stop condition, not a retry.
+
 ## Infrastructure traps
 
 - `publicNetworkAccess` must be `Disabled`. The landing-zone policy set `Deny-PublicPaaSEndpoints`
