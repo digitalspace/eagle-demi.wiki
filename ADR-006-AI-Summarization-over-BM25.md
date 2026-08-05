@@ -86,8 +86,11 @@ What it adds on top:
 - LLM query planning replacing BM25, plus mandatory semantic reranking of every subquery — the
   boundary, twice.
 - A second token meter on AI Search, on top of the Azure OpenAI one.
-- Knowledge base and knowledge source objects that would live only in the live service, exactly like
-  the index and indexer definitions nothing in git can currently rebuild.
+- Knowledge base and knowledge source objects that would live only in the live service, with no
+  export path back into the repository. The index, indexer and data-source definitions were in
+  exactly that state when this ADR was written; they have since been exported and committed under
+  `azure/search/`, which is what the same problem looks like once someone does the work. Nobody has
+  done it for knowledge bases, and the API offers no equivalent.
 
 ## Consequences
 

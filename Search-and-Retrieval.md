@@ -41,10 +41,13 @@ Costed against the real corpus using the Azure retail pricing API, canadacentral
 |---|---|---|---|
 | Cosmos DB full-text search | ~$9 | no — silent no-op | ruled out |
 | Azure AI Search Basic | ~$75–81 | yes, GA | chosen. Also gives highlighting, faceting and synonyms natively |
-<!-- The index, indexer and data-source definitions are committed under azure/search/ — but on
-     `chore/finish-todo` (39e7b2a), NOT on `main`. Checked 2026-08-04. Until that branch merges,
-     nothing on main can rebuild them and TODO.md's "only in the live service" entry still stands.
-     `git show 39e7b2a:azure/search/indexes/demi-chunks.json` reads them without checking out. -->
+<!-- The index, indexer and data-source definitions are committed under azure/search/. They used to
+     exist only on the live service, which is why older notes say so. Read them from the tree, not
+     from the service: azure/search/indexes/demi-chunks.json is the authority on which fields are
+     searchable, retrievable and filterable.
+
+     Do not re-qualify this with a branch name. It has been wrong three times — first claiming the
+     files were absent, then naming a branch that merged the same day. -->
 | Typesense Dedicated D8 | ~$700 | yes, GA | corpus needs 17–26 GB RAM against an 8 GiB ceiling |
 
 Typesense could not stay. Its indexed fields are RAM-only with no on-disk mode, clustering is

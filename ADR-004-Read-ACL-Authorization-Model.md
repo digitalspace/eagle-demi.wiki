@@ -213,7 +213,7 @@ So `resolveAccess()` never returned `TIER.SCOPED`, and `projectScopeFor()` could
 reads `project:` roles off a `req.user` the 403 had already prevented from existing. Tier 2 of this
 ADR was fully implemented in `access-sql.js` / `access-odata.js` and completely dead in production.
 
-**Fix** (`fix/auth-scoped-tier`): the privilege check moved to `middleware/auth.js`, leaving
+**Fix** (PR #15, `b7d61ae`): the privilege check moved to `middleware/auth.js`, leaving
 `authenticate()` doing authentication only. `middleware/auth.js` now imports `isPrivileged` rather
 than re-listing the role names, so `SECURE_ROLES` has one definition instead of two.
 
