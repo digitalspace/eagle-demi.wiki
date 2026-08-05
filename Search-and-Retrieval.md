@@ -7,10 +7,12 @@ Three indexes — `demi-chunks`, `demi-projects`, `demi-documents` — fed by na
 indexers on a `PT5M` schedule using an `_ts` high-water mark. First chunk index run: 80,355 items,
 0 failed, 4m46s, matching Cosmos `DocumentCount` exactly.
 
-Retrieval is classic lexical BM25. There are no vector fields, no embeddings and no semantic ranker,
-and none are planned. AI's role in DEMI is a final summarizer over results the lexical index already
-returned. Cosmos full-text search was evaluated and rejected — see
-[[ADR-005-Cosmos-Full-Text-Search-Ruled-Out]].
+Retrieval is classic lexical BM25. There are no vector fields and no embeddings, and none are
+planned. Since 2026-08-05, chunk results are additionally **reordered** by Azure's semantic ranker —
+a reranker over the top 50 BM25 hits, not a second retrieval path: it cannot surface anything the
+keyword query missed, and the measured `found@50` is identical with it on and off. AI's role in DEMI
+is still a final summarizer over results the lexical index already returned. Cosmos full-text search
+was evaluated and rejected — see [[ADR-005-Cosmos-Full-Text-Search-Ruled-Out]].
 
 EAO's other search product, `EPIC.search`, is a vector/RAG stack and shares none of this
 implementation. Its *rules* — scope refusal, project and document-type inference, filter precedence,
@@ -207,11 +209,57 @@ Pooled across the labelled strata, control excluded:
 | After the stopword fix | 71 | 0.282 | 0.592 | 0.382 |
 | After the fuzzy down-weight | 71 | 0.310 | **0.620** | 0.403 |
 | After labelling the tiled stratum, 2026-08-04 | 78 | 0.308 | **0.590** | 0.392 |
+| **After the semantic ranker, 2026-08-05** | 78 | **0.372** | **0.628** | **0.472** |
 
 One standard error is ~0.059 at n=71 and ~0.056 at n=78. Every step above is inside it, including the
 last: the 2026-08-04 row re-scored the same index with seven more tiled labels and no code change, so
 the drop from 0.620 to 0.590 is the label set moving, not retrieval. Treat them as one number. The
 case for shipping each change rests on its mechanism and on zero regressions, not on the aggregate.
+
+The 2026-08-05 row is the first that moves **recall@1 and MRR** rather than only recall@10, which is
+what a reordering change should look like when it is working.
+
+### The semantic ranker, 2026-08-05
+
+Paired run, both arms in one session against the same corpus, `--top 50`:
+
+| | recall@1 | recall@5 | recall@10 | recall@20 | recall@50 | MRR |
+|---|---|---|---|---|---|---|
+| BM25 | 0.308 | 0.513 | 0.590 | 0.641 | 0.705 | 0.398 |
+| + semantic ranker | 0.372 | 0.603 | 0.628 | 0.680 | 0.705 | 0.472 |
+
+5 miss→hit and 2 hit→miss at k=10. 23 labels moved up, 7 down, 25 unchanged. Top-1 hits 24 → 29.
+The control scored 0 in both arms.
+
+**`found@50` is identical at 55 in both arms**, and that is the load-bearing check, not a footnote:
+a reranker can only reorder what BM25 already retrieved, so an unchanged found-count is the evidence
+that L1 was untouched. If it had moved, the query layer would have changed underneath the comparison
+and the two arms would not be comparable.
+
+Named case: `58869332de49fe015163a0c9` — the document holding "CROSS SECTIONS N AND A THROUGH NORTH
+WASTE DUMPS" verbatim in its only chunk, recorded here and in `TODO.md` as a pure ranking failure —
+went from rank **11** to rank **2**.
+
+Two implementation facts worth keeping:
+
+- It uses **`semanticQuery`**, not `queryType: 'semantic'`. The latter accepts only plain text and
+  rejects both simple and full Lucene syntax, so it would have silently discarded the fuzzy arm, the
+  boost, the stopword guard and search-as-you-type — every measured retrieval fix on this page.
+  `semanticQuery` leaves the L1 query untouched and reranks separately.
+- `content` had to become `retrievable: true`, because semantic configuration fields must be
+  searchable *and* retrievable. The index no longer prevents whole chunks being returned; the
+  `select` list in `searchChunks` does.
+
+Honest limits. 5 versus 2 discordant pairs is not significant at n=78; the case is the consistent
+direction across all three metrics with nothing regressing, the same bar `FUZZY_BOOST` cleared and
+`anyTerms` failed. And every label here is a verbatim phrase lifted off a page — exact-match lexical
+retrieval, the weakest case for a ranker trained on natural language. It won anyway, which makes the
+measured gain a floor rather than an estimate; what real users type is untested, and there is no
+query log to build that label set from.
+
+Operationally it can degrade without failing: on throttling or model error the service returns the
+BM25 order with `@search.semanticPartialResponseReason` and HTTP 200, and Basic tier allows only 2
+concurrent semantic requests per search unit. That is logged, but nothing watches it.
 
 That run reproduced the 0.620 / 0.310 / 0.403 row exactly when restricted to the original 71 labels,
 which is what makes the two comparable at all.
