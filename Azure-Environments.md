@@ -110,6 +110,43 @@ az rest --method post \
 grouping on `ServiceName`. `az consumption usage list` does not work here — it returns `pretaxCost` as
 the literal string `"None"` on this subscription.
 
+## Deploying
+
+`scripts/deploy-azure.sh [all|api|frontend]`. Measured 2026-08-05.
+
+The API path is `POST /api/zipdeploy?isAsync=true` with an AAD bearer, then a poll of
+`/api/deployments/latest` until the record reaches a terminal state — **4 = SUCCESS, 3 = FAILED**.
+A healthy deploy takes about thirty seconds and the upload returns `202` in under two.
+
+Three traps, each of which cost real time on 2026-08-05:
+
+- **The CLI's exit code is not the deployment's outcome.** `az … deployment source config-zip`
+  returns success on upload. A killed client once left the record at `status: 1` while the files had
+  *already* extracted, so Azure listed an **older** deployment as active while `wwwroot` held the new
+  code. That mismatch reverts the app on the next container recycle. Poll the record; it is the only
+  authority. A `504` on the upload is normal here and is *not* failure.
+- **Never `POST /api/publish` (OneDeploy).** It forces an Oryx remote build that runs `yarn install`
+  on the server, and this app's VNet has no route to the package registry —
+  `ESOCKETTIMEDOUT` on `@azure/cosmos`. It ignores **both** `SCM_DO_BUILD_DURING_DEPLOYMENT=false`
+  and `ENABLE_ORYX_BUILD=false`, which are already set. Its `clean=true` is silently dropped
+  (`CleanOutputPath False`) — the only reason that failure did not wipe `wwwroot`.
+- **A stalled deploy leaves a lock.** `/home/site/locks/deployment/info.lock` rejects new uploads
+  with `409`. It carries a ~40-minute TTL and self-expires; `az functionapp stop/start` does **not**
+  clear it, because the app restart does not recycle the SCM site.
+
+Deploys **merge** into `wwwroot`; nothing is ever removed. So the frontend accumulated 19 hashed
+bundles where `index.html` referenced 3, and the API accumulated a copy of the repository. The
+script now prunes unreferenced frontend bundles after each upload, and `scripts/package-api.py`
+excludes everything non-runtime.
+
+> `src/scripts/` is **runtime** — `src/controllers/db.js` and `wildfire.js` require it. Root
+> `scripts/` is deploy tooling and is excluded. `test/scripts/package-api.test.js` pins both halves;
+> conflating them breaks the admin sync endpoints with an ENOENT only visible in Azure.
+
+Verify with `scripts/validate-deploy.sh` (read-only, 25 checks). Its discriminator is
+`/api/search/summary`: **404** on any build predating the summariser, **401** once it exists.
+`/api/config` returning 200 proves nothing — the old build answers it too.
+
 ## Tagging
 
 The platform auto-applies `account_coding`, `billing_group` and `ministry_name` from subscription
