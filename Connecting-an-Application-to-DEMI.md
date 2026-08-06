@@ -1,0 +1,110 @@
+# Connecting an Application to DEMI
+
+How another EAO application gets a credential for DEMI, and which one to ask for. The reasoning
+behind this is [[ADR-007-Service-to-Service-Credentials]].
+
+**No credential values appear on this wiki.** They live in app settings and OpenShift Secrets. This
+page is procedure only.
+
+## Which credential do I need?
+
+| You are | Use |
+|---|---|
+| An application that can hold a Keycloak client (eagle-api, Track, Submit, ENGAGE…) | **A Keycloak service account.** This is the standard |
+| A machine that genuinely cannot hold a Keycloak client (the extraction host) | A registry API key |
+| A person | Your own IDIR login. Nothing on this page applies |
+
+If you are reaching for a registry key because obtaining a CSS client is slower, ask for the client
+anyway. The key path exists for callers Keycloak cannot serve, not for callers in a hurry.
+
+## Which roles do I ask for?
+
+Ask for the least that works. Most integrations read.
+
+| Role | Grants |
+|---|---|
+| `demi-service-read` | Reads everything the ACL allows. **Cannot write anything** |
+| `staff` / `demi-admin` / `sysadmin` | Read and write, including delete |
+| `compliance` | Reads records carrying `compliance` in their `read[]` |
+| `project:<id>` | Restricts the caller to that project. Combines with the above |
+
+A read-only integration asking for `sysadmin` will be sent back. `demi-service-read` exists so that
+"we only need to read" is expressible rather than aspirational.
+
+## Path A — Keycloak service account (the standard)
+
+1. **Request a client** through BC Gov CSS for realm `eao-epic`, in each environment you need.
+   Service accounts enabled. Note the client id — it becomes your `azp`, which is what DEMI logs
+   and what the allowlist matches.
+2. **Ask the DEMI team to assign roles** to the service account, from the table above.
+3. **Get a token** with `client_credentials`:
+
+   ```
+   POST https://<loginproxy-host>/auth/realms/eao-epic/protocol/openid-connect/token
+   grant_type=client_credentials&client_id=<your-client>&client_secret=<secret>
+   ```
+
+4. **Cache it.** Tokens are short-lived and DEMI runs on a single B1 worker; a token request per
+   API call will be noticed. `met-api` caches for 55s against a 60s lifetime — copy that shape.
+5. **Call DEMI** with `Authorization: Bearer <token>`.
+6. **Store the client secret** in your platform's secret store — an OpenShift Secret on Silver, an
+   app setting on Azure. Never in a repo, never in a Helm values file, never in a pipeline variable.
+
+Once every consumer is registered, `DEMI_ALLOWED_CLIENTS` can be set to the list of permitted `azp`
+values. Until then it is empty and permissive; see the ADR for why that is the shipped default.
+
+## Path B — Registry API key
+
+Only for callers that cannot hold a Keycloak client.
+
+1. Ask the DEMI team. Someone with a privileged credential issues one:
+
+   ```
+   POST /api/admin/api-keys
+   { "name": "extraction-host", "roles": ["demi-service-read"] }
+   ```
+
+   Granting a write-capable role additionally requires `"allowWrite": true` in the body, so a
+   writer is never issued by accident.
+
+2. **The plaintext key is in that response and nowhere else, ever.** It is not stored and cannot be
+   recovered. Losing it means being reissued, not looked up.
+3. Send it as `X-Api-Key: demi_<env>_<keyId>_<secret>`.
+4. Keys **expire after 90 days by default**, matching the landing zone's maximum secret lifetime.
+   Diarise it. An expired key fails closed with a 401 that reads exactly like a wrong key.
+
+### Rotating
+
+Issue the new key, deploy it, confirm traffic has moved (`lastUsedAt` on the old key stops
+advancing), then revoke the old one:
+
+```
+DELETE /api/admin/api-keys/<keyId>
+```
+
+There is no update endpoint on purpose — this order is what makes rotation possible with no window
+where you have no working credential.
+
+Revocation is **immediate on the instance that processed it and takes up to 60 seconds elsewhere**,
+because verified lookups are cached. If a key is believed compromised, revoke it and treat that
+minute as real.
+
+## Checking it works
+
+Do not accept a probe that cannot fail. `GET /api/projects` returns data anonymously, so a 200
+there proves nothing about your credential — it proves DEMI is up.
+
+Use a discriminator instead: call an endpoint whose response *differs* by privilege, and compare
+against the same call with no credential. If the two agree, your credential is not being applied.
+
+- A privileged read that anonymous cannot make: `GET /api/search/summary`
+- A write, if you were granted one: it should succeed for a writer and return **403 "This credential
+  is read-only"** for `demi-service-read`
+
+That 403 is the expected, correct answer for a read-only consumer. It is not a misconfiguration.
+
+## Where this leaves eagle-admin
+
+eagle-admin's map reads boundaries and project centroids through its own nginx, which injects the
+credential server-side so it never reaches the browser. It needs `demi-service-read` and nothing
+more.

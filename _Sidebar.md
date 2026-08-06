@@ -8,6 +8,7 @@
 - [Architecture](Architecture)
 - [Search & Retrieval](Search-and-Retrieval)
 - [Extraction Pipeline](Extraction-Pipeline)
+- [Connecting an Application to DEMI](Connecting-an-Application-to-DEMI)
 
 ### Azure
 
@@ -27,6 +28,7 @@
 - [004: Read ACL Authorization Model](ADR-004-Read-ACL-Authorization-Model)
 - [005: Cosmos Full-Text Search Ruled Out](ADR-005-Cosmos-Full-Text-Search-Ruled-Out)
 - [006: AI Summarization over BM25](ADR-006-AI-Summarization-over-BM25)
+- [007: Service-to-Service Credentials](ADR-007-Service-to-Service-Credentials)
 
 ### History
 
