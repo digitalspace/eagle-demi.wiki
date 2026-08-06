@@ -43,7 +43,7 @@ eight chunks. Delete the Foundry account and steps 1–4 still work; only the pa
 | Network | `publicNetworkAccess: Disabled`, inbound private endpoint into the canadacentral `10.0.2.0/24` PE subnet |
 | Auth | Keyless — `demi-identity-dev` UAMI + `Cognitive Services User` |
 | Callers | **Privileged only.** No anonymous or public AI in v1. |
-| Cost | ~$0.0016/query → ~$1.61 USD/mo at 1k queries. Derived, not billed: 2,835 prompt / 124 completion tokens measured on dev 2026-08-05, priced against the canadaeast `gpt 4.1 mini Inp/Outp regnl` retail meters ($0.484 / $1.936 per 1M, checked 2026-08-06). This row read ~$0.00063 until 2026-08-06 — it priced 4o-mini, which is not what is deployed |
+| Cost | ~0.0023 CAD/query → ~2.32 CAD/mo at 1k queries. Derived, not billed: 2,835 prompt / 124 completion tokens measured on dev 2026-08-05, priced against the canadaeast `gpt 4.1 mini Inp/Outp regnl` retail meters (0.70 / 2.70 CAD per 1M, checked 2026-08-06). CAD because the subscription bills in CAD — `az consumption budget list` reports `demi-budget-dev` in CAD. This row read ~$0.00063 USD until 2026-08-06 — it priced 4o-mini, which is not what is deployed |
 
 This is Microsoft's own documented RAG pattern — search retrieves, the app calls the LLM, the LLM
 composes; `azure-search-openai-demo` is the canonical sample. Steps 3→5 are that pattern verbatim.
