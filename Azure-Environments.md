@@ -35,8 +35,8 @@ azure/
     ├── frontend-web-app.bicep    # demi-frontend-<env> + demi-frontend-plan-<env> (B1)
     ├── static-web-app.bicep      # unreferenced; the frontend is an App Service, not a SWA
     ├── key-vault.bicep           # unreferenced; never deployed, secrets are app settings
-    ├── cosmos-nosql.bicep        # demi-cosmos-dev + private endpoint
-    ├── ai-search.bicep           # demi-search-dev + private endpoint
+    ├── cosmos-nosql.bicep        # demi-cosmos-<env> + private endpoint
+    ├── ai-search.bicep           # demi-search-<env> + private endpoint
     ├── document-storage.bicep    # Azure Blob, Phase 3b — written, not deployed
     ├── identity.bicep            # user-assigned managed identity
     ├── vnet.bicep                # never deployed; the real subnet is the platform vWAN spoke
