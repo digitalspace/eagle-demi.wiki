@@ -16,17 +16,23 @@ For what is actually deployed and the traps around it, see
 | tools | `c4b0a8-tools - EPIC.AI` | `82efd4f0-7548-4fe6-8741-9e6c3297092f` | Owner |
 | prod | `c4b0a8-prod - EPIC.AI` | `be5924ac-1083-4a1b-be92-7b444882cfd9` | Owner |
 
-Only dev holds any DEMI resources. The other three are empty.
+**Env model (2026-08-11): test = staging, dev = empty sandbox, prod = later from a tag.**
+Test holds the full DEMI estate (`demi-*-test` in `c4b0a8-test-rg`) plus the eagle-search stack.
+Dev's estate was torn down 2026-08-11 after the migration gates passed — `c4b0a8-dev-rg` holds one
+platform action group and nothing else; redeploy `azure/main.bicepparam` when a sandbox is needed.
+`demi-cosmos-test` is the ONLY copy of the extracted corpus (Azure periodic backups are the net).
+Full migration + teardown record: `docs/azure-test-migration.md` in the eagle-search repo.
 
 ## Bicep
 
 ```
 azure/
 ├── main.bicep               # root orchestrator
-├── main.bicepparam
+├── main.bicepparam          # dev/sandbox params
+├── main.test.bicepparam     # staging (test) params — the live environment
 └── modules/
-    ├── api-web-app.bicep         # demi-api-dev + demi-plan-dev (B1)
-    ├── frontend-web-app.bicep    # demi-frontend-dev + demi-frontend-plan-dev (B1)
+    ├── api-web-app.bicep         # demi-api-<env> + demi-plan-<env> (B1)
+    ├── frontend-web-app.bicep    # demi-frontend-<env> + demi-frontend-plan-<env> (B1)
     ├── static-web-app.bicep      # unreferenced; the frontend is an App Service, not a SWA
     ├── key-vault.bicep           # unreferenced; never deployed, secrets are app settings
     ├── cosmos-nosql.bicep        # demi-cosmos-dev + private endpoint

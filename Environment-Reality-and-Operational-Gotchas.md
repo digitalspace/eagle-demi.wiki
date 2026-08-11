@@ -1,5 +1,13 @@
 # Environment reality and operational gotchas
 
+> **2026-08-11:** environment is now **test** (`c4b0a8-test-rg`) — staging under the
+> dev=sandbox/test=staging model. Host names below updated; the measurements were taken on the
+> identical dev estate before its teardown and carry over (same SKUs, same template).
+> New traps found during the greenfield build: `WEBSITE_DNS_SERVER=10.53.244.4` required for PE
+> resolution; the Functions adapter cannot serve 304s, streamed responses, or `compression()`
+> output; Foundry's PE races account PUTs (pre-create as `plsc-demi-foundry-<env>`); Bicep
+> `string(bool)` emits `'True'` vs config's `'true'` compare.
+
 Verified 2026-08-04 against live dev. Start here: this page says what exists, and where another page
 disagrees, check the live system rather than the doc.
 
@@ -11,12 +19,12 @@ produced real bugs. That is still the reason it leads.
 | | Reality |
 |---|---|
 | Environments | Dev only. The `c4b0a8-test`, `c4b0a8-tools` and `c4b0a8-prod` subscriptions contain zero DEMI resources |
-| Resource group | `c4b0a8-dev-rg`, subscription `c4b0a8-dev - EPIC.AI` |
-| API | `demi-api-dev.azurewebsites.net`. Registered as `kind: functionapp,linux`, hosted on the **B1 Basic** plan `demi-plan-dev`. Express behind an `expressApi` `{*rest}` catch-all |
-| Frontend | `demi-frontend-dev.azurewebsites.net`, its own B1 plan, `pm2 serve --spa` |
-| Database | `demi-cosmos-dev` — Cosmos DB for **NoSQL**, serverless, keyless (`disableLocalAuth: true`), `publicNetworkAccess: Disabled` |
-| Search | `demi-search-dev` — Azure AI Search **Basic**, `publicNetworkAccess: Disabled` |
-| Private endpoints | Exactly two: `pe-cosmos-nosql-dev`, `pe-demi-search-dev`. Both load-bearing |
+| Resource group | `c4b0a8-test-rg`, subscription `c4b0a8-dev - EPIC.AI` |
+| API | `demi-api-test.azurewebsites.net`. Registered as `kind: functionapp,linux`, hosted on the **B1 Basic** plan `demi-plan-test`. Express behind an `expressApi` `{*rest}` catch-all |
+| Frontend | `demi-frontend-test.azurewebsites.net`, its own B1 plan, `pm2 serve --spa` |
+| Database | `demi-cosmos-test` — Cosmos DB for **NoSQL**, serverless, keyless (`disableLocalAuth: true`), `publicNetworkAccess: Disabled` |
+| Search | `demi-search-test` — Azure AI Search **Basic**, `publicNetworkAccess: Disabled` |
+| Private endpoints | Exactly two: `pe-cosmos-nosql-dev`, `pe-demi-search-test`. Both load-bearing |
 | Object store | `nrs.objectstore.gov.bc.ca`, bucket `asnpnn`, S3 API via the MinIO client |
 
 Gone, and not coming back: the Cosmos DB for MongoDB API account (`demi-mongo-dev-pcbd7cygyic52`,
@@ -57,14 +65,14 @@ our own would have failed on `virtualNetworkLinks` — the VNet is in `c4b0a8-de
 this identity cannot even list — and would have created a second zone competing with the platform's.
 Create the endpoint only, and let policy wire DNS. See [[BC-Gov-Azure-Landing-Zone]].
 
-## App settings on `demi-api-dev`
+## App settings on `demi-api-test`
 
 | Setting | State |
 |---|---|
-| `COSMOS_ENDPOINT` | `https://demi-cosmos-dev.documents.azure.com:443/` — the NoSQL account |
+| `COSMOS_ENDPOINT` | `https://demi-cosmos-test.documents.azure.com:443/` — the NoSQL account |
 | `COSMOS_NOSQL_DATABASE` | `demi`. Not `COSMOS_DATABASE`, which reads `epic` and is inert |
 | `AZURE_CLIENT_ID` | the UAMI client id, which selects the identity |
-| `SEARCH_ENDPOINT`, `SEARCH_INDEX` | `https://demi-search-dev.search.windows.net`, `demi-chunks`. `SEARCH_INDEX_PROJECTS` / `_DOCUMENTS` default to `demi-projects` / `demi-documents` |
+| `SEARCH_ENDPOINT`, `SEARCH_INDEX` | `https://demi-search-test.search.windows.net`, `demi-chunks`. `SEARCH_INDEX_PROJECTS` / `_DOCUMENTS` default to `demi-projects` / `demi-documents` |
 | `STORAGE_BACKEND` | `minio`, set explicitly 2026-08-04. It was previously carried by the default in `src/config.js`, and the "never a side effect" rule should not rest on a default |
 | `MINIO_*` | eight settings, still the live object store |
 | `WEBSITE_VNET_ROUTE_ALL`, `WEBSITE_DNS_SERVER` | required for private-endpoint DNS |

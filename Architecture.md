@@ -10,9 +10,9 @@ Dev only. There is no test or prod environment. Verified 2026-08-04.
 
 | Layer | What runs |
 |---|---|
-| API | `demi-api-dev`, Node 22 on Azure App Service. Registered as `kind: functionapp,linux` but hosted on the B1 Basic plan `demi-plan-dev` — manage it with `az webapp`, not `az functionapp` |
-| Database | `demi-cosmos-dev`, Cosmos DB for NoSQL, serverless. Keyless (`disableLocalAuth: true`), private endpoint only |
-| Search | `demi-search-dev`, Azure AI Search Basic. Lexical BM25. See [[Search-and-Retrieval]] |
+| API | `demi-api-test`, Node 22 on Azure App Service. Registered as `kind: functionapp,linux` but hosted on the B1 Basic plan `demi-plan-test` — manage it with `az webapp`, not `az functionapp` |
+| Database | `demi-cosmos-test`, Cosmos DB for NoSQL, serverless. Keyless (`disableLocalAuth: true`), private endpoint only |
+| Search | `demi-search-test`, Azure AI Search Basic. Lexical BM25. See [[Search-and-Retrieval]] |
 | Object store | `nrs.objectstore.gov.bc.ca`, bucket `asnpnn`. S3 API via the MinIO client |
 | Identity | Keycloak for users; Entra managed identity for app→Azure |
 | Frontend | Angular, served from its own B1 plan |
