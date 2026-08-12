@@ -158,6 +158,30 @@ push to `main`, with no tag and no approval, exactly like dev. Inert today, but 
 
 Manual deploy is what has been used throughout. The repo README has the current commands.
 
+## Power BI and Fabric are licence-blocked, and it is not the policy you think
+
+Measured 2026-08-11. Signing in to `app.powerbi.com` returns:
+
+> Your organisation doesn't currently allow its users to purchase Microsoft Fabric free.
+> Contact your IT admin for more information.
+
+Self-service purchase is disabled tenant-wide, so **both** Power BI Pro and Fabric free need a
+request through CITZ (My Service Centre, or the
+[JSM portal](https://citz-do.atlassian.net/servicedesk/customer/portal/3), quoting `c4b0a8`).
+
+This is a **different gate** from the landing-zone policy, and conflating the two wastes a day.
+`Deny-Fabric-Capacity` blocks the ARM capacity resource; this blocks licensing on the tenant side.
+Power BI Pro creates no `Microsoft.Fabric/capacities` resource, so the policy never applied to it —
+it is the purchase restriction that stops it.
+
+Checking the licence list directly is also blocked: conditional access rejects the Azure CLI from an
+unmanaged device, so `az rest` against Microsoft Graph fails whatever scope is requested.
+
+The consequence for dashboards: anything portal-based (Azure Workbooks, Log Analytics) needs every
+viewer to have Azure portal access plus Log Analytics Reader on the workspace. That is fine for the
+dev team and wrong for EAO staff at large, which is the reason to pursue the licence rather than
+settle. Swapping the visualisation layer later changes no query, no table and no ingest path.
+
 ## See also
 
 - [[Architecture]] — what the application does with all this
