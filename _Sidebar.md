@@ -29,6 +29,7 @@
 - [005: Cosmos Full-Text Search Ruled Out](ADR-005-Cosmos-Full-Text-Search-Ruled-Out)
 - [006: AI Summarization over BM25](ADR-006-AI-Summarization-over-BM25)
 - [007: Service-to-Service Credentials](ADR-007-Service-to-Service-Credentials)
+- [008: Audit and Usage Analytics Store](ADR-008-Audit-and-Usage-Analytics-Store)
 
 ### History
 
