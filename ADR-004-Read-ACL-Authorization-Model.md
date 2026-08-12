@@ -185,6 +185,20 @@ trust boundary:
   origin"; it now falls back to the known DEMI frontends. The rate limiter was mounted only
   on `/api` while the router is mounted at both `/api` and `/`, leaving the root-mounted
   duplicates unlimited.
+- **`sources` no longer leaves over HTTP.** The merge keeps the raw Track and Eagle payloads on
+  each project so a re-merge never has to re-fetch upstream, and `merge/project.js` asserted the
+  API never read them. It did: `GET /projects`, `GET /projects/:id` and the keywordless
+  `GET /search?dataset=Project` all returned them verbatim, on `passiveAuthMiddleware` routes
+  answering at both `/api` and `/`. This ADR is the reason it went unnoticed — the ACL gates which
+  *rows* a caller gets, not which *fields*, so an unbounded upstream passthrough on an entitled row
+  is invisible to it. `publicView` in `src/repositories/projects.js` now narrows the response at
+  `res.json`, allowlisting DEMI's own `sources.wildfire` aggregate (the map explorer renders it) and
+  dropping `track`, `eagle` and the dead `nrpti` block. Deliberately *not* done in the data layer:
+  `updateProject` reads, spreads and upserts, so a stripped read would have erased `sources` from
+  storage on the next edit. Note this does not change the exposure of `projectLead`,
+  `projectLeadEmail`, `responsibleEPD*` and the other staff fields — `EAGLE_ONLY_FIELDS` promotes
+  those to the top level of every merged project, and eagle-api's `/api/public/search` serves them
+  publicly today.
 
 ## Amendment, 2026-08-04 — the scoped tier was never reachable
 
