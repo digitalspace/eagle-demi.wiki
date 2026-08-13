@@ -77,15 +77,53 @@ day** once hit. That is the right backstop for application logs and unacceptable
 record — a chatty error path would take the audit trail down with it. Removing the cap to make room
 trades one safety for the other; a second, uncapped workspace keeps both.
 
-### Why identity expires instead of being deleted
+### Why anonymous identity expires instead of being deleted
 
-`AnonId` and `SessionId` in `DemiEvents_CL` are HMACs under a salt that rotates every 24 hours. No
-deletion path is therefore needed for a table plan that has no cheap targeted delete — identity
-stops being linkable by construction rather than by anyone remembering to act.
+For **anonymous** callers, `AnonId` and `SessionId` in `DemiEvents_CL` are HMACs under a salt that
+rotates every 24 hours. No deletion path is therefore needed for a table plan that has no cheap
+targeted delete — identity stops being linkable by construction rather than by anyone remembering
+to act.
 
 `SessionId` was originally stored raw. It is caller-supplied and stable for as long as the client
 reuses it, so joining on it re-linked a person's searches straight across the salt rotation, which
 defeated the entire argument. Caught in review.
+
+### Why signed-in activity is deliberately NOT anonymous
+
+The rotation above is a privacy property for the public, not a blanket policy, and applying it to
+everyone was a mistake in the first version.
+
+A signed-in caller is attributable. `DemiEvents_CL` and `DemiAudit_CL` both carry `ActorId`
+(Keycloak `sub`, stable across a rename), `ActorName` (`preferred_username`, readable without a
+Keycloak lookup) and `ActorType`. Anonymous rows leave all three empty and keep only the rotating
+hash. The reason is simple: *which of our people searched for this* is exactly the question this
+data will be asked, and a table that cannot answer it is not worth keeping.
+
+**Stated plainly, because it is a real trade:** `DemiEvents_CL` now holds staff identity for 400
+days. That is a deliberate choice about accountability for privileged access, not an oversight, and
+it does not extend to the public — whose rows remain unlinkable after 24 hours.
+
+### The four actor types, and why the distinction is not cosmetic
+
+| Type | Credential | Recorded as |
+|---|---|---|
+| `user` | Keycloak bearer token with `sub` | the person, by `sub` and username |
+| `service` | Keycloak service account (`client_credentials`) | the client, by `clientId` / `service-account-<clientId>` |
+| `api-key` | registry key, own roles and expiry | the key id |
+| `break-glass` | shared `ADMIN_API_KEY` | the credential, never a person |
+| `anonymous` | none | nothing |
+
+Two defects here were found only by looking at real rows, and both wrote a *false* audit record
+rather than a missing one — which is worse, because a gap is visible and a wrong name is not:
+
+- The first version typed on `keyId || azp`. A real person signing in through `eagle-admin-console`
+  carries `azp`, so they were filed as a service; the break-glass key carries neither, so a shared
+  credential was filed as a person.
+- Keycloak **service accounts** carry a `sub` like any token, so testing `sub` first recorded a
+  shared client secret as a human being — on the Track/ENGAGE service-to-service path, in a table
+  kept for seven years. Service accounts are now classified before the human branch, and
+  break-glass detection requires `sub` to be absent so an identified caller cannot be laundered
+  into the shared bucket.
 
 ### Why masking lives in the DCR, not the app
 
@@ -133,6 +171,16 @@ batch — not awaiting a remote API.
   logs ship from the **worker** via `useAzureMonitor()` at `samplingRatio` 1.0 and are unaffected by
   it. Sampling settings there cannot protect audit lines, and excluding `Trace` removes the only
   backpressure valve on the telemetry class that scales with traffic.
+- **A deploy is not live when the deployment record says so.** App Service does a blue/green
+  container swap: the Kudu record reaches status 4 within seconds of the upload, while the OLD
+  container serves 100% of traffic for roughly another 2m15s. Verify from outside with the
+  `BUILD_ID` stamped into the package and echoed by `/api/config` — never from the deployment
+  record, and never from audit rows, whose ingestion lag makes them describe the previous container.
+- **Never issue stop or restart while `State: Starting`.** It cancels the incoming container and
+  hands traffic back to the previous one. Doing this during an investigation restored the old build
+  for six minutes and made a good deploy look broken.
+- **Do not run a manual deploy against an app CI also deploys.** Two landing close together means
+  the second container is never created; `push to main` already deploys staging.
 
 ## Cost controls
 
