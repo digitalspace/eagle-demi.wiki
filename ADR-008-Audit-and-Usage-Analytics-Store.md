@@ -45,6 +45,40 @@ Direct DCR ── transform masks SourceIp to two octets
                  DemiEventsHourly_CL   Analytics plan, 730d
 ```
 
+### What gets a row
+
+**Audit records authenticated create, update and delete.** That is the whole rule, and it is written
+down because the way this trail acquired holes was not a broken audit call — it was handlers added
+later that nobody thought to check against anything.
+
+Applied as a checklist against every route carrying `authMiddleware + requireWrite`, it found seven
+missing at once, including all three boundary mutations, which no amount of reading the code for
+"interesting gaps" had surfaced. Check the next handler against the rule rather than against memory.
+
+| Action | Written by |
+|---|---|
+| `project.create` / `.update` / `.delete` | `controllers/nosql/project.js` |
+| `document.create` | `controllers/nosql/document.js` — twice: the JSON route, and the upload route with `detail.via = 'upload'` |
+| `document.update`, `document.publish` / `.unpublish`, `document.delete` | `controllers/nosql/document.js` |
+| `document.ingest` | both chunk-ingest paths, `detail.streamed` distinguishing them |
+| `document.download` | only when the document is unpublished |
+| `boundary.create` / `.update` / `.delete` | `controllers/nosql/boundary.js` |
+| `apikey.create` / `.revoke` | `controllers/nosql/api-key.js` |
+| `wildfire.sync` | `controllers/wildfire.js` |
+
+Two shapes worth keeping consistent when adding the next one:
+
+- **One row per request, never per item.** `document.ingest` writes once for a document, not once
+  per chunk (~1.13M of those); `wildfire.sync` writes once for a job that patches every project. The
+  counts go in `detail`. A test asserts `rows == requests` for exactly this reason.
+- **A second door onto the same action reuses the action name**, with a `detail` field separating
+  them — `document.create` with `via: 'upload'`. Two names would make "who created documents" a
+  query a reader has to remember to union.
+
+Deliberately **not** recorded: reads (a download is the moment content leaves, and that one is
+audited); denied and failed requests; unauthorised reads, which return 404 by design, so a row would
+announce the existence of the thing being hidden.
+
 ### Why not a database
 
 The obvious alternative was a Cosmos container, which is what the earlier attempt built. Rejected on
@@ -76,6 +110,28 @@ never scan the cheap tier. This is the mechanism that makes one workspace serve 
 day** once hit. That is the right backstop for application logs and unacceptable for a compliance
 record — a chatty error path would take the audit trail down with it. Removing the cap to make room
 trades one safety for the other; a second, uncapped workspace keeps both.
+
+### Diagnostic settings: the authenticated changes the app cannot see
+
+The same rule one layer down. Two changes are authenticated, consequential, and invisible to the
+app's own trail because they never pass through it:
+
+| Signal | Resource | Answers |
+|---|---|---|
+| `AppServiceAuditLogs` | `demi-api-<env>` | who signed in to Kudu/SCM and deployed |
+| `ControlPlaneRequests` | `demi-cosmos-<env>` | who changed containers, throughput, firewall or RBAC |
+
+Both land in `demi-audit-<env>`, for the reason in the section above: a record a daily cap can drop
+is not an audit record. Cosmos needs `logAnalyticsDestinationType: 'Dedicated'`, or the rows
+disappear into the shared `AzureDiagnostics` column soup and `CDBControlPlaneRequests` never appears
+as a table at all. Name the settings distinctly from the landing zone's own `setByPolicy-*` — a
+colliding name has the two overwrite each other on every deploy.
+
+Deliberately off, all three the "switch on for the length of an incident" kind:
+`AppServiceHTTPLogs` (`middleware/http-logger.js` already ships method, path, status, duration, IP
+and `principal` per request, and the platform version carries no principal — more cost, less
+information), Cosmos `DataPlaneRequests` (one row per operation), and storage data-plane logs (the
+`document.download` audit row names the *person*, which a storage log cannot).
 
 ### Why anonymous identity expires instead of being deleted
 
@@ -164,6 +220,13 @@ batch — not awaiting a remote API.
   is correct.
 - A summary rule creates its destination table at the *workspace* default retention if the table
   does not exist yet. Declare it, and make the rule depend on it.
+- **Same failure, second form:** a built-in table fed by a diagnostic setting also sits at the
+  workspace default. `AppServiceAuditLogs` and `CDBControlPlaneRequests` were both at 30/30 in
+  `demi-audit-test` — measured, not assumed — so both are declared at 90/730. They take no `plan`
+  and no `schema`: Azure owns those, and only retention is ours. A `what-if` shows them as **Modify**
+  rather than Create, because Azure pre-declares built-in table definitions in every workspace —
+  which is also why the retention PUT works on the first deploy rather than needing the data to
+  land first.
 - `DemiEvents_CL` returns **zero rows to a direct query** long after ingestion, while the summary
   rule reads it happily. Trust the DCR metrics and the rollup, not a direct count. This looks
   exactly like a broken pipeline and is not.
