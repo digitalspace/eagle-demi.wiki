@@ -7,6 +7,11 @@
 > resolution; the Functions adapter cannot serve 304s, streamed responses, or `compression()`
 > output; Foundry's PE races account PUTs (pre-create as `plsc-demi-foundry-<env>`); Bicep
 > `string(bool)` emits `'True'` vs config's `'true'` compare.
+>
+> **2026-08-14:** the frontend App Service `demi-frontend-test` and its plan
+> `demi-frontend-plan-test` were **deleted**. The bundle is now blobs in a storage account's `$web`
+> container behind Azure Front Door Standard. Anything below about `pm2 serve`, zipdeploy or
+> pruning the frontend describes a resource that no longer exists.
 
 Verified 2026-08-04 against live dev. Start here: this page says what exists, and where another page
 disagrees, check the live system rather than the doc.
@@ -21,7 +26,8 @@ produced real bugs. That is still the reason it leads.
 | Environments | Dev only. The `c4b0a8-test`, `c4b0a8-tools` and `c4b0a8-prod` subscriptions contain zero DEMI resources |
 | Resource group | `c4b0a8-test-rg`, subscription `c4b0a8-dev - EPIC.AI` |
 | API | `demi-api-test.azurewebsites.net`. Registered as `kind: functionapp,linux`, hosted on the **B1 Basic** plan `demi-plan-test`. Express behind an `expressApi` `{*rest}` catch-all |
-| Frontend | `demi-frontend-test.azurewebsites.net`, its own B1 plan, `pm2 serve --spa` |
+| Frontend | Storage static website. Blobs in `$web` on `demiwebtest…`, no compute of its own. Origin host `demiwebtest….z13.web.core.windows.net` |
+| Frontend edge | Azure **Front Door Standard**, profile `eagle-edge-test`, endpoint `demi-frontend-test-<hash>.z01.azurefd.net`. **Deployed from `eagle-search`, not from this repo** — one profile fronts both DEMI and the eagle-public preview because the AFD base charge is per profile. It is the only place the security headers and the SPA fallback exist |
 | Database | `demi-cosmos-test` — Cosmos DB for **NoSQL**, serverless, keyless (`disableLocalAuth: true`), `publicNetworkAccess: Disabled` |
 | Search | `demi-search-test` — Azure AI Search **Basic**, `publicNetworkAccess: Disabled` |
 | Private endpoints | Exactly two: `pe-cosmos-nosql-dev`, `pe-demi-search-test`. Both load-bearing |
@@ -30,7 +36,10 @@ produced real bugs. That is still the reason it leads.
 Gone, and not coming back: the Cosmos DB for MongoDB API account (`demi-mongo-dev-pcbd7cygyic52`,
 deleted 2026-08-04 with its private endpoint), the `demi-typesense-dev` container app (deleted
 2026-07-31), and the `nightlySyncTimer` Functions timer. There is no MinIO in OpenShift — the object
-store is the shared BC Gov one.
+store is the shared BC Gov one. Added to that list 2026-08-14: `demi-frontend-test` and
+`demi-frontend-plan-test`. The frontend was a B1 worker running `npx pm2 serve --spa`, i.e. paying
+for a Node process whose only job was reading static files off a disk and setting six response
+headers; storage does the first for fractions of a cent and Front Door does the second.
 
 It is a Function App by `kind` on a Basic App Service plan, so `az webapp` is the right command family
 and "Y1 Consumption" in any older document is wrong. Two consequences follow from B1: the 10-minute
@@ -112,6 +121,55 @@ network. The repo README carries the SSH-tunnel recipe, which is the only route 
   example `@mongodb-js/saslprep`, shipping an app that 500s on every request. Prune at the repo root
   only.
 - **Never ship `.env`** in the deploy package.
+
+Everything above is the **API**. The frontend has none of it — no zip, no Kudu, no deployment
+record, no lock — and three problems of its own:
+
+- **Static website hosting cannot be turned on by ARM.** `staticWebsite` is a blob data-plane
+  setting; Bicep rejects it with `BCP037`, and writing it into a raw ARM template compiles and is
+  then silently dropped, which is worse. It is one idempotent command per account:
+  `az storage blob service-properties update --account-name <acct> --auth-mode login
+  --static-website --index-document index.html --404-document index.html`. Skip it and every blob
+  uploads successfully while the site 404s — nothing in the deploy output says so.
+  `scripts/validate-deploy.sh` checks it, which is the only reason leaving it out of the template
+  is safe.
+- **The AFD endpoint hostname carries a hash assigned at deploy time.** It is
+  `<name>-<hash>.z01.azurefd.net` and it can only be observed, never composed — so nothing may
+  hardcode or guess one. Two values are therefore filled in *after* the first Front Door deploy and
+  the templates redeployed: `frontendHostName` in `azure/main.test.bicepparam` (both the API's
+  `CORS_ORIGIN` app setting and the platform-level `cors.allowedOrigins` come from it) and
+  `FRONTEND_URL` when running the validator. Both are committed empty/commented-out on purpose:
+  empty fails **closed** — `src/app.js` falls back to an allowlist holding only
+  `http://localhost:4200`, so the frontend breaks in one visible request rather than the API
+  silently reflecting every origin, which is what an unset `CORS_ORIGIN` used to mean.
+- **CI needs a data-plane role, not Website Contributor.** `demi-cicd-test` publishes with
+  `az storage blob upload-batch --auth-mode login`, which requires **Storage Blob Data
+  Contributor** on the account (assigned by `static-site.bicep` from `frontendUploaderPrincipalId`,
+  the *object* id of the service principal). Website Contributor grants nothing on a storage
+  account; leaving it at that gets a 403 at upload.
+
+### Two ceilings accepted on purpose
+
+Neither is a bug and neither has a fix on the current SKUs. Record them so nobody spends a day
+rediscovering it.
+
+- **The `$web` endpoint stays publicly reachable, so Front Door can be bypassed.** A request
+  straight to `demiwebtest….z13.web.core.windows.net` gets the same bundle with none of the
+  security headers. Three separate dead ends: AFD **Standard** cannot reach an origin over Private
+  Link (Premium only, ~10x the price); storage `networkAcls` accepts resource-instance rules but
+  **not** for `Microsoft.Cdn/profiles`; and storage cannot inspect the `X-Azure-FDID` header, which
+  is how an App Service origin would prove the request came through the profile. Accepted because
+  the contents are a public Angular bundle — what a bypasser loses is their own browser's headers.
+  Note this also means `publicNetworkAccess` staying on for these accounts is **not** the usual
+  `Deny-PublicPaaSEndpoints` collision; that policy set does not extend to storage accounts here
+  (checked against the live subscription 2026-08-14).
+- **Nothing at the edge can authenticate.** `$web` is anonymous by definition, and an AFD *rule set*
+  rule can only rewrite and set headers — there is no action that challenges a request for
+  credentials. DEMI's Keycloak login is unaffected, it is inside the app, but the shell is open to
+  anyone with the hostname. The upgrade that does not change SKU is a **WAF custom rule** attached
+  to the endpoint: Standard supports custom rules (match + Block, e.g. on an IP CIDR), and it is
+  only the *managed* rule sets that are Premium-only. Anything that actually prompts for a
+  credential is an Entra app registration in front, not a Front Door feature.
 
 ## Reaching the data plane
 

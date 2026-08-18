@@ -32,8 +32,7 @@ azure/
 ├── main.test.bicepparam     # staging (test) params — the live environment
 └── modules/
     ├── api-web-app.bicep         # demi-api-<env> + demi-plan-<env> (B1)
-    ├── frontend-web-app.bicep    # demi-frontend-<env> + demi-frontend-plan-<env> (B1)
-    ├── static-web-app.bicep      # unreferenced; the frontend is an App Service, not a SWA
+    ├── static-site.bicep         # demiweb<env><hash> storage account, $web origin for the frontend
     ├── key-vault.bicep           # unreferenced; never deployed, secrets are app settings
     ├── cosmos-nosql.bicep        # demi-cosmos-<env> + private endpoint
     ├── ai-search.bicep           # demi-search-<env> + private endpoint
@@ -46,9 +45,25 @@ azure/
 **Rewritten 2026-08-04 to describe what exists.** It previously deployed a VNet, a Key Vault and a
 Static Web App — none of which are in the resource group — and instantiated none of the modules that
 build the current architecture. It now wires `identity`, `cosmos-nosql`, `ai-search`, `api-web-app`,
-`frontend-web-app` and `cost-budget`; `document-storage` sits behind `deployDocumentStorage`, which
-defaults false because Phase 3b is not deployed. `vnet`, `key-vault` and `static-web-app` are left in
-the tree unreferenced.
+`static-site` and `cost-budget`; `document-storage` sits behind `deployDocumentStorage`, which
+defaults false because Phase 3b is not deployed. `vnet` and `key-vault` are left in the tree
+unreferenced.
+
+**The frontend stopped being an App Service on 2026-08-14.** `demi-frontend-<env>` (a Linux B1
+worker running `npx pm2 serve --spa`) and its dedicated plan `demi-frontend-plan-<env>` were
+deleted, along with `frontend-web-app.bicep` and the never-used `static-web-app.bicep`. The bundle
+is now blobs in the `$web` container of a storage account, published through a shared **Azure Front
+Door Standard** profile, `eagle-edge-<env>` — the CloudFront→S3 pattern. Two things follow and both
+bite:
+
+- **The profile lives in `eagle-search`, not here.** This template owns only the origin. Its
+  `frontendStaticSiteHostName` output is what eagle-search's `demiFrontendWebHostName` parameter
+  wants, and that is what creates DEMI's route.
+- **Azure Static Web Apps was not an option and is not one now.** `Microsoft.Web/staticSites` has
+  no region in common with the enforced `Resource-Locations` deny on `bcgov-managed-lz-live`
+  (CanadaCentral / CanadaEast / global only). Separately, an SWA *linked backend* locks the linked
+  App Service to SWA-proxied traffic with a 45 s request cap, which is the opposite of what
+  `demi-api` needs. Any doc calling `demi-frontend-*` a Static Web App is wrong and always was.
 
 Verified with `az deployment group what-if` against the live group: **zero creates, zero deletes** —
 every live resource is matched. Residual property diffs are read-only fields and ARM defaults.
@@ -101,6 +116,13 @@ believed for a while. During the measured window `c4b0a8-dev-rg` held three endp
 them. Since 2026-08-04 there are two; the teardown realised roughly a third of the line, about
 10 CAD/month. The remaining two are load-bearing, so this does not shrink further.
 
+**The App Service line covered two B1 plans when it was measured, and covers one now.**
+`demi-frontend-plan-<env>` went with the frontend App Service on 2026-08-14. What replaces it is
+LRS blob storage (fractions of a cent for a ~10 MB bundle) plus the Front Door Standard profile,
+whose base charge is **per profile** — which is why eagle-search deploys exactly one and both
+frontends are endpoints on it. Not re-measured yet; expect the App Service line to roughly halve
+and a new Front Door line to appear.
+
 AI Search Basic is the only controllable line, and dropping it means losing fuzzy search — see
 [[ADR-005-Cosmos-Full-Text-Search-Ruled-Out]] for what the cheaper option actually delivers.
 
@@ -118,7 +140,35 @@ the literal string `"None"` on this subscription.
 
 ## Deploying
 
-`scripts/deploy-azure.sh [all|api|frontend]`. Measured 2026-08-05.
+`scripts/deploy-azure.sh [all|api|frontend]`. Measured 2026-08-05; the frontend half was replaced
+2026-08-14 and everything below about zipdeploy now applies to the **API only**.
+
+**The frontend path is `az storage blob upload-batch` into `$web`** — no zip, no Kudu, no
+deployment record to poll, and a blob PUT is live when it returns. `FRONTEND_STORAGE_ACCOUNT` has
+no default (the account name carries a `uniqueString` suffix) and the script aborts without it.
+Three things moved with it:
+
+- **Cache-Control is stamped per blob at upload time**, because `$web` cannot add a response header
+  and the old Node server set it per request. Pass 1 uploads everything `no-store`, pass 2
+  re-uploads content-hashed extensions `immutable`, pass 3 puts `env.js` back to `no-store` — it is
+  the one unhashed `.js` in the bundle and a stale copy points the browser at the wrong API and
+  realm.
+- **The security headers moved to the Front Door rule set** (HSTS, CSP, X-Content-Type-Options,
+  X-Frame-Options, Referrer-Policy, Permissions-Policy). DEMI has never shipped a CSP, so its one
+  goes out as `Content-Security-Policy-Report-Only` first; flip it to enforcing once the console is
+  clean.
+- **Pruning is gone and that is deliberate.** Blob upload does not merge into the previous deploy
+  the way zipdeploy did, so a superseded `main-<hash>.js` is inert rather than a symptom. It costs
+  fractions of a cent of LRS and is linked from nothing.
+
+**Two manual steps no template can do.** Static website hosting is a blob data-plane setting with
+no ARM property, so run
+`az storage blob service-properties update --account-name <acct> --auth-mode login --static-website
+--index-document index.html --404-document index.html` once per account — forget it and every blob
+uploads fine while the site 404s. And the AFD endpoint hostname is `<name>-<hash>.z01.azurefd.net`
+with **the hash assigned at deploy time**, so `frontendHostName` (which becomes the API's
+`CORS_ORIGIN`) is filled in from eagle-search's `edgeEndpointHostNames` output *after* the first
+Front Door deploy and the template redeployed. Empty means the API allows no browser origin at all.
 
 The API path is `POST /api/zipdeploy?isAsync=true` with an AAD bearer, then a poll of
 `/api/deployments/latest` until the record reaches a terminal state — **4 = SUCCESS, 3 = FAILED**.
@@ -140,16 +190,21 @@ Three traps, each of which cost real time on 2026-08-05:
   with `409`. It carries a ~40-minute TTL and self-expires; `az functionapp stop/start` does **not**
   clear it, because the app restart does not recycle the SCM site.
 
-Deploys **merge** into `wwwroot`; nothing is ever removed. So the frontend accumulated 19 hashed
-bundles where `index.html` referenced 3, and the API accumulated a copy of the repository. The
-script now prunes unreferenced frontend bundles after each upload, and `scripts/package-api.py`
-excludes everything non-runtime.
+API deploys **merge** into `wwwroot`; nothing is ever removed, so the API accumulated a copy of the
+repository and `scripts/package-api.py` now excludes everything non-runtime. (The frontend hit the
+same trap harder — 19 hashed bundles where `index.html` referenced 3 — which is why the script used
+to prune. That whole mechanism went with the App Service.)
 
 > `src/scripts/` is **runtime** — `src/controllers/db.js` and `wildfire.js` require it. Root
 > `scripts/` is deploy tooling and is excluded. `test/scripts/package-api.test.js` pins both halves;
 > conflating them breaks the admin sync endpoints with an ENOENT only visible in Azure.
 
-Verify with `scripts/validate-deploy.sh` (read-only, 25 checks). Its discriminator is
+Verify with `scripts/validate-deploy.sh` (read-only). It needs
+`FRONTEND_URL=https://<afd-endpoint>` now — there is no hostname it can compose — and that URL must
+be the **Front Door** one, not `$web`: the headers it checks are added by the AFD rule set, so
+pointing it at the origin fails every one of them, which is exactly the difference it exists to
+catch. Give it `FRONTEND_STORAGE_ACCOUNT` too and it also proves static website hosting was
+switched on. Its discriminator is
 `/api/search/summary`: **404** on any build predating the summariser, **401** once it exists.
 `/api/config` returning 200 proves nothing — the old build answers it too.
 
