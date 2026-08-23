@@ -20,7 +20,13 @@ For what is actually deployed and the traps around it, see
 Test holds the full DEMI estate (`demi-*-test` in `c4b0a8-test-rg`) plus the eagle-search stack.
 Dev's estate was torn down 2026-08-11 after the migration gates passed — `c4b0a8-dev-rg` holds one
 platform action group and nothing else; redeploy `azure/main.bicepparam` when a sandbox is needed.
-`demi-cosmos-test` is the ONLY copy of the extracted corpus (Azure periodic backups are the net).
+**`demi-cosmos-test` is the ONLY copy of the extracted corpus, and the net is thinner than
+"periodic backups" suggests: Periodic, `backupIntervalInMinutes` 240, retention 8 HOURS, Geo — two
+restore points.** It is NOT `Continuous7Days`; that reading came from `demi-cosmos-dev`, which no
+longer exists. A readable second copy of the text does sit in the `demi-search-test` `chunks` index
+(`content` is `retrievable: true, stored: true`, 3.80 GB), but **that restore path has never been
+tested**. Re-extraction means ~200 GB of PDFs back through the off-platform GPU box, and ~1,496
+documents already 404 in the object store. Treat any destructive operation on `chunks` as one-way.
 Full migration + teardown record: `docs/azure-test-migration.md` in the eagle-search repo.
 
 ## Bicep
@@ -41,6 +47,10 @@ azure/
     ├── vnet.bicep                # never deployed; the real subnet is the platform vWAN spoke
     └── cost-budget.bicep         # demi-budget-dev
 ```
+
+**Note (2026-08-23):** the tree above omits four modules that also exist —
+`audit-logs.bicep`, `extractor.bicep`, `foundry.bicep` and `observability.bicep`. `main.bicep`
+wires `observability`, `auditLogs` and `foundry`.
 
 **Rewritten 2026-08-04 to describe what exists.** It previously deployed a VNet, a Key Vault and a
 Static Web App — none of which are in the resource group — and instantiated none of the modules that
@@ -74,8 +84,9 @@ its plan was `Y1`/Dynamic against a live `B1`; fifteen app settings existed only
 including `AZURE_CLIENT_ID`, `COSMOS_ENDPOINT` and `WEBSITE_VNET_ROUTE_ALL`; and the identity's
 Search Index Data Contributor role was a hand-made assignment nothing in git described.
 
-It has still **never been deployed**, and doing so for the first time is its own decision — it needs
-a credential that does not exist, and it is not how live app settings change.
+`main.bicep` HAS been deployed to `c4b0a8-test-rg` — the most recent successful RG deployment is
+`infra-62bed6e-035331`, Succeeded 2026-08-23T03:58Z (full module chain: cosmos, ai-search,
+api-web-app, foundry, observability, audit-logs, static-site).
 
 Containers cannot be created by the app's managed identity — container creation is control-plane, and
 the data-plane token gets `403 ... cannot be authorized by AAD token in data plane`. Containers come

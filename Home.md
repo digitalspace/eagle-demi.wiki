@@ -3,14 +3,20 @@
 Documentation for BC EAO's Digital File Library (DFL) and AI Classifier Tool (AICT), built in the
 `eagle-demi` repository.
 
-Dev only. There is no test or prod environment. Last reconciled against the live system 2026-08-04.
+**Test (`c4b0a8-test-rg`) is the live environment.** Dev was torn down 2026-08-11. Prod comes later,
+from a tag verified on test. Reconciled 2026-08-23.
+
+**DEMI is EPIC's central data store**, not a sandbox — eagle-public is its first consumer and
+**eagle-public TEST search is already served by demi-api**, so a regression here is user-facing.
+Track project ids are the master id for projects: see [[Identity-Model]]. Eagle Mongo is being
+retired and eagle-api pushes into DEMI on write: see [[Sync-Architecture]].
 
 ## What it is
 
 `eagle-demi` is a standalone central data hub. `demi-api` is the master directory for projects,
 documents, chunks and administrative boundaries, with an Angular intake and search frontend alongside
-it. It holds a merged model across `epic.track` (authoritative for projects), `eagle` (richer
-EA-process data) and NRPTI, and eventually `epic.submit`.
+it. It holds a merged model across `epic.track` (authoritative for projects) and `eagle` (richer
+EA-process data), and eventually `epic.submit`. (NRPTI ingest was removed in `952f5de`.)
 
 It runs on Azure: App Service, Cosmos DB for NoSQL, and Azure AI Search, all private-endpoint only.
 
@@ -55,6 +61,9 @@ as a read-only cache.
 | [[ADR-003-Rule-Based-Classification]] | Accepted |
 | [[ADR-004-Read-ACL-Authorization-Model]] | Accepted. Mechanics restated for the NoSQL API |
 | [[ADR-005-Cosmos-Full-Text-Search-Ruled-Out]] | Rejected 2026-07-31 — fuzzy is a silent no-op |
+| [[ADR-006-AI-Summarization-over-BM25]] | Accepted 2026-08-04. Built and live on `main` |
+| [[ADR-007-Service-to-Service-Credentials]] | Accepted — implemented on `feat/service-credentials`, not yet deployed |
+| [[ADR-008-Audit-and-Usage-Analytics-Store]] | Accepted — deployed to staging; not in prod |
 
 ## History
 

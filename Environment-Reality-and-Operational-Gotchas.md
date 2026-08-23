@@ -23,8 +23,8 @@ produced real bugs. That is still the reason it leads.
 
 | | Reality |
 |---|---|
-| Environments | Dev only. The `c4b0a8-test`, `c4b0a8-tools` and `c4b0a8-prod` subscriptions contain zero DEMI resources |
-| Resource group | `c4b0a8-test-rg`, subscription `c4b0a8-dev - EPIC.AI` |
+| Environments | **Test holds the full estate** (`c4b0a8-test-rg`) and is the live environment. Dev is an empty sandbox — torn down 2026-08-11, one action group left. `c4b0a8-tools` and `c4b0a8-prod` hold zero DEMI resources. **eagle-public TEST search is served by demi-api** (`SEARCH_API_PATH: /demi-search`); prod is still `/eagle-search` |
+| Resource group | `c4b0a8-test-rg`, subscription `c4b0a8-test - EPIC.AI` (`7897ceb1-9a86-4639-87d7-7f9ff67142b3`) |
 | API | `demi-api-test.azurewebsites.net`. Registered as `kind: functionapp,linux`, hosted on the **B1 Basic** plan `demi-plan-test`. Express behind an `expressApi` `{*rest}` catch-all |
 | Frontend | Storage static website. Blobs in `$web` on `demiwebtest…`, no compute of its own. Origin host `demiwebtest….z13.web.core.windows.net` |
 | Frontend edge | Azure **Front Door Standard**, profile `eagle-edge-test`, endpoint `demi-frontend-test-<hash>.z01.azurefd.net`. **Deployed from `eagle-search`, not from this repo** — one profile fronts both DEMI and the eagle-public preview because the AFD base charge is per profile. It is the only place the security headers and the SPA fallback exist |
@@ -81,7 +81,7 @@ Create the endpoint only, and let policy wire DNS. See [[BC-Gov-Azure-Landing-Zo
 | `COSMOS_ENDPOINT` | `https://demi-cosmos-test.documents.azure.com:443/` — the NoSQL account |
 | `COSMOS_NOSQL_DATABASE` | `demi`. Not `COSMOS_DATABASE`, which reads `epic` and is inert |
 | `AZURE_CLIENT_ID` | the UAMI client id, which selects the identity |
-| `SEARCH_ENDPOINT`, `SEARCH_INDEX` | `https://demi-search-test.search.windows.net`, `demi-chunks`. `SEARCH_INDEX_PROJECTS` / `_DOCUMENTS` default to `demi-projects` / `demi-documents` |
+| `SEARCH_ENDPOINT`, `SEARCH_INDEX` | `https://demi-search-test.search.windows.net`, **`chunks`**. `SEARCH_INDEX_PROJECTS` / `_DOCUMENTS` default to **`projects`** / **`documents`**. Renamed from `demi-*` on 2026-08-22; the old indexes still exist and still index, as the rollback target |
 | `STORAGE_BACKEND` | `minio`, set explicitly 2026-08-04. It was previously carried by the default in `src/config.js`, and the "never a side effect" rule should not rest on a default |
 | `MINIO_*` | eight settings, still the live object store |
 | `WEBSITE_VNET_ROUTE_ALL`, `WEBSITE_DNS_SERVER` | required for private-endpoint DNS |

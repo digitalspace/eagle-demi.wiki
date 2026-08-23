@@ -97,7 +97,11 @@ and every write path sets `read[]` explicitly, so no new row can land in tier 3.
 > for. Note that Kudu cannot reach Cosmos; see
 > [[Environment-Reality-and-Operational-Gotchas]] for the route that works.
 
-Privileged roles (`sysadmin`, `staff`, `demi-admin`) receive `{}` — an unfiltered read.
+Privileged roles receive `{}` — an unfiltered read. The set is `SECURE_ROLES` in
+`src/helpers/access-sql.js:30`: `sysadmin`, `staff`, `demi-admin`, `demi-service-read`.
+`demi-service-read` was added by [[ADR-007-Service-to-Service-Credentials]] and reads
+everything the ACL allows without being able to write — writes gate on `WRITE_ROLES`, which
+is the older three-role set.
 This is not a bypass branch bolted onto the filter; it is the same code path returning a
 wider filter. (The original of this pattern was how `eagle-api` minted Typesense scoped keys.)
 
@@ -255,7 +259,9 @@ key list in front of it and the authorization behind it.
 - `src/helpers/auth.js`, `src/middleware/auth.js` — authentication and the privilege gate, split per the 2026-08-04 amendment
 - `src/db/cosmos.js` — filter guard and in-memory sort *(deleted at Phase 8)*
 - `src/scripts/backfill-read-acl.js` — one-off ACL backfill *(deleted; tier 3 is gone)*
-- `test/helpers/access.test.js`, `test/db/cosmos-filter.test.js` — regression tests
+- `test/middleware/passiveAuth.test.js` — the regression test above; the Phase 8 pair
+  (`test/helpers/access.test.js`, `test/db/cosmos-filter.test.js`) went with the modules
+  they covered. `test/helpers/access-coverage.test.js` is the structural successor.
 - `eagle-api/api/helpers/utils.js` `runDataQuery` — the pattern this follows
 - `eagle-typesense/src/transform.js` — fail-closed `extractRoles` / `constrainToProject`
   *(DEMI no longer uses Typesense; kept as the origin of the pattern)*

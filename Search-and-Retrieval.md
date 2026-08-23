@@ -1,9 +1,10 @@
 # Search and retrieval
 
-`demi-search-dev`, Azure AI Search Basic, canadacentral, keyless, private endpoint only. Live since
+`demi-search-test`, Azure AI Search Basic, canadacentral, keyless, private endpoint only. Live since
 2026-07-31. Verified 2026-08-04.
 
-Three indexes — `demi-chunks`, `demi-projects`, `demi-documents` — fed by native Cosmos NoSQL
+Three indexes — **`chunks`, `projects`, `documents`** (renamed from `demi-*` on 2026-08-22; the
+`demi-*` indexes still exist and still index, as the rollback target) — fed by native Cosmos NoSQL
 indexers on a `PT5M` schedule using an `_ts` high-water mark. First chunk index run: 80,355 items,
 0 failed, 4m46s, matching Cosmos `DocumentCount` exactly.
 
@@ -30,9 +31,9 @@ are unchanged by it:
 | 4 | fetch those chunks' text from Cosmos — `chunks.js:69` | no |
 | 5 | LLM composes a short answer with `[n]` citations | **yes** |
 
-Step 4 exists because `content` is `retrievable: false`, so the index cannot serve the text the
-model needs. Delete the model deployment and steps 1–4 still work; only the summary panel
-disappears. Design, rejected alternatives and limitations:
+Step 4 point-reads from Cosmos as the second ACL gate; `content` is `retrievable: true` (see below)
+and the `select` list is what keeps chunk text out of responses. Delete the model deployment and
+steps 1–4 still work; only the summary panel disappears. Design, rejected alternatives and limitations:
 [[ADR-006-AI-Summarization-over-BM25]].
 
 ## Why AI Search and not the alternatives
@@ -45,7 +46,7 @@ Costed against the real corpus using the Azure retail pricing API, canadacentral
 | Azure AI Search Basic | ~$75–81 | yes, GA | chosen. Also gives highlighting, faceting and synonyms natively |
 <!-- The index, indexer and data-source definitions are committed under azure/search/. They used to
      exist only on the live service, which is why older notes say so. Read them from the tree, not
-     from the service: azure/search/indexes/demi-chunks.json is the authority on which fields are
+     from the service: azure/search/indexes/chunks.json is the authority on which fields are
      searchable, retrievable and filterable.
 
      Do not re-qualify this with a branch name. It has been wrong three times — first claiming the
@@ -274,7 +275,7 @@ Four explanations were tested. Three were rejected, and the order matters becaus
 narrowed the next.
 
 **Index coverage — ruled out.** `searchChunks({matchAll: true})` reports 1,128,736 rows in
-`demi-chunks` against ~1.13M chunks in Cosmos. The `PT5M` indexer keeps up. An earlier note comparing
+the `chunks` index against 1,128,733 chunks in Cosmos (measured 2026-08-23). The `PT5M` indexer keeps up. An earlier note comparing
 80,354 indexed rows against 995,316 Cosmos chunks was not evidence of a gap and should stop being
 repeated as one — the index number was simply older than the corpus number.
 
@@ -399,10 +400,10 @@ phrase being fully extracted.
 That last pair matters: on this stratum, presence in the extraction and presence in the results are
 close to independent. More extraction effort will not fix the ranking half.
 
-## Result paging does not exist
+## Result paging
 
-`$skip` is never sent. Chunk search is top-N. Ranked Cosmos queries could not page by continuation
-token either, so this predates AI Search. Noted rather than scheduled.
+Result paging exists: `ai-search.js:531` sends `$skip` (clamped at `MAX_SKIP` 100,000), `search.js`
+computes `skip = pageNum * pageSize`, and `runSearch` fills pages up to `MAX_PAGE_ROWS`.
 
 ## Measuring — three mistakes made twice here
 

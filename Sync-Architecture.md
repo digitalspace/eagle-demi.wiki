@@ -1,0 +1,136 @@
+# Sync Architecture
+
+Decided 2026-08-23. This page is the authority on **how records get into DEMI**. Several older pages
+describe alternatives that were considered and rejected — if one contradicts this page, this page is
+right.
+
+## The decision
+
+**eagle-api pushes to DEMI on write, authenticated.**
+
+It is explicitly **not** a MongoDB change-stream worker and **not** a poller. Both were considered.
+
+```
+Track  ──(live feed — TO BUILD)──────▶ DEMI Cosmos ──(indexers, PT5M)──▶ Azure AI Search
+Eagle  ──(push on write — TO BUILD)──▶      ▲
+                                            └── nightly reconcile + drift alarm (TO BUILD)
+```
+
+Nothing writes back into Eagle Mongo. Eagle's MongoDB is being retired; until then its projects and
+document metadata are mirrored into DEMI Cosmos, and indexing continues to run against Cosmos as it
+already does. Once the write contract is good enough, eagle-admin CRUDs into DEMI directly and the
+mirror stops.
+
+**Status: decided, not built.** The CRUD front door it will sit on already exists —
+`src/routes/api.js:62-66` and `:73-94` expose create, read, update and delete for projects and
+documents, behind `authMiddleware` + `requireWrite`, audited on every mutation. The push endpoint is
+a thin idempotent front door onto controllers that already work, not a new subsystem.
+
+## Why not a change-stream worker
+
+eagle-search runs one (`eagle-search/worker/`), and it works: Mongo change streams, a resume token,
+freeze-on-error, and `operationType: 'delete'`. It would have to be re-homed, given Mongo
+credentials, and deployed into OpenShift — investment in a database we intend to delete.
+
+More importantly, **most of what that worker does, DEMI does not need.** See below.
+
+## Why not a poller
+
+`src/seed/sources.js` already reads eagle-api over HTTPS rather than Mongo, and `GET /api/search`
+(auth `project-system-admin`) returns the unpublished records `/api/public/search` hides — so a
+poller was cheap to build. It fails on deletes: see the next section.
+
+## What the push must carry
+
+Both the **id and the label** for every `List` reference — `typeId` + `type`, `milestoneId` +
+`milestone`, and so on — and the proponent as `proponentId` + `proponent`.
+
+That is what makes a separate mirror of the `List` and `Organization` collections unnecessary, and it
+is what closes the `proponent` facet DEMI cannot express today (Cosmos keeps `proponentName` and no
+org id, so `and[proponent]=<ObjectId>` currently has no column to compare against).
+
+## Deletes are the hard part
+
+**eagle-api hard-deletes.** `findOneAndDelete`, no tombstone — prod carries **zero** `isDeleted`
+documents. A deleted record leaves nothing behind: no row to poll, no flag to notice.
+
+A push-only mirror therefore diverges silently the first time a push is lost — a network blip, a
+restart mid-request — and a deleted document stays searchable indefinitely.
+
+**So the push needs a reconciliation safety net**, modelled on `eagle-search/worker/full-sync.js:120-164`:
+a nightly job that reads eagle-api's authenticated `GET /api/search`, compares id sets against
+Cosmos, and **exits non-zero on drift** so the platform's job-failure alert fires. That job is the
+only thing that will ever catch a lost delete.
+
+A reconcile that cannot go red proves nothing. Test it by deleting a document directly in Mongo
+without a push and asserting the job reports drift.
+
+## What DEMI does NOT need to cascade
+
+This is the biggest difference from eagle-search, and it is worth stating precisely because copying
+that design in would be a large, security-sensitive mistake.
+
+| Change | eagle-search | DEMI |
+|---|---|---|
+| Project `read[]` changes | re-transform every child document **and every chunk** | re-write child document `read[]` only |
+| Project renamed | re-stamp `projectName` on every document and chunk | **nothing** — names resolved live |
+| Document `read[]` changes | re-stamp every chunk of that document | **nothing** |
+
+**Chunk visibility in DEMI is derived from the parent DOCUMENT at query time**
+(`src/controllers/search.js:757-766`). A caller who cannot see the document cannot see its text, and
+the chunk's own `read[]` is treated as a snapshot that may lag. That means a stale chunk ACL cannot
+leak text on its own — which is exactly the property eagle-search buys with `resync.js`, `stamp.js`,
+`awaitParents` and the `narrows` gate.
+
+**Do not port that machinery into DEMI.** It has no counterpart here.
+
+Project names are resolved live by `labelWithProjectNames` under the caller's own access, so a rename
+cascades nothing either.
+
+## What DEMI does cascade, and its two defects
+
+Documents **are** gated on their own stamped `read[]` in the index, so a project's ACL change must
+reach them. `src/controllers/nosql/project.js:186-207` does this. It has two known gaps:
+
+1. **It fires only on unpublish** — `isPublished === false && existing.isPublished !== false`. A
+   re-publish leaves the documents restricted, with no counterpart to restore them.
+2. **It overwrites `read[]` rather than intersecting it.** `setAclForProject(systemAccess(), id,
+   acl.read)` replaces the document's own ACL with the project's. A document that was independently
+   narrower loses that narrowing, and an overwrite can in principle *widen* a document's ACL.
+
+Both are open. eagle-search's `constrainToProject` (`worker/transform.js:90-97`) is the intersecting
+version, with three fail-closed branches, and is worth reading before fixing this — the *rule* is
+worth copying even though the chunk machinery around it is not.
+
+## The Track side
+
+**There is no live Track feed.** DEMI's Track data is `src/data/track_projects_enriched.json` — 382
+records, committed `b5f386e` on 2026-07-29, read off disk at `src/seed/sources.js:120-127`, never
+updated.
+
+`/root/repos/CLAUDE.md` records a `PUT /api/projects/:trackProjectId` contract, and DEMI's
+`createProject` does require `trackProjectId` (`src/controllers/nosql/project.js:69-71`) — so the
+contract may already exist on DEMI's side and simply never be called. **Verify that before building
+anything.**
+
+Since Track ids are now the master id ([[Identity-Model]]), a month-old snapshot is the largest open
+risk in the whole design.
+
+## The seed, for context
+
+`src/scripts/seed-nosql.js` is the only Mongo→Cosmos path that exists today: full-corpus, dry-run by
+default, run by hand over the App Service SSH tunnel, invoked by no workflow, keeping no cursor. It
+reads eagle-api's **public** HTTP API, not Mongo.
+
+The proof it is frozen: DEMI's document total is **60,578** — the exact number in that script's own
+header comment — against prod's 61,582.
+
+It remains the disaster-recovery path for `projects` and `documents`, both of which are fully
+regenerable from public endpoints plus two checked-in files. `chunks` is not — see
+[[Azure-Environments]] for the backup posture.
+
+## See also
+
+- [[Identity-Model]] — which id means what, and the `unlinked` anomaly rule
+- [[Architecture]] — containers, the merge, the ACL model
+- `ADR-002-Async-Processing-MongoDB-Queue` — why there is no queue

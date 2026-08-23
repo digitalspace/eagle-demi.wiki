@@ -2,6 +2,20 @@
 
 This document defines the core business rules and architectural constraints that must govern all ongoing and future development of the **Digital File Library (DFL)** and the **AI Classifier Tool (AICT)**.
 
+> **ASPIRATIONAL — not implemented in code, verified 2026-08-23.** These are requirements, not a
+> description of DEMI as it runs. Do not cite a BR as evidence of current behaviour.
+>
+> The one exception is **BR-04**, which ships as the `read[]` ACL: a record is public only when its
+> `read[]` contains `public` (`src/helpers/access-sql.js`, `src/controllers/search.js:508-510`), and
+> chunk visibility is derived from the parent document at query time
+> (`src/controllers/search.js:757-766`). See [[ADR-004-Read-ACL-Authorization-Model]].
+>
+> Not implemented: the Metadata Verification Hold (BR-01), Vein tagging (BR-02), the 0-4 sensitivity
+> ladder (BR-03 — DEMI has three tiers, not five), the grazing pre-pass (BR-05), the ORCS mapping
+> (BR-06 — `orcsClassification` at `src/seed/transform.js:129` is a passthrough of Eagle's field,
+> not a derivation), the explainability mandate (BR-07), and Act-transition assembly (BR-08/09 —
+> `legislation` is likewise mirrored, not computed). Each was searched for by name in `src/`.
+
 ---
 
 ## 1. Document Lifecycle & Admission Rules

@@ -247,10 +247,30 @@ batch — not awaiting a remote API.
 
 ## Cost controls
 
-Measured 2026-08-12: 18.71 CAD over 12 days on `c4b0a8-test-rg`, a run rate near 47 CAD/month.
+**Run rate: ~450 CAD/month on `c4b0a8-test-rg`, measured 2026-08-23 and rising.**
+
+The earlier figure here — 18.71 CAD over "12 days", a run rate near 47 CAD/month — was wrong by
+roughly 9x, and wrong for a knowable reason: the resource group did not exist before 2026-08-10, so
+that average spread about two days of real billing across twelve. Cost Management ActualCost, daily
+granularity, Aug 16-22 inclusive: 105.18 CAD over 7 full days, mean 15.03 CAD/day, i.e. ~451
+CAD/month. The trend is up, not flat — 12.53 on Aug 16 to 16.14 on Aug 22.
+
+Where it goes, same query grouped by `ServiceName`: Azure AI Search 41.2% (two Basic services, kept
+separate until DEMI reaches production), Defender for Cloud 27.7%, Virtual Network 10.2% (private
+endpoints), Front Door 9.6%, App Service 6.8%. Application compute and data are noise — Cosmos is
+0.4% and Foundry Models round to zero. This is a standing-charge estate; tuning the application
+cannot move it.
+
+**Reconciled against the code, and the budget is now under the run rate.**
+`azure/modules/cost-budget.bicep` sets `budgetAmount = 400` against a comment measuring ~350
+CAD/month on 2026-08-17. That measurement was right when taken; six days later the run rate passed
+the budget. The guard therefore now fires on normal spend, which is the failure the comment itself
+warns about. Raising it is a decision, not a correction — the shared resource group also bills
+eagle-search and eagle-notify, and Azure Database for PostgreSQL (~12 CAD/month) appeared in the
+group after this ADR was written.
 
 Two budgets, because "keep costs down" and "never exceed the ceiling" are different controls: a
-monthly anomaly guard at 150 CAD, and the absolute annual ceiling at 50,000 CAD. Both carry a
+monthly anomaly guard (`budgetAmount`) and the absolute annual ceiling at 50,000 CAD. Both carry a
 forecast notification, which is the only one that can arrive while the money is still unspent. Both
 are resource-group scoped, so they are an honest lower bound on account spend, not a total.
 

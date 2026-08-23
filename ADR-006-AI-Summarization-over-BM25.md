@@ -2,7 +2,7 @@
 
 ## Status
 
-**Accepted**, 2026-08-04. Not yet built — `feat/search-summary`.
+**Accepted**, 2026-08-04. Built and live on `main` (verified 2026-08-23): `src/routes/api.js:54`, `src/ai/summarize.js`; `SUMMARY_ENABLED=true` in test app settings; returns 401 anonymous.
 
 Extends [[ADR-005-Cosmos-Full-Text-Search-Ruled-Out]] and [[Search-and-Retrieval]]: retrieval is
 unchanged by this decision. It only adds a step after it.
@@ -18,6 +18,8 @@ The constraint that shapes everything below was settled before this ADR and is n
 
 It is already written into `src/search/ai-search.js:6-7` and `azure/modules/ai-search.bicep:8-12`.
 No embeddings, no vector field, no per-query semantic reranker.
+
+**CORRECTION 2026-08-23:** a per-query semantic reranker IS live on chunks — `azure/search/indexes/chunks.json:145-160` declares the `chunks-semantic` config and `src/search/ai-search.js:714` enables it by default for every chunk query. The `ai-search.bicep:8-15` 'classic lexical only' comment is stale committed config; code wins.
 
 ## Decision
 
@@ -73,6 +75,8 @@ And the blocker that ends it regardless: extraction reads text from the fields n
 config, but `content` is `retrievable: false`. That is not a mutable field property — flipping it
 means a full reindex, and it puts full chunk text in reach of anything that can query the index.
 
+**CORRECTION 2026-08-23:** `content` is `retrievable: true, stored: true, searchable: true` (`chunks.json:114-130`). What keeps whole chunks out of responses is the `select` list (`ai-search.js:719`), not retrievability. The Cosmos point-read still runs as the second ACL gate (`search.js:895-905`) — keep that conclusion, correct the reason.
+
 ### Agentic retrieval `outputMode: "answerSynthesis"` — real, but the LLM is still ours
 
 This one genuinely generates summaries with `[ref_id:n]` citations. It does not save the Foundry
@@ -100,6 +104,8 @@ A normal Azure RAG app gets chunk text back in the search response — one call.
 `content` is `retrievable: false`, so step 4 point-reads ≤8 chunks from Cosmos. Cheap (~2–5 ms each
 on a PK'd container) and off the paved path. It is the price of keeping full chunk text out of
 anything that can query the index, and that trade was made deliberately.
+
+**CORRECTION 2026-08-23:** `content` is `retrievable: true, stored: true, searchable: true` (`chunks.json:114-130`). What keeps whole chunks out of responses is the `select` list (`ai-search.js:719`), not retrievability. The Cosmos point-read still runs as the second ACL gate (`search.js:895-905`) — keep that conclusion, correct the reason.
 
 ### The summarizer inherits BM25's recall ceiling, and no probe covers it
 

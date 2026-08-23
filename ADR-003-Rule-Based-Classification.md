@@ -2,7 +2,14 @@
 
 ## Status
 
-**Accepted** (replaces previous "Reuse EPIC.search Embedder" ADR)
+**Accepted — ASPIRATIONAL, not implemented in code (verified 2026-08-23).** Replaces the previous
+"Reuse EPIC.search Embedder" ADR.
+
+There is no classifier in DEMI. No `configs/` directory exists; nothing in `src/` reads
+`document-types.yaml`, maps a document type to an ORCS code, or derives a retention class.
+`orcsClassification` (`src/seed/transform.js:129`) is copied verbatim from Eagle's document
+metadata. `classify()` in `src/chunker.js:99` is text-quality scoring for chunking and is unrelated
+to this ADR. The decision below stands as the chosen approach for when AICT is built.
 
 ## Context
 

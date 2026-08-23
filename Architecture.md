@@ -4,7 +4,22 @@ DEMI is the EAO's central store for Projects and Documents. It holds a merged mo
 `epic.track` (authoritative for projects), `eagle` (richer EA-process data), NRPTI (external
 compliance data), and eventually `epic.submit`.
 
-Dev only. There is no test or prod environment. Verified 2026-08-04.
+**Test (`c4b0a8-test-rg`) is the live environment**; dev was torn down 2026-08-11. Verified
+2026-08-23. Identity rules live in [[Identity-Model]]; how records arrive lives in
+[[Sync-Architecture]].
+
+> **CORRECTION 2026-08-23 (audit, measured).** Parts of this page below describe subsystems that were
+> **deleted** and must not be designed against:
+> - **NRPTI** ingest, the `records` container, the `project_fragments` container, and the entire
+>   **fragment-ACL mechanism** (`fragments.put()`, "independently ACL'd slices", "fragment-level
+>   control") were removed in `952f5de`. `src/repositories/fragments.js` does not exist; there is no
+>   fragment-level access control in DEMI.
+> - The live Cosmos containers are the nine in the corrected table below (control plane + Bicep
+>   agree). `boundaries` holds **281** rows (28+160+93), not 244, and it **is** ACL-gated by the
+>   standard `readClause` unset-arm — it is not "no ACL predicate".
+> Authority for identity and sync is [[Identity-Model]] and [[Sync-Architecture]]. The NRPTI /
+> fragment prose (the "Sources", memory-streaming and "Fragment-level control" paragraphs) is pending
+> deletion — tracked in `TODO.md`.
 
 ## Stack
 
@@ -45,14 +60,17 @@ an invented one. Without the sign repair, Zincton plots in Uzbekistan.
 | Container | Partition key | Why |
 |---|---|---|
 | `projects` | `/id` (Track id) | Point reads or full lists; no grouping dimension exists |
-| `project_fragments` | `/projectId` | Independently ACL'd slices, e.g. NRPTI aggregates |
 | `documents` | `/projectId` | `?project=X` is the dominant list, so single-partition |
-| `records` | `/projectId` | 0 unlinked, so no hot empty-string partition |
 | `chunks` | `/documentId` | Delete-then-reinsert stays single-partition |
-| `boundaries` | `/type` | The only filter that exists; 244 items |
-| `logs` | `/id` | 14 day TTL |
-| `wildfires` | `/id` | Spatial index, 7 day TTL |
-| `leases` | `/id` | Change-feed leases. Unwritten by anything today, and kept deliberately: its original reason died with Typesense, but a change-feed trigger stays the only route to automatic delete propagation |
+| `boundaries` | `/type` | The only filter that exists; 281 items (28+160+93) |
+| `logs` | `/id` | 14 day TTL. EMPTY (0 rows, 2026-08-23) |
+| `wildfires` | `/id` | Spatial index, 7 day TTL. EMPTY (0 rows) |
+| `leases` | `/id` | Change-feed leases. Unwritten by anything today, and kept deliberately: its original reason died with Typesense, but a change-feed trigger stays the only route to automatic delete propagation. EMPTY |
+| `apikeys` | `/id` | Registry service-credential store (ADR-007). EMPTY until first key minted |
+| `config` | `/id` | Runtime config docs. EMPTY |
+
+Nine containers, matching `azure/modules/cosmos-nosql.bicep` and the live account (2026-08-23).
+`project_fragments`, `records` and `syncState` do **not** exist — removed 2026-08-04/`952f5de`.
 
 `syncState` was deleted from the live account on 2026-08-04 — empty, referenced by nothing, and
 already removed from the template.
@@ -234,10 +252,10 @@ only, never interpolation.
 - No generic `find(filter)`. Each method owns its SQL and cannot emit an unfiltered read.
 - `countWhere` shares `selectWhere`, so a count can never drift from its list predicate. A count
   built from a different filter leaks the size of a set the caller cannot read.
-- `boundaries` deliberately has no ACL predicate. It is public reference data with no `read[]`, and
-  applying the standard clause would match nothing and blank the map.
-- `fragments.put()` refuses an empty `read[]`. A fragment with no ACL would fall back to the
-  `isPublished` mirror and could become publicly readable.
+- `boundaries` composes the standard `readClause` like every other container (`repositories/boundaries.js:51`).
+  Public reference data carries no `read[]`, so the unset-arm (`access-sql.js:219-222`) matches it for
+  everyone; a boundary given an explicit `read[]` **is** gated. The blank-map risk was solved by the
+  unset-arm, not by dropping the ACL. (CORRECTED 2026-08-23 — the old "no ACL predicate" claim was false.)
 - Paging uses continuation tokens, not skip/take. Cosmos has no efficient offset.
 - `patch()` is capped at 10 ops by Cosmos and guarded. Use it for partial updates; `upsert()`
   replaces the whole item and will erase fields written by another path.

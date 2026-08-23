@@ -45,6 +45,11 @@ deleted as dead code. Priced 2026-07-30 and rejected for now: Container Apps ser
 canadacentral is T4 $0.317/hr and A100 $2.29/hr, and a GPU needs a whole new workload-profiles
 environment.
 
+**CORRECTION 2026-08-23:** the in-repo `extractor/` (queue-triggered Python Azure Functions:
+`function_app.py`, `extract.py`, `ocr.py`) plus `azure/modules/extractor.bicep` now ship the net-new
+text-extraction path (commit `1c79466`, 'take over net-new extraction from eagle-search'); the
+`eagle-extractor-test` function app is live. Only the GPU/OCR strata remain future.
+
 ## Provenance
 
 Documents carry an `extraction` sidecar. First ones landed 2026-08-01; the route had accepted it
