@@ -42,7 +42,8 @@ States:
 | `logs` | Gone | — | 0 code references, 0 rows; logging is stdout + OTel | remove from Bicep, hand-delete container |
 | `leases` | Gone | — | 0 code references; change-feed trigger never built | same |
 | `syncState` | Gone | — | live, undeclared, empty (`cosmos-nosql.bicep:437`) | hand-delete |
-| Old `demi-*` indexes + indexers | Rollback only, delete recommended | nothing in code or config | rotted once (12 vs 20 fields); doubles indexer RU and every hand PUT | `TODO.md` §3.4 |
+| Old `demi-*` indexes + indexers | Gone (deleted 2026-08-24) | — | rollback is refill-from-Cosmos; `demi-*-ds` data sources kept | — |
+| eagle-search + eagle-public in OpenShift dev/test | Retiring | test rproxy `ROOT` already AFD; dev site still the pod | `TODO.md` §5 | prod kept as switch-back |
 
 ## Prod purity
 
