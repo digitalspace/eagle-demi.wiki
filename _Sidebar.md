@@ -9,6 +9,7 @@
 - [Search & Retrieval](Search-and-Retrieval)
 - [Extraction Pipeline](Extraction-Pipeline)
 - [Connecting an Application to DEMI](Connecting-an-Application-to-DEMI)
+- [Track Feed Request](Track-Feed-Request) — an ask, not a build
 
 ### Azure
 

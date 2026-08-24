@@ -108,13 +108,19 @@ worth copying even though the chunk machinery around it is not.
 records, committed `b5f386e` on 2026-07-29, read off disk at `src/seed/sources.js:120-127`, never
 updated.
 
-`/root/repos/CLAUDE.md` records a `PUT /api/projects/:trackProjectId` contract, and DEMI's
-`createProject` does require `trackProjectId` (`src/controllers/nosql/project.js:69-71`) — so the
-contract may already exist on DEMI's side and simply never be called. **Verify that before building
-anything.**
+**Verified 2026-08-24: that contract already exists and has simply never been called.** DEMI's
+project `id` IS the Track project id — `GET /api/projects` returns `id: "1", trackProjectId: 1` —
+so `PUT /api/projects/<trackProjectId>` is the existing update route (`src/routes/api.js`,
+`authMiddleware` + `requireWrite`), not something to build. `createProject` refuses a project with
+no `trackProjectId` (`src/controllers/nosql/project.js:69-73`). Track needs only a key, which DEMI
+can issue.
 
 Since Track ids are now the master id ([[Identity-Model]]), a month-old snapshot is the largest open
 risk in the whole design.
+
+What it would take to close this, and who has to answer it, is written up as
+[[Track-Feed-Request]] — including the finding that the namespace question cannot be settled by DNS,
+because the OpenShift domain is a wildcard.
 
 ## The seed, for context
 
