@@ -6,6 +6,7 @@
 
 - [Environment Reality & Gotchas](Environment-Reality-and-Operational-Gotchas)
 - [Architecture](Architecture)
+- [Sources and Status](Sources-and-Status) — every source, one state
 - [Search & Retrieval](Search-and-Retrieval)
 - [Extraction Pipeline](Extraction-Pipeline)
 - [Connecting an Application to DEMI](Connecting-an-Application-to-DEMI)
