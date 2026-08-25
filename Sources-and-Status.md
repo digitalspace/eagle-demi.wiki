@@ -26,11 +26,11 @@ States:
 
 | Source | State | Depended on by | Evidence | To promote / retire |
 |---|---|---|---|---|
-| `projects` container + `projects` index | Served | both frontends | 393 rows, 348 anonymous | — |
-| `documents` + index | Served | both frontends, download | 60,578 rows, 60,560 anonymous | — |
+| `projects` container + `projects` index | Served | both frontends | 392 rows (prod-sourced 2026-08-25), 348 anonymous | — |
+| `documents` + index | Served | both frontends, download | 61,587 rows (prod-sourced 2026-08-25) | — |
 | `chunks` + index | Served | deep search, DocumentChunk dataset, summariser | 1,128,733 rows, only extracted copy | — |
 | Track static file `src/data/track_projects_enriched.json` | Served (seed) | 382 track-sourced projects | snapshot 2026-07-29 | live feed: wiki `Track-Feed-Request` |
-| Eagle seed `src/scripts/seed-nosql.js` | Proven, parked | re-seed (`TODO.md` §2.1) | corpus is frozen eagle-dev | run against prod Eagle when §2.1 is decided |
+| Eagle seed `src/scripts/seed-nosql.js` | Served (ran 2026-08-25 against prod, `--reconcile`) | corpus refresh | preserves extraction state; deletes surplus under a ceiling | re-run on demand until the Eagle push (3.7) lands |
 | 6 Eagle-only projects, 227 documents | Served, unlisted | document search, point reads | `sourceSystem: 'eagle'`, hidden from project list by `sourceSystem eq 'track'` | retained by direction; a Track counterpart lists them |
 | `boundaries` | Served, test only | demo `/map` | 281 rows (Municipality 160, Electoral District 93, Regional District 28), `simplifiedGeometry` only | not copied to prod |
 | `config` | Served | `/api/config` on every page load | 1 row | — |
