@@ -431,6 +431,188 @@ proving the cause is word-joining, which it cannot. A self-phrase is contiguous 
 composed of tokens that survived extraction by construction, so it is predicted to succeed by every
 competing hypothesis equally. Check what a probe can distinguish before reading its answer.
 
+## Search controller decisions
+
+Facts behind `src/controllers/search.js` and `src/search/eagle-query.js` that the code comments
+point at rather than restate.
+
+### Project id spaces
+
+Three id spaces meet on a search row and none is derived from another. `_id` is the Eagle ObjectId
+(eagle-public routes and eagle-api's `/api/project/{id}` accept only that), `id`/`projectId` is the
+DEMI project id and Cosmos partition key, and `trackProjectId` is the Track master id — null, never
+the DEMI id, for an Eagle-only project, which the merge writes with an `eagle-<ObjectId>` key.
+Deriving one from another silently matches nothing; it once zeroed the map explorer's document counts.
+
+### Unresolved project ids pass through as literals
+
+`&project=` carries an Eagle ObjectId and the indexes hold DEMI ids, so the controller resolves it
+before any filter is built. An ObjectId with no project row is passed through unchanged rather than
+refused: the seed admits documents parented by a `ProjectNotification`, whose `_id` is
+ObjectId-shaped and is itself the partition key. A literal that matches nothing is safe; dropping
+the key would widen to the whole corpus.
+
+### Why the fuzzy parameter is ignored
+
+`fuzzy` is forced on. eagle-public hard-codes `fuzzy=false` on every search and eagle-search has
+always fuzzed anyway, so honouring the wire value made DEMI answer a strictly smaller set than the
+service it replaces. The fuzzy arm cannot outrank the exact one — `buildQuery` emits
+`(term OR term~1^0.5)` — and the parameter stays accepted so saved URLs do not 400.
+
+### Page size clamping
+
+`pageSize` is clamped with `parsedPageSize >= 1 ? parsedPageSize : 10`, which is deliberate rather
+than `Math.max(1, ... || 10)`. `abc` (NaN), `0` and `-1` all land on the documented default; the
+`Math.max` form would instead turn `-1` into a one-row page, inventing a fourth behaviour. Before
+the clamp, `pageSize=abc` returned the entire visible corpus and `pageSize=-5&pageNum=3` reached the
+service as `{top: -5, skip: -15}`.
+
+### Why large pages are refused, not truncated
+
+`runSearch` assembles a page from consecutive 250-row requests up to `MAX_PAGE_ROWS`; above it the
+only alternatives are a 400 or twenty round trips per keystroke against a 1-SU service. The guard
+fires on keyword, criteria, or `dataset=Document` searches. The keyword test is load-bearing:
+`storage.service.ts` and `projects.component.ts` both call `getAllFull(1, 1000000)` for the projects
+map with no keywords and no criteria, so they take the Cosmos list path and never reach the guard.
+
+### Totals are measured, never the page length
+
+`res.json` is wrapped once so the eagle envelope and the analytics event are emitted from one place
+rather than a dozen `return res.json(...)` sites. `searchResultsTotal` is emitted only where a total
+was actually measured — absent means "not measured", while `0` is a claim about the index. The page
+length was the old fallback, and `pageSize=500` with no `pageNum` made a registry of any size report
+500, which collapses eagle-public's pager to one page.
+
+### The dropped-keys report
+
+`meta.dropped` is omitted when nothing was dropped and otherwise always carries both `.filter` and
+`.sort`. A dropped filter widened the result set; a dropped sort left the caller reading an
+arbitrary order believing it is the one they asked for — flattening the two would say neither.
+Before it existed, a discarded filter answered 200 with a plausible full-corpus page and no signal
+anywhere but the log.
+
+### Project reads split between Cosmos and the index
+
+A bare project list is a read, not a search, so it stays on Cosmos in the repository's own order;
+keywords or criteria go to AI Search. Both branches must serve the same corpus, which is why the
+`sourceSystem eq 'track'` provenance clause is appended on the index side too — without it a bare
+list returned 382 rows while `sortBy=-name` returned 393. It is appended rather than passed through
+`buildFilter`, which gates keys against what the *caller* may filter on; provenance is the route's
+choice, not the caller's.
+
+### Cosmos and index field names differ
+
+The indexer's SELECT aliases stored columns (`c.projectState AS status`, `c.eagleId AS
+legacyEagleId`, `c.projectType AS type`), so an AI Search hit and a row read straight out of Cosmos
+carry different names for the same value. Reading index names on the Cosmos branch is worse than a
+missing value: `p.status` was always undefined, so `|| 'Active'` fired on every row and the registry
+asserted every project is Active. `address` is the one column the index cannot emit at all, so the
+Cosmos branch alone returns `location`.
+
+### Every document read goes to the index
+
+The Cosmos list read paged by overfetch-and-slice against a repository that clamps `maxItemCount` to
+1000, so `&project=<id>&pageSize=500` — the shape eagle-public's project tabs send — served pages
+2+ of a 2,488-document project as zero rows beside a full count. The index is not a richer backend
+here, it is the only one that can page this dataset. The trade: list metadata is now stale by up to
+the indexer's `PT5M` pass. Visibility is not — `setDocumentPublished` and the project cascade write
+ACLs straight into the index.
+
+### Chunk filters resolved through documents
+
+`azure/search/indexes/chunks.json` carries seven fields, so every document-metadata filter
+`/search/content` offers was dropped and the page answered the whole corpus. `recoverChunkFilters`
+resolves the matching documents first and scopes the chunk query to their ids — no denormalisation
+onto 1.1M chunk rows, and none of eagle-search's `stamp`/`resync`/`awaitParents` machinery. Above
+`DOCUMENT_SCOPE_CAP` the key stays in `dropped`: a truncated scope would look like data and is not.
+
+### Chunk paging is a window
+
+Chunk rows are grouped by parent document, so a page of documents costs a window of chunks and the
+window is both the fetch and the paging unit. `skip` and `top` must share that unit or consecutive
+pages leave gaps. The window is capped at `SERVICE_MAX_TOP`, not `MAX_PAGE_ROWS`, because this query
+runs on every debounced keystroke and anything larger costs a second request. So `pageSize` is a
+fetch knob for this dataset, not a row count.
+
+### The parent document is the chunk gate
+
+A chunk is a fragment of its document, so a caller who cannot read the document cannot read its
+text. The chunk's own `read[]` is an ingest-time snapshot and DEMI cascades a document's ACL onto
+chunks only on a publish transition, so a stale chunk ACL cannot leak text on its own. `count` is
+reported net of what the page withheld and floored at the surviving chunk count, never at the row
+count — one row can carry a dozen matches.
+
+### A failed search is never an empty one
+
+Every branch answers 502 on failure rather than 200 with `[]`: a 200 asserts "0 results" as a fact
+about the index, and the analytics table records it as a zero-result search. The Project branch used
+to fall through to the keywordless Cosmos read, which meant one `and[centroid]=x` from any anonymous
+caller turned a keyword search into an arbitrary page of the corpus. Rows stayed ACL-gated
+throughout.
+
+### The summary endpoint's gates
+
+`GET /api/search/summary` is on `authMiddleware`, not `passiveAuthMiddleware`: a `<mark>` fragment
+discloses a phrase, a synthesised cross-chunk answer discloses substance, so v1 is gated while cost
+and abuse are measured. Three gates are load-bearing — the AI Search ACL filter, `chunksRepo.getById`
+re-applying the ACL at the database, and the parent-document check that the chunk search path also
+applies. The model is never called when retrieval returns nothing; that is the grounding guarantee.
+
+### Unsupported parameters 400, inexpressible filter keys drop
+
+A parameter this endpoint does not read is refused. `page=2` for `pageNum=1`, or an unparsed filter
+key, otherwise answers 200 with page one or the whole corpus — a wrong answer that looks fine. A
+filter key the *index* cannot express is the other case: it is genuinely inexpressible, so it is
+dropped, logged, and named in `meta.dropped`.
+
+### Type gates, not filterable and sortable flags
+
+Whether a key can be filtered or sorted on is decided by the field's Edm type (`TERM_TYPES`,
+`ORDER_TYPES`), never by its `filterable`/`sortable` flag. `projects.centroid` is both filterable
+and sortable and is still a 400 either way, because OData reaches a geography only through
+`geo.distance(...)`. `ORDER_TYPES` is one type wider: `Edm.DateTimeOffset` has no `eq` case but
+sorts, and `documents.datePosted` is eagle-public's default document sort.
+
+### Query parser shapes
+
+`andParams` reads both wire shapes: Express 5's default `simple` parser gives the literal key
+`and[type]`, while `extended`/`qs` gives a nested `req.query.and = {type: 'x'}`. eagle-search
+recorded what handling one shape costs — every filter silently dropped and 60,560 documents returned
+where a filtered handful was expected. Reading both removes the dependency on a setting.
+
+### Field metadata comes from the committed index definitions
+
+`filterable`, `sortable` and the Edm type are read out of `azure/search/indexes/*.json` at require
+time, so a schema change cannot leave a hand-written copy behind. Two consequences: the index PUT
+must land before (or immediately after) the app deploy, or the app emits `$orderby` on a field the
+service does not have; and the deploy package must include `azure/search/indexes`, which
+`scripts/package-api.py` excludes wholesale unless re-included.
+
+### What DEMI's indexes cannot express
+
+`documentSource` and `isFeatured` have no field in `documents`; `proponent` and `pcp` on a Project
+have no column at all, since Cosmos keeps `proponentName` and no org id or PCP field — an index
+change alone cannot fix those two, the data is not in DEMI. `proponent` is listed in `UNMAPPED_KEYS`
+because it *does* resolve to a field holding a different thing (a name, against an ObjectId), so
+only an explicit deny list catches it.
+
+### Project type spellings
+
+DEMI stores Track's `type_name` for a Track-backed project and Eagle's `type` for an Eagle-only one,
+while eagle-public's option list is Eagle's. Three of the ten spellings differ. `VALUE_ALIASES`
+matches both spellings rather than swapping, because both are stored — the index carries 393 rows
+against the 382 the Track export accounts for. An unlisted value is matched as sent; Track can add a
+type without asking us.
+
+### Default order and relevance
+
+`search: '*'` has no stable order, so a keywordless page gets `DEFAULT_ORDER` plus an `id` tiebreak;
+without it page 2 repeats and omits rows from page 1, which reads as data loss. A keyword search
+gets `search.score() desc, id asc` instead — relevance made explicit so it can be paged, since an
+alphabetical default would sort the ranking away. `chunks` gets no `$orderby` at all: every field in
+it is `sortable: false`, so deep chunk pages are not stable, and `$orderby` would override semantic
+reranking on the one index that has it.
+
 ## See also
 
 - [[Architecture]] — containers, ACL model, deletion semantics
