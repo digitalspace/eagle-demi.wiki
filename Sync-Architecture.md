@@ -87,20 +87,24 @@ leak text on its own — which is exactly the property eagle-search buys with `r
 Project names are resolved live by `labelWithProjectNames` under the caller's own access, so a rename
 cascades nothing either.
 
-## What DEMI does cascade, and its two defects
+## What DEMI does cascade
 
 Documents **are** gated on their own stamped `read[]` in the index, so a project's ACL change must
-reach them. `src/controllers/nosql/project.js:186-207` does this. It has two known gaps:
+reach them. `src/controllers/nosql/project.js:~220` does this. It had two defects, **both closed by
+#139**:
 
-1. **It fires only on unpublish** — `isPublished === false && existing.isPublished !== false`. A
-   re-publish leaves the documents restricted, with no counterpart to restore them.
-2. **It overwrites `read[]` rather than intersecting it.** `setAclForProject(systemAccess(), id,
-   acl.read)` replaces the document's own ACL with the project's. A document that was independently
-   narrower loses that narrowing, and an overwrite can in principle *widen* a document's ACL.
+1. **It fired only on unpublish.** It now runs on *either* transition, so a re-publish restores the
+   documents a previous unpublish narrowed.
+2. **It overwrote `read[]` rather than intersecting it.** `constrainToProject`
+   (`src/repositories/documents.js:~205-211`) is now the formula — the intersecting version of
+   eagle-search's `worker/transform.js:90-97`, with the same three fail-closed branches. A document's
+   own narrowing survives, and the cascade cannot widen an ACL. `ownRead` is captured lazily on the
+   first cascade so every later one re-derives from the seeded value rather than a narrowed one.
 
-Both are open. eagle-search's `constrainToProject` (`worker/transform.js:90-97`) is the intersecting
-version, with three fail-closed branches, and is worth reading before fixing this — the *rule* is
-worth copying even though the chunk machinery around it is not.
+The seed enforces the same invariant before it writes: `transformDocument` narrows each document
+against its project's `read[]` (notification-parented rows have no project row and stay verbatim),
+and `verifyItems` fails the run — dry run included — on any document that is public under a
+non-public project.
 
 ## The Track side
 
