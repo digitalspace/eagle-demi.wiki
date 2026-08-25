@@ -108,3 +108,44 @@ That 403 is the expected, correct answer for a read-only consumer. It is not a m
 eagle-admin's map reads boundaries and project centroids through its own nginx, which injects the
 credential server-side so it never reaches the browser. It needs `demi-service-read` and nothing
 more.
+
+## Mirroring records from eagle-api
+
+eagle-api pushes each project and document it writes into DEMI, fire and forget: a DEMI outage
+never fails an Eagle write. Two routes take those pushes, both behind `authMiddleware` +
+`requireWrite`, so the pushing service needs a credential that can write.
+
+| | |
+|---|---|
+| `PUT /api/eagle/projects/{eagleId}` | Mirror one project |
+| `PUT /api/eagle/documents/{eagleId}` | Mirror one document |
+
+`eagleId` is the Eagle `_id` of the record. The body is:
+
+```json
+{
+  "doc": { "_id": "588511d0aaecd9001b825604", "name": "...", "read": ["public"] },
+  "labels": { "type": "Application", "milestone": "Application Review" }
+}
+```
+
+`doc` is the **raw Eagle record**, exactly as eagle-api stores it — DEMI holds the merge and
+transform rules, so a push and a re-seed produce the same row. `doc._id` must equal `eagleId` in
+the path; a mismatch is a 400. `labels` applies to documents only: it carries the resolved `List`
+names for the record's `type`, `milestone`, `projectPhase` and `documentAuthorType` ObjectId
+references, and DEMI stores each label beside its id.
+
+Both routes answer `200 {"id": "...", "projectId": "...", "action": "upsert"}` — `projectId` on
+documents only. Pushing the same `eagleId` again replaces the record, so a retry is safe.
+
+What DEMI decides, not the push:
+
+- **Identity.** A project matched to Track keeps the Track project id; an unmatched one is keyed
+  `eagle-<eagleId>`. A document keeps its Eagle `_id`.
+- **Visibility.** `read[]` comes from the pushed record, and a document's is intersected with its
+  parent project's — a document can never out-rank its project. `isPublished` mirrors `read[]`.
+  A project whose publication state changes cascades onto its documents.
+- **Extraction state.** Carried off the row already in DEMI, never from the push.
+- **Enrichment.** Source blocks DEMI adds itself, such as `sources.wildfire`, survive a push.
+
+A document push whose parent project is not in DEMI returns **404**: push the project first.
