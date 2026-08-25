@@ -27,7 +27,9 @@ longer exists. A readable second copy of the text does sit in the `demi-search-t
 (`content` is `retrievable: true, stored: true`, 3.80 GB), but **that restore path has never been
 tested**. Re-extraction means ~200 GB of PDFs back through the off-platform GPU box, and ~1,496
 documents already 404 in the object store. Treat any destructive operation on `chunks` as one-way.
-Full migration + teardown record: `docs/azure-test-migration.md` in the eagle-search repo.
+Full migration + teardown record: [Eagle Search
+Archive](https://github.com/bcgov/eagle-dev-guides/wiki/Eagle-Search-Archive) in the eagle-dev-guides
+wiki — `docs/azure-test-migration.md` was deleted from the (now archived) eagle-search repo.
 
 ## Bicep
 
