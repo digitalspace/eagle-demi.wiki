@@ -96,7 +96,9 @@ so. `scripts/validate-deploy.sh` is what catches it.
 
 ## Point Front Door at the frontend, and open CORS
 
-1. Deploy the Front Door profile from `eagle-edge`. The endpoint hostname is
+1. Deploy the Front Door profile from `eagle-edge` (its `Deploy edge` workflow runs on push to
+   `main`; `demiFrontendWebHostName` in `azure/main.test.bicepparam` there is the DEMI origin). The
+   endpoint hostname is
    `<name>-<hash>.<zone>.azurefd.net` and Azure assigns both the hash and the zone, so read it from
    the profile's `edgeEndpointHostNames` output; it cannot be composed.
 2. Put that hostname in `frontendHostName` in `azure/main.test.bicepparam` and redeploy. It feeds
