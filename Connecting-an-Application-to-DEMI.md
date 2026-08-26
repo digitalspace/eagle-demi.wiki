@@ -17,6 +17,11 @@ page is procedure only.
 If you are reaching for a registry key because obtaining a CSS client is slower, ask for the client
 anyway. The key path exists for callers Keycloak cannot serve, not for callers in a hurry.
 
+An uncredentialed request to `GET /api/projects` or `GET /api/documents` is capped at 100 rows a
+page, and asking for more is refused with a 400 rather than quietly truncated. Any verified
+credential raises the cap to 1000, where a larger `pageSize` is clamped instead. Page past either
+cap with the `x-continuation-token` header.
+
 ## Which roles do I ask for?
 
 Ask for the least that works. Most integrations read.
@@ -44,14 +49,15 @@ A read-only integration asking for `sysadmin` will be sent back. `demi-service-r
    grant_type=client_credentials&client_id=<your-client>&client_secret=<secret>
    ```
 
-4. **Cache it.** Tokens are short-lived and DEMI runs on a single B1 worker; a token request per
-   API call will be noticed. `met-api` caches for 55s against a 60s lifetime — copy that shape.
+4. **Cache it.** Tokens are short-lived and a token request per API call is wasteful on both
+   sides. `met-api` caches for 55s against a 60s lifetime — copy that shape.
 5. **Call DEMI** with `Authorization: Bearer <token>`.
 6. **Store the client secret** in your platform's secret store — an OpenShift Secret on Silver, an
    app setting on Azure. Never in a repo, never in a Helm values file, never in a pipeline variable.
 
-Once every consumer is registered, `DEMI_ALLOWED_CLIENTS` can be set to the list of permitted `azp`
-values. Until then it is empty and permissive; see the ADR for why that is the shipped default.
+`DEMI_ALLOWED_CLIENTS` is the allowlist of permitted `azp` values. It is empty, which admits every
+verified client; a client outside a non-empty list keeps its identity but has its privileges
+stripped. See the ADR for why empty is the shipped default.
 
 ## Path B — Registry API key
 
@@ -98,16 +104,10 @@ Use a discriminator instead: call an endpoint whose response *differs* by privil
 against the same call with no credential. If the two agree, your credential is not being applied.
 
 - A privileged read that anonymous cannot make: `GET /api/search/summary`
-- A write, if you were granted one: it should succeed for a writer and return **403 "This credential
-  is read-only"** for `demi-service-read`
+- A write, if you were granted one: it should succeed for a writer and return
+  **403 `Forbidden. This credential is read-only.`** for `demi-service-read`
 
 That 403 is the expected, correct answer for a read-only consumer. It is not a misconfiguration.
-
-## Where this leaves eagle-admin
-
-eagle-admin's map reads boundaries and project centroids through its own nginx, which injects the
-credential server-side so it never reaches the browser. It needs `demi-service-read` and nothing
-more.
 
 ## Mirroring records from eagle-api
 

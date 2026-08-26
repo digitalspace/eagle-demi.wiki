@@ -3,27 +3,29 @@
 Documentation for BC EAO's Digital File Library (DFL) and AI Classifier Tool (AICT), built in the
 `eagle-demi` repository.
 
-**Test (`c4b0a8-test-rg`) is the live environment.** Dev was torn down 2026-08-11. Prod comes later,
-from a tag verified on test. Reconciled 2026-08-23.
+DEMI is EPIC's central data store, not a sandbox. `demi-api` is the master directory for projects,
+documents, chunks and administrative boundaries. It holds a merged model across `epic.track`
+(authoritative for projects) and `eagle` (richer EA-process data), and runs on Azure App Service,
+Cosmos DB for NoSQL and Azure AI Search, all private-endpoint only.
 
-**DEMI is EPIC's central data store**, not a sandbox — eagle-public is its first consumer and
-**eagle-public TEST search is already served by demi-api**, so a regression here is user-facing.
-Track project ids are the master id for projects: see [[Identity-Model]]. Eagle Mongo is being
-retired and eagle-api pushes into DEMI on write: see [[Sync-Architecture]].
+Track project ids are the master project ids — see [[Identity-Model]]. eagle-api pushes every
+record it writes into DEMI, and nothing writes back into Eagle's MongoDB — see
+[[Sync-Architecture]].
 
-## What it is
+## Environments
 
-`eagle-demi` is a standalone central data hub. `demi-api` is the master directory for projects,
-documents, chunks and administrative boundaries, with an Angular intake and search frontend alongside
-it. It holds a merged model across `epic.track` (authoritative for projects) and `eagle` (richer
-EA-process data), and eventually `epic.submit`. (NRPTI ingest was removed in `952f5de`.)
+Test (`c4b0a8-test-rg`) holds the full estate, including the Angular demo frontend. Prod
+(`rg-demi-prod`, subscription `c4b0a8-prod`) holds the backend: `demi-api-prod`,
+`demi-cosmos-prod` and `demi-search-prod`. There is no Azure dev estate.
 
-It runs on Azure: App Service, Cosmos DB for NoSQL, and Azure AI Search, all private-endpoint only.
+eagle-public's **test** search is served by `demi-api`, so a regression there is user-facing. Its
+prod search is served by `/eagle-search`, which queries `demi-search-prod`. Which surface reads
+which route is in [[Sources-and-Status]]; the estate itself is in [[Azure-Environments]].
 
 ## Why
 
-Three developer briefs from April 2026 define the scope. They are the requirements source and are kept
-frozen under `briefs/`.
+Three developer briefs from April 2026 define the scope. They are the requirements source and are
+kept frozen under `briefs/`.
 
 **Digital File Library.** Staff cannot efficiently find, file or retrieve EA documents. 65,000+
 documents in EPIC have limited metadata, no full-text search and no structured filing system. The
@@ -35,52 +37,50 @@ backlog.
 fields, use wrong categories, or leave documents untagged. The outcome wanted: automatic metadata
 suggestions that staff review and confirm rather than replace, consistent across the whole corpus.
 
-**EPIC integration.** DFL and AICT have to work with the existing EPIC platform. Note that the
-original brief assumed they would live *inside* `eagle-api` on a single MongoDB; the architecture that
-was actually built is a standalone service with its own database, which other EPIC frontends consume
-as a read-only cache.
+**EPIC integration.** DFL and AICT have to work with the existing EPIC platform. The briefs assumed
+they would live *inside* `eagle-api` on a single MongoDB. What was built is a standalone service
+with its own database, which other EPIC frontends consume.
 
 ## Start here
 
 | Page | What it covers |
 |---|---|
-| [[Environment-Reality-and-Operational-Gotchas]] | What exists in Azure right now, and the traps. Read this before trusting anything else |
+| [[Environment-Reality-and-Operational-Gotchas]] | What exists in Azure, app settings, and the traps. Read this before trusting anything else |
+| [[Operating-DEMI-in-Azure]] | Deploy the API and frontend, wire Front Door and CORS, verify, probe, what CI deploys |
 | [[Architecture]] | Containers, the merge model, authorization, deletion semantics, storage |
-| [[Search-and-Retrieval]] | Azure AI Search config, query construction, and the retrieval measurements |
+| [[Seeding]] | Filling the Cosmos containers from Track and Eagle, and the gates that stop a bad seed |
+| [[Sources-and-Status]] | Every data source and served surface, each in one state |
+| [[Search-and-Retrieval]] | Retrieval overview; links to [[Search-Index-Reference]], [[Search-Query-Construction]], [[Search-Measurements]] |
 | [[Extraction-Pipeline]] | How a PDF becomes searchable chunks |
-| [[Azure-Environments]] | Subscriptions, Bicep, and what it costs |
+| [[Extraction-Quality]] | Corpus coverage, word-joining, tiling, and what the quality metrics miss |
+| [[Identity-Model]] | Which id means what, across Track, Eagle and DEMI |
+| [[Sync-Architecture]] | How records get into DEMI, and what happens on delete |
+| [[Connecting-an-Application-to-DEMI]] | How another application gets a credential |
+| [[Azure-Environments]] | Subscriptions, estates, Bicep, and what it costs |
 | [[BC-Gov-Azure-Landing-Zone]] | The platform rules that block deploys |
 | [[Business-Rules]] | BR-01…BR-09 — hold states, sensitivity ladder, ORCS mapping |
 
 ## Decisions
 
+Each ADR page owns its own status detail.
+
 | ADR | Status |
 |---|---|
-| [[ADR-001-Typesense-for-DFL-Search]] | Superseded 2026-07-31 by Azure AI Search |
-| [[ADR-002-Async-Processing-MongoDB-Queue]] | Superseded. Never implemented; change streams do not exist on the Cosmos Mongo API |
+| [[ADR-001-Typesense-for-DFL-Search]] | Superseded by Azure AI Search |
+| [[ADR-002-Async-Processing-MongoDB-Queue]] | Superseded — change streams do not exist on the Cosmos Mongo API |
 | [[ADR-003-Rule-Based-Classification]] | Accepted |
-| [[ADR-004-Read-ACL-Authorization-Model]] | Accepted. Mechanics restated for the NoSQL API |
-| [[ADR-005-Cosmos-Full-Text-Search-Ruled-Out]] | Rejected 2026-07-31 — fuzzy is a silent no-op |
-| [[ADR-006-AI-Summarization-over-BM25]] | Accepted 2026-08-04. Built and live on `main` |
-| [[ADR-007-Service-to-Service-Credentials]] | Accepted — implemented on `feat/service-credentials`, not yet deployed |
-| [[ADR-008-Audit-and-Usage-Analytics-Store]] | Accepted — deployed to staging; not in prod |
+| [[ADR-004-Read-ACL-Authorization-Model]] | Accepted |
+| [[ADR-005-Cosmos-Full-Text-Search-Ruled-Out]] | Rejected — fuzzy is a silent no-op |
+| [[ADR-006-AI-Summarization-over-BM25]] | Accepted |
+| [[ADR-007-Service-to-Service-Credentials]] | Accepted |
+| [[ADR-008-Audit-and-Usage-Analytics-Store]] | Accepted |
+| [[ADR-009-Track-Feed]] | Proposed |
 
 ## History
 
 [[Cosmos-Migration-Record]] — the move off the MongoDB API, the Typesense removal, and the Phase 8
-teardown. Closed 2026-08-04.
+teardown.
 
 ## Cost
 
-Roughly 200 CAD/month against a 100 CAD budget. AI Search Basic (~74) and Defender for Cloud (~48) are
-the two largest lines, and only the first is ours to control. Full breakdown in
-[[Azure-Environments]].
-
-## A note on older pages
-
-Several pages here were written between May and July 2026 to make the case for funding DEMI, and
-described a planned OpenShift, Typesense and MongoDB system rather than a built one. They were removed
-on 2026-08-04 rather than corrected, since none described anything that exists. Wiki history has them
-if the funding-era argument is ever needed.
-
-Where two pages disagree, check the live system. That is what produced most of the corrections above.
+[[Azure-Environments]] owns the spend figures and the per-service breakdown.

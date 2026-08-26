@@ -1,0 +1,110 @@
+# Search index reference
+
+The three Azure AI Search indexes DEMI queries. Definitions are committed under `azure/search/` and
+applied by `src/scripts/apply-search-definitions.js`. The JSON in the tree is the authority on which
+fields are searchable, retrievable and filterable — read it, not the live service. Overview:
+[[Search-and-Retrieval]].
+
+## Indexes, indexers and data sources
+
+| Index | Indexer | Data source | Cosmos container |
+|---|---|---|---|
+| `chunks` | `chunks-indexer` | `demi-chunks-ds` | `chunks` |
+| `documents` | `documents-indexer` | `demi-documents-ds` | `documents` |
+| `projects` | `projects-indexer` | `demi-projects-ds` | `projects` |
+
+Index names come from `SEARCH_INDEX`, `SEARCH_INDEX_DOCUMENTS` and `SEARCH_INDEX_PROJECTS` and
+default to the names above. Each indexer runs on a `PT5M` schedule with `maxFailedItems: 0` and an
+`_ts` high-water mark.
+
+The data source's `SELECT` decides which Cosmos columns the indexer can see at all, so a field added
+to an index but not to the live data source stays null with no error anywhere.
+`apply-search-definitions.js` never writes a data source; it prints a warning when the live one
+differs from the committed copy. Data sources are written by `src/scripts/put-search-datasources.js`.
+
+No data source declares a `dataDeletionDetectionPolicy`, so deletes are application work — see
+[[Search-Query-Construction]].
+
+## Api-versions
+
+| Object | Api-version |
+|---|---|
+| indexes, indexers, every query call | `2024-07-01` |
+| data sources | `2024-05-01-preview` |
+
+A data source carrying a user-assigned `identity` is rejected on `2024-07-01`, which is why
+`put-search-datasources.js` pins its own version.
+
+## Similarity, analyzers and semantic configuration
+
+All three indexes use BM25 similarity with Azure's default `k1` and `b`, and declare no scoring
+profile. Searchable text fields use the `en.microsoft` analyzer.
+
+`documents` adds one custom analyzer, `filename` — a pattern tokenizer splitting on `[^A-Za-z0-9]+`
+plus a lowercase filter — over `fileNameTokens`, a non-retrievable copy of `documentFileName`. It is
+what makes `keywords=mine` match `2019-mine-plan.pdf`, which `en.microsoft` does not.
+
+Only `chunks` declares a semantic configuration. Its name is derived as `<index>-semantic` rather
+than hard-coded, so a renamed index cannot point at a configuration it does not declare. `content`
+is `retrievable: true` because a field named in a semantic configuration must be both searchable and
+retrievable.
+
+## Searchable fields
+
+| Index | Searchable fields | Notes |
+|---|---|---|
+| `projects` | `name`, `displayName`, `description`, `proponent` | all `en.microsoft` |
+| `documents` | `displayName`, `documentFileName`, `description`, `fileNameTokens` | `fileNameTokens` uses the `filename` analyzer and is `retrievable: false` |
+| `chunks` | `content` | seven fields in total; every field is `sortable: false` |
+
+Every name in a `searchFields` or `select` list must exist in the index. A stray one is a 400 on
+every query, not a missing field on one row.
+
+### Field metadata comes from the committed index definitions
+
+`filterable`, `sortable` and the Edm type are read out of `azure/search/indexes/*.json` at require
+time, so a schema change cannot leave a hand-written copy behind. Two consequences: the index PUT
+must land before (or immediately after) the app deploy, or the app emits `$orderby` on a field the
+service does not have; and the deploy package must include `azure/search/indexes`, which
+`scripts/package-api.py` excludes wholesale unless re-included.
+
+### Type gates, not filterable and sortable flags
+
+Whether a key can be filtered or sorted on is decided by the field's Edm type (`TERM_TYPES`,
+`ORDER_TYPES`), never by its `filterable`/`sortable` flag. `projects.centroid` is both filterable
+and sortable and is still a 400 either way, because OData reaches a geography only through
+`geo.distance(...)`. `ORDER_TYPES` is one type wider: `Edm.DateTimeOffset` has no `eq` case but
+sorts, and `documents.datePosted` is eagle-public's default document sort.
+
+### Cosmos and index field names differ
+
+The indexer's SELECT aliases stored columns (`c.projectState AS status`, `c.eagleId AS
+legacyEagleId`, `c.projectType AS type`), so an AI Search hit and a row read straight out of Cosmos
+carry different names for the same value. Reading index names on the Cosmos branch is worse than a
+missing value: `p.status` is undefined there, so a `|| 'Active'` default fires on every row and the
+registry asserts every project is Active. `address` is the one column the index cannot emit at all,
+so the Cosmos branch alone returns `location`.
+
+### What DEMI's indexes cannot express
+
+A `proponent` filter cannot be expressed. The `projects` field of that name holds a proponent *name*
+(aliased from Cosmos `proponentName`) while a caller sends an org ObjectId, and DEMI stores no org
+id. `pcp` has no column at all. An index change alone fixes neither — the data is not in DEMI.
+
+`proponent` is listed in `UNMAPPED_KEYS` because it resolves to a real, filterable field of the
+right type, so every other gate passes it and it would emit `proponent eq '<ObjectId>'`, matching 0
+rows under a 200. Only an explicit deny list catches that.
+
+### Project type spellings
+
+DEMI stores Track's `type_name` for a Track-backed project and Eagle's `type` for an Eagle-only one,
+while eagle-public's option list is Eagle's. Three spellings differ. `VALUE_ALIASES` matches both
+spellings rather than swapping one for the other, because both are stored: the index holds more
+projects than the 382-record Track export accounts for, and the surplus are Eagle-only. An unlisted
+value is matched as sent; Track can add a type without asking us.
+
+## See also
+
+- [[Search-Query-Construction]] — what the query layer does with these fields
+- [[Architecture]] — containers and the ACL model
+- [[Environment-Reality-and-Operational-Gotchas]] — indexer and data source gotchas in the estates

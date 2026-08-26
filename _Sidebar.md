@@ -6,21 +6,28 @@
 
 - [Environment Reality & Gotchas](Environment-Reality-and-Operational-Gotchas)
 - [Architecture](Architecture)
+- [Seeding](Seeding) — filling Cosmos from Track and Eagle
 - [Sources and Status](Sources-and-Status) — every source, one state
-- [Search & Retrieval](Search-and-Retrieval)
+- [Search & Retrieval](Search-and-Retrieval) — overview
+- [Search Index Reference](Search-Index-Reference)
+- [Search Query Construction](Search-Query-Construction)
+- [Search Measurements](Search-Measurements)
 - [Extraction Pipeline](Extraction-Pipeline)
+- [Extraction Quality](Extraction-Quality) — coverage, word-joining, tiling
+- [Identity Model](Identity-Model) — which id means what
+- [Sync Architecture](Sync-Architecture) — how records get in
 - [Connecting an Application to DEMI](Connecting-an-Application-to-DEMI)
-- [Track Feed Request](Track-Feed-Request) — an ask, not a build
 
 ### Azure
 
 - [Azure Environments](Azure-Environments)
+- [Operating DEMI in Azure](Operating-DEMI-in-Azure) — deploy, verify, probe
 - [BC Gov Landing Zone](BC-Gov-Azure-Landing-Zone)
 
 ### Domain
 
 - [Business Rules](Business-Rules)
-- [EPIC.search Business Rules](EPIC-Search-Business-Rules) — worksheet, not adopted
+- [EPIC.search Business Rules](EPIC-Search-Business-Rules) — where DEMI differs from EPIC.search
 
 ### ADRs
 
@@ -32,6 +39,7 @@
 - [006: AI Summarization over BM25](ADR-006-AI-Summarization-over-BM25)
 - [007: Service-to-Service Credentials](ADR-007-Service-to-Service-Credentials)
 - [008: Audit and Usage Analytics Store](ADR-008-Audit-and-Usage-Analytics-Store)
+- [009: Track Feed](ADR-009-Track-Feed) — proposed
 
 ### History
 

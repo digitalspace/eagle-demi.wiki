@@ -2,11 +2,10 @@
 
 ## Status
 
-Rejected, 2026-07-31. Superseded in practice by Azure AI Search — see [[Search-and-Retrieval]].
+Rejected 2026-07-31. Azure AI Search serves search instead — see [[Search-and-Retrieval]].
 
-This is a record of a dead end. Nothing here is work. It is kept because re-deriving it costs a
-session several hours, and because traps 1–5 are properties of the Cosmos SDK that outlive the
-decision and apply to any ranked query.
+Traps 1-5 below are properties of the Cosmos SDK, not of this decision, and they apply to any ranked
+query.
 
 ## Context
 
@@ -51,11 +50,11 @@ ranked but unfiltered. That reads as "fuzzy works brilliantly" and is in fact "t
 nothing".
 
 A fuzzy probe must use a rare or nonsense term and assert an exact expected count, never a capped
-one. This is the single most expensive lesson in the migration.
+one.
 
 ## Six silent-failure traps
 
-None of these error. All return zero. None are documented by Microsoft, and each cost real time.
+None of these raise an error. All return zero rows, and none are documented by Microsoft.
 
 1. **`fetchNext()` returns empty early pages for ranked queries.** Measured: `fetchAll` gave 5 hits at
    24.72 RU; one `fetchNext` gave 0 hits at 4.83 RU with `hasMoreResults: true`; draining 3 pages gave
@@ -68,8 +67,8 @@ None of these error. All return zero. None are documented by Microsoft, and each
    Poll it before any cutover.
 3. **`distance: 3` returns 0 rows and does not error.** The documented maximum is 2.
 4. **`ORDER BY RANK` without a `WHERE` returns everything**, ranked but unfiltered.
-5. **A ranked query matching zero rows against a populated container blocks the Node event loop.** The
-   worst of the six. `FULLTEXTCONTAINSALL` with `ORDER BY RANK` that matches nothing spins
+5. **A ranked query matching zero rows against a populated container blocks the Node event loop.**
+   `FULLTEXTCONTAINSALL` with `ORDER BY RANK` that matches nothing spins
    synchronously inside the SDK's client-side merge: the whole app stops answering, `/api/config`
    included, for minutes, with no error, no crash, no container restart and nothing in any log. It
    then recovers on its own, which makes it look like a network fault.
@@ -90,12 +89,12 @@ These hold regardless of the search backend.
 - **A full-text policy is immutable.** Enabling FTS means a new container plus a copy. Vector policies
   are narrower than they read: adding one to an existing but empty container succeeded in place. What
   cannot change is an existing embedding's dimensions or metric.
-- **`CONTAINS` matches mid-word.** Query `env` returned "G**renv**ille to Kincolith Road". Typesense
-  `prefix=true` is a token prefix and `STARTSWITH` is a field start; neither is a drop-in. Token
-  behaviour needs `STARTSWITH(f,q) OR CONTAINS(f,' '+q)`.
+- **`CONTAINS` matches mid-word.** Query `env` returned "G**renv**ille to Kincolith Road".
+  `STARTSWITH` matches only the start of a field, so neither one gives token-prefix behaviour on its
+  own; that needs `STARTSWITH(f,q) OR CONTAINS(f,' '+q)`.
 - **Ranked queries cannot page by continuation token**, so chunk search is TOP-N with no pagination.
-- **Metadata search on live containers with no FTS policy** (pure `STARTSWITH`/`CONTAINS`) is cheap:
-  393 projects at 3–6.5 RU / 61–70 ms; 60,578 documents `STARTSWITH` 9.23 RU / 75 ms, `CONTAINS`
+- **Metadata search on live containers with no FTS policy** (pure `STARTSWITH`/`CONTAINS`) is cheap,
+  measured 2026-07-31: 393 projects at 3–6.5 RU / 61–70 ms; 60,578 documents `STARTSWITH` 9.23 RU / 75 ms, `CONTAINS`
   67.7 RU / 81 ms, multi-field OR with ACL 39.3 RU / 62 ms, project-scoped 15.1 RU / 34 ms.
 - **Chunks are durable in Cosmos regardless of backend.** `src/controllers/nosql/document.js` writes
   the full `content` into the `chunks` container. The search backend is a query layer over it, which

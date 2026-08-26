@@ -1,0 +1,241 @@
+# Search query construction
+
+How a search request becomes a Lucene query, an OData filter and a page of results, and the
+decisions `src/controllers/search.js`, `src/search/ai-search.js` and `src/search/eagle-query.js`
+point at rather than restate. Index schema: [[Search-Index-Reference]]. Evidence behind the
+retrieval choices: [[Search-Measurements]].
+
+## The Lucene query
+
+`queryType: 'full'`, so `+ - * " ~ ( ) :` are all Lucene operators.
+
+Each term becomes `(term OR term~1^0.5)`, the per-term groups are joined with ` AND `, and a `term*`
+prefix is added on the last term only — the frontend searches on debounced keystrokes and results
+would otherwise thin out mid-typing.
+
+The ` AND ` join is the whole query semantics: every term is mandatory, so a chunk is a candidate
+only if it contains all of them, and BM25 ranks only within what survives.
+
+The OR inside each group is not redundant. A fuzzy term bypasses the query analyzer, so it matches
+only what is literally in the index; the plain term goes through `en.microsoft` and picks up
+stemming.
+
+Three constants shape the result:
+
+- **`buildQuery` lowercases `AND`, `OR` and `NOT`.** Lucene's operators are case-sensitive under
+  `queryType: 'full'`, and `tokenize` strips operator punctuation but cannot strip an operator
+  *word*, so `EAST TOBA AND MONIROSE HYDROELECTRIC PROJECT` would build `… AND AND AND …` and 400 on
+  a parse error. `en.microsoft` lowercases the index side, so a lowercased term still matches.
+  Exposure is 2 of 72 labels across two sets, measured 2026-08-03.
+- **`MIN_FUZZY_LENGTH` is 4.** Shorter terms get neither a fuzzy nor a prefix variant. Without the
+  floor the query "the and of" returns a page of OCR debris, because `the~1` matches a scanned
+  fragment reading "th"; with fuzzy off it returns 0.
+- **`MAX_TERMS` is 16, and it protects recall rather than cost.** Under a conjunction each extra
+  term is a filter, not a ranking contribution, so terms past the cap can only reduce recall.
+
+`ANALYZER_STOPWORDS` holds the 20 terms at or above `MIN_FUZZY_LENGTH` that `en.microsoft` removes
+at query time. They get neither variant: both `~1` and `*` bypass the query analyzer, so on a term
+the index does not hold they make the clause unsatisfiable, which is fatal under a conjunction. The
+plain term stays and analyzes away harmlessly. Regenerate the list with
+`searchChunks({keywords: word, fuzzy: false})` — a count of 0 means the analyzer removed it; the
+Analyze API returns 403 for the app identity.
+
+## The ACL filter
+
+Reads compose `src/helpers/access-odata.js` — `filterFor(access, partitionField)`. Projects scope on
+`id`, everything else on `projectId`. OData has no `false` literal, so "matches nothing" is an
+`empty` flag and the caller issues no request at all. A null or empty filter is unrestricted.
+
+## Semantic reranking
+
+Chunk results are reranked by Azure's semantic ranker on top of the Lucene query. How it is wired
+and how it degrades: [[Search-Measurements]].
+
+## Highlighting
+
+`retrievable: false` does not disable highlighting. `@search.highlights` returns marked fragments
+while the response carries no chunk text at all. This is why any probe that needs to read chunk text
+must read Cosmos, not the search service.
+
+Project and document cards use the same mechanism rather than a browser-side regex, which marks
+words the index never hit and misses stemmed ones it did — `en.microsoft` matches `flooding` for
+`flood`, a regex marks neither. The client path is kept only for the Cosmos project-list read, which
+has no analyzer to ask, and for boundary-name lists that never touch the search API.
+
+Field-level markup is dropped wherever the frontend substitutes text of its own — a rebuilt document
+title, a generated project description — because marking a phrase inside a sentence we wrote claims
+a match that did not happen. A fragment can arrive carrying a closing sentinel whose opener was
+trimmed off, rendering as a stray `</mark>` in an `[innerHTML]` binding, so fragments are balanced
+individually before they are joined.
+
+## Document search fans out through projects
+
+A Cosmos document row does not carry `projectName` and an indexer reads one container, so the
+`documents` index cannot hold it. Dropping project-name matching would silently cost 77% of hits for
+"Ajax" and 66% for "pipeline" (measured 2026-08-04). `searchDocuments` recovers it with a second leg
+through the `projects` index, capped at `MAX_PROJECT_FANOUT` (25) ids and run under the caller's own
+document ACL.
+
+The two legs must be disjoint, which is what makes stateless paging possible: leg two carries
+`not search.ismatch(<leg one's own query>, …)`, so the union is leg one followed by leg two and
+`skip - direct.count` is exact. The excluded query has to be leg one's byte for byte — same terms,
+same fuzzy arm, same trailing `*`, same fields, `queryType: 'full'` — or the legs stop being
+complements and pages overlap and drop rows. Overlapping legs leave 53 of 250 matching documents
+unreachable from any page for `keywords=pattullo` at `pageSize=10` over pages 0–25.
+
+Leg two's documents matched on their project's name, not their own metadata, so they carry no
+`@search.highlights` and their cards render unmarked.
+
+## Deletes
+
+The `_ts` high-water mark cannot see deletes and no data source declares a deletion detection
+policy, so a hard-deleted row stays searchable until it is deleted from the index explicitly. That
+is application work — `aiSearch.deleteFromIndex` in `deleteProject` and `deleteDocument`, and
+`deleteChunksForDocument` for chunk text. Deleting from the index is a write, so the app's identity
+needs Search Index Data Contributor, not Reader.
+
+`deleteChunksForDocument` pages, because a search returns at most 1000 keys and a document can hold
+more chunks. It loops until the reported count is exhausted, capped at 25 rounds. Deletes here are
+not read-your-write, so re-seeing keys is expected; a total that does not fall between rounds is the
+stop condition, not a retry.
+
+## Search controller decisions
+
+### Project id spaces
+
+Three id spaces meet on a search row and none is derived from another: `_id` is the Eagle ObjectId
+(eagle-public routes and eagle-api's `/api/project/{id}` accept only that), `id`/`projectId` is the
+DEMI project id and Cosmos partition key, and `trackProjectId` is the Track master id — null, never
+the DEMI id, for an Eagle-only project, which the merge writes under an `eagle-<ObjectId>` key.
+Deriving one from another silently matches nothing rather than erroring.
+
+### Unresolved project ids pass through as literals
+
+`&project=` carries an Eagle ObjectId and the indexes hold DEMI ids, so the controller resolves it
+before any filter is built. An ObjectId with no project row passes through unchanged rather than
+being refused: the seed admits documents parented by a `ProjectNotification`, whose ObjectId-shaped
+`_id` is itself the partition key. A literal that matches nothing is safe; dropping the key would
+widen to the whole corpus.
+
+### Why the fuzzy parameter is ignored
+
+`fuzzy` is forced on. eagle-public hard-codes `fuzzy=false` on every search and eagle-search fuzzes
+anyway, so honouring the wire value would make DEMI answer a strictly smaller set than the service
+it replaces. The fuzzy arm cannot outrank the exact one, and the parameter stays accepted so saved
+URLs do not 400.
+
+### Page size clamping
+
+`pageSize` is clamped with `parsedPageSize >= 1 ? parsedPageSize : 10` rather than
+`Math.max(1, ... || 10)`, so `abc` (NaN), `0` and `-1` all land on the documented default of 10; the
+`Math.max` form would turn `-1` into a one-row page, inventing a fourth behaviour. Unclamped,
+`pageSize=abc` returns the entire visible corpus and `pageSize=-5&pageNum=3` reaches the service as
+`{top: -5, skip: -15}`. A second `Math.min(…, 5000)` caps the effective page above the clamp, so an
+unindexed Cosmos read cannot be asked for an unbounded page either; indexed reads hit the lower
+`MAX_PAGE_ROWS` guard first.
+
+### Why large pages are refused, not truncated
+
+`runSearch` sends `$skip`, clamped at `MAX_SKIP` (100,000), and fills a page from consecutive
+`SERVICE_MAX_TOP` (250) requests up to `MAX_PAGE_ROWS` (500); the controller computes
+`skip = pageNum * pageSize` in the caller's own row unit. Above `MAX_PAGE_ROWS` the only
+alternatives are a 400 or twenty round trips per keystroke against a 1-SU service. The guard fires on keyword, criteria, or `dataset=Document` searches. The keyword test
+is load-bearing: `storage.service.ts` and `projects.component.ts` both call `getAllFull(1, 1000000)`
+for the projects map with no keywords and no criteria, so they take the Cosmos list path and never
+reach the guard.
+
+### Totals are measured, never the page length
+
+`res.json` is wrapped once, so the eagle envelope and the analytics event are emitted from one
+place. `searchResultsTotal` is emitted only where a total was actually measured — absent means "not
+measured", while `0` is a claim about the index. Falling back to the page length makes `pageSize=500`
+with no `pageNum` report 500 for a registry of any size, collapsing eagle-public's pager to one
+page.
+
+### The dropped-keys report
+
+`meta.dropped` is omitted when nothing was dropped and otherwise always carries both `.filter` and
+`.sort`. A dropped filter widened the result set; a dropped sort left the caller reading an
+arbitrary order believing it is the one they asked for — flattening the two would say neither.
+Without the report, a discarded filter answers 200 with a plausible full-corpus page, signalled
+nowhere but the log.
+
+### Project reads split between Cosmos and the index
+
+A bare project list is a read, not a search, so it stays on Cosmos in the repository's own order;
+keywords or criteria go to AI Search. Both branches must serve the same corpus, which is why the
+`sourceSystem eq 'track'` provenance clause is appended on the index side too — without it a bare
+list returns only the Track-backed projects while `sortBy=-name` also returns the Eagle-only ones.
+It is appended rather than passed through `buildFilter`, which gates keys against what the *caller*
+may filter on.
+
+### Every document read goes to the index
+
+The Cosmos list read pages by overfetch-and-slice against a repository that clamps `maxItemCount`
+to 1000, so `&project=<id>&pageSize=500` — the shape eagle-public's project tabs send — serves pages
+2+ of a 2,488-document project as zero rows beside a full count. The index is the only backend that
+can page this dataset. The trade: list metadata is stale by up to the indexer's `PT5M` pass.
+Visibility is not — `setDocumentPublished` and the project cascade write ACLs straight into the
+index.
+
+### Chunk filters resolved through documents
+
+The chunk index carries seven fields, so it can express none of the document-metadata filters
+`/search/content` offers. `recoverChunkFilters` resolves the matching documents first and scopes the
+chunk query to their ids — no denormalisation onto 1.1M chunk rows, and none of eagle-search's
+`stamp`/`resync`/`awaitParents` machinery. Above `DOCUMENT_SCOPE_CAP` (249) the key stays in
+`dropped`: a truncated scope would look like data.
+
+### Chunk paging is a window
+
+Chunk rows are grouped by parent document, so a page of documents costs a window of chunks, and the
+window is both the fetch and the paging unit. `skip` and `top` must share that unit or consecutive
+pages leave gaps. The window is capped at `SERVICE_MAX_TOP`, not `MAX_PAGE_ROWS`, because this query
+runs on every debounced keystroke and anything larger costs a second request. `pageSize` is a fetch
+knob for this dataset, not a row count.
+
+### The parent document is the chunk gate
+
+A chunk is a fragment of its document, so a caller who cannot read the document cannot read its
+text. The chunk's own `read[]` is an ingest-time snapshot and DEMI cascades a document's ACL onto
+chunks only on a publish transition, so a stale chunk ACL cannot leak text on its own. `count` is
+reported net of what the page withheld and floored at the surviving chunk count, never at the row
+count — one row can carry a dozen matches.
+
+### A failed search is never an empty one
+
+Every branch answers 502 on failure rather than 200 with `[]`: a 200 asserts "0 results" as a fact
+about the index, and the analytics table records it as a zero-result search. No branch falls back to
+another source — falling through to a keywordless Cosmos read would let one `and[centroid]=x` from
+any anonymous caller turn a keyword search into an arbitrary page of the corpus.
+
+### The summary endpoint's gates
+
+`GET /api/search/summary` is on `authMiddleware`, not `passiveAuthMiddleware`: a `<mark>` fragment
+discloses a phrase, a synthesised cross-chunk answer discloses substance. Three gates are
+load-bearing — the AI Search ACL filter, `chunksRepo.getById` re-applying the ACL at the database,
+and the parent-document check the chunk search path also applies. The model is never called when
+retrieval returns nothing; that is the grounding guarantee.
+
+### Unsupported parameters 400, inexpressible filter keys drop
+
+A parameter this endpoint does not read is refused. `page=2` for `pageNum=1`, or an unparsed filter
+key, would otherwise answer 200 with page one or the whole corpus — a wrong answer that looks fine.
+A filter key the *index* cannot express is genuinely inexpressible, so it is dropped, logged, and
+named in `meta.dropped`.
+
+### Query parser shapes
+
+`andParams` reads both wire shapes: Express 5's default `simple` parser gives the literal key
+`and[type]`, while `extended`/`qs` gives a nested `req.query.and = {type: 'x'}`. Handling one shape
+silently drops every filter and returns the whole visible corpus where a filtered handful was
+expected.
+
+### Default order and relevance
+
+`search: '*'` has no stable order, so a keywordless page gets `DEFAULT_ORDER` plus an `id` tiebreak;
+without it page 2 repeats and omits rows from page 1, which reads as data loss. A keyword search
+gets `search.score() desc, id asc` instead — relevance made explicit so it can be paged, since an
+alphabetical default would sort the ranking away. `chunks` gets no `$orderby` at all: every field in
+it is `sortable: false`, so deep chunk pages are not stable, and `$orderby` would override semantic
+reranking on the one index that has it.

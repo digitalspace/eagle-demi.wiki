@@ -2,8 +2,10 @@
 
 ## Status
 
-**Accepted** — implemented on `feat/service-credentials`, not yet deployed. Supersedes the
-single-`ADMIN_API_KEY` model described in the repo README.
+Accepted 2026-08-06. On `main` and deployed (verified 2026-08-26): the `apikeys` container exists
+in `demi-cosmos-test` and `demi-cosmos-prod`, `requireWrite` guards every mutating route in
+`src/routes/api.js`, and `DEMI_ALLOWED_CLIENTS` is read in `src/config.js`. Supersedes the
+single-`ADMIN_API_KEY` model.
 
 ## Context
 
@@ -57,7 +59,7 @@ calls DEMI with a normal `Authorization: Bearer`.
 **This required no change to the authentication path.** DEMI already verified RS256 against the
 realm JWKS with the issuer pinned, and `resolveAccess` already turned `realm_access.roles` into a
 visibility predicate. A service-account token was always going to be accepted; what was missing was
-any way to say *which* clients may act privileged, which is now `DEMI_ALLOWED_CLIENTS`.
+any way to say *which* clients may act privileged, which `DEMI_ALLOWED_CLIENTS` supplies.
 
 The allowlist defaults to **empty, meaning permissive**, and an unlisted client is **demoted to the
 public tier rather than rejected**. Both choices are deliberate: DEMI's own frontend and
@@ -67,7 +69,7 @@ needed public reads.
 
 ### 2. Non-Keycloak callers use registry keys
 
-Some callers cannot hold a Keycloak client — today the extraction host. They get a key from a
+Some callers cannot hold a Keycloak client — the extraction host is one. They get a key from a
 registry in the `apikeys` container:
 
 ```js
@@ -87,14 +89,14 @@ issuance.
 ### 3. Read privilege and write privilege are separated
 
 `demi-service-read` joins `SECURE_ROLES`, so it reads everything the ACL allows and **no row's
-`read[]` array had to change**. A new `requireWrite` middleware guards every mutating route, keyed
-on `WRITE_ROLES` — which is *exactly* the historical privileged set, so nothing that could write
-yesterday lost the ability. The only thing added is a tier that cannot write.
+`read[]` array had to change**. The `requireWrite` middleware guards every mutating route, keyed
+on `WRITE_ROLES` — exactly the older privileged set, so no caller that could write lost the ability.
+The only thing added is a tier that cannot write.
 
 ### 4. Every request logs its caller
 
-`http-logger` now records the principal, plus `keyId` or `azp`. `ADMIN_API_KEY` survives as a
-documented break-glass credential: the registry cannot mint its first key without something to
+`http-logger` records the principal, plus `keyId` or `azp`. `ADMIN_API_KEY` remains as a documented
+break-glass credential: the registry cannot mint its first key without something to
 authenticate the minting call.
 
 ## Alternatives rejected
@@ -108,15 +110,14 @@ zone also expects client secrets to live in Key Vault with rotation, which a hom
 awkwardly against. Registry keys are kept for the callers that genuinely cannot use Keycloak, and no
 further.
 
-**Password grant against a public client**, as ENGAGE does today to reach eagle-api
+**Password grant against a public client**, which is how ENGAGE reaches eagle-api
 (`met-api/src/met_api/services/rest_service.py:143-165` — a human-shaped account driven through
 `eagle-admin-console`). It works, and it is why the estate has no clean precedent to copy. It means
 a service identity that is indistinguishable from a staff user, cannot be scoped separately, and
 whose credential is a username and password. Not repeated here.
 
-**Azure API Management / Front Door in front of DEMI.** Rejected on cost and on precedent — the
-wiki already records a near-miss where APIM or Front Door ($125–2,800/month) was nearly adopted to
-solve a DNS propagation delay. Authentication is not the problem an API gateway would be bought for.
+**Azure API Management or Front Door in front of DEMI.** Rejected on cost. Authentication is not
+the problem an API gateway is bought for.
 
 ## Consequences
 
@@ -132,11 +133,8 @@ solve a DNS propagation delay. Authentication is not the problem an API gateway 
 - Key expiry defaults to 90 days, matching the landing zone's maximum secret lifetime. Keys expire
   whether or not anyone is watching, so `lastUsedAt` exists to find the ones nobody is using before
   they lapse in production.
-
-## Open
-
-**Whether a CSS service-account token carries `realm_access.roles` in the shape DEMI reads is
-unverified.** CSS manages client roles and the `roles` scope, and eagle-admin explicitly requests
-`scope: 'openid roles'`. The entire service-account half of this decision rests on that assumption,
-and it should be proven with one throwaway client before Track or Submit are onboarded. Until then
-the registry path is the only one exercised end to end.
+- **The service-account half rests on an unproven assumption.** Whether a CSS service-account token
+  carries `realm_access.roles` in the shape DEMI reads is unverified: CSS manages client roles and
+  the `roles` scope, and eagle-admin requests `scope: 'openid roles'`. Prove it with one throwaway
+  client before onboarding Track or Submit. The registry-key path is the only one exercised end to
+  end.
