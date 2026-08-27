@@ -40,12 +40,12 @@ there — the demo frontend is test-only.
 | Resource | Name | Note |
 |---|---|---|
 | Database | `demi-cosmos-prod` | Cosmos DB for NoSQL, serverless, keyless (`disableLocalAuth`), `publicNetworkAccess: Disabled`. Database `demi`; containers `projects`, `documents`, `chunks`, `apikeys`, `boundaries`, `config` — no `wildfires` |
-| API | `demi-api-prod` | `kind: functionapp,linux`, Node, on the existing plan `plan-eagle-search-prod` in `rg-eagle-search-prod` (B3 Basic, one worker), VNet-integrated via `snet-app-service` in `c4b0a8-prod-networking`. `ENVIRONMENT=prod`, Keycloak `https://loginproxy.gov.bc.ca/auth` realm `eao-epic` client `eagle-admin-console`. `/api-docs` is not mounted |
+| API | `demi-api-prod` | `kind: functionapp,linux`, Functions v4 host, Node, on the existing plan `plan-eagle-search-prod` in `rg-eagle-search-prod` (B3 Basic, one worker), VNet-integrated via `snet-app-service` in `c4b0a8-prod-networking`. `ENVIRONMENT=prod`, Keycloak `https://loginproxy.gov.bc.ca/auth` realm `eao-epic` client `eagle-admin-console`. `/api-docs` is not mounted. Timer `reconcileEagle` runs on `RECONCILE_SCHEDULE` (`0 0 10 * * *`), prod only |
 | Search | `demi-search-prod` | AI Search Basic, one replica, one partition, keyless, `publicNetworkAccess: Disabled` |
 | Identity | `demi-identity-prod` | UAMI; holds Search Index Data Contributor on `demi-search-prod`, and its client id is the API's `AZURE_CLIENT_ID` |
 | Private endpoints | `pe-cosmos-nosql-prod`, `pe-demi-search-prod` | Both in `c4b0a8-prod-cond-ext-pe-subnet` |
 | Logging | `demi-logs-prod`, `demi-insights-prod`, `demi-audit-prod`, `demi-audit-dcr-prod` | Log Analytics, App Insights, audit workspace and its data collection rule |
-| Alerts / budget | `demi-alerts-prod`, `demi-budget-prod`, `demi-ceiling-prod` | Action group; monthly budget 400 CAD; annual ceiling 50,000 CAD |
+| Alerts / budget | `demi-alerts-prod`, `demi-budget-prod` | Action group; monthly budget 400 CAD. Alert `demi-reconcile-drift-prod` and webtest `demi-search-availability-prod` fire into the action group |
 | Storage | `demistgproduvtikwlcqtpga` | The Functions host's storage account. No `$web` |
 
 There is no `demi-app-secrets` in `6cdc9e-prod`, so `ADMIN_API_KEY` and `DOCLING_API_KEY` are
@@ -86,7 +86,7 @@ azure/
     ├── observability.bicep       # Log Analytics, App Insights, alerts
     ├── audit-logs.bicep          # audit workspace + data collection rule
     ├── foundry.bicep             # demi-foundry-<env> + private endpoint
-    ├── cost-budget.bicep         # demi-budget-<env> monthly, demi-ceiling-<env> annual
+    ├── cost-budget.bicep         # demi-budget-<env> monthly
     ├── document-storage.bicep    # Azure Blob, Phase 3b — written, not deployed
     ├── extractor.bicep           # unreferenced by main.bicep
     └── vnet.bicep                # never deployed; the real subnet is the platform vWAN spoke
@@ -164,9 +164,10 @@ prod two, all load-bearing, so this does not shrink.
 AI Search Basic is the only controllable line, and dropping it means losing fuzzy search — see
 [[ADR-005-Cosmos-Full-Text-Search-Ruled-Out]] for what the cheaper option actually delivers.
 
-Budgets: `demi-budget-<env>` is a monthly anomaly guard at 400 CAD, and `demi-ceiling-<env>` is an
-annual ceiling at 50,000 CAD. Both are resource-group scoped, so they see one group and not the
-subscription.
+Budgets: `demi-budget-<env>` is a monthly anomaly guard at 400 CAD, resource-group scoped, so it sees
+one group and not the subscription. The annual ceiling is `epic-ceiling`, 50,000 CAD/yr, scoped to
+management group `c4b0a8` — it covers dev, test, tools and prod together. Notification only, neither
+budget blocks spend.
 
 ### Reading the cost
 

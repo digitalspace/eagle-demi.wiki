@@ -7,7 +7,7 @@ system wins. Deploying, verifying and probing it is [[Operating-DEMI-in-Azure]].
 
 | | Reality |
 |---|---|
-| Environments | Test (`c4b0a8-test-rg`) and prod (`rg-demi-prod`) each hold a full DEMI backend; only test has a frontend. Dev is an empty sandbox — `c4b0a8-dev-rg` holds one platform action group. `c4b0a8-tools` holds no DEMI resources. `SEARCH_API_PATH` is a `Config` field in eagle-api's Mongo: test `/demi-search`, prod `/eagle-search`; empty makes eagle-api search its own Mongo, which is eagle-api's fallback, not DEMI's |
+| Environments | Test (`c4b0a8-test-rg`) and prod (`rg-demi-prod`) each hold a full DEMI backend; only test has a frontend. Dev is an empty sandbox — `c4b0a8-dev-rg` holds one platform action group. `c4b0a8-tools` holds no DEMI resources. `SEARCH_API_PATH` is a `Config` field in eagle-api's Mongo, `/demi-search` in both test and prod; empty is the kill switch and makes eagle-api search its own Mongo, which is eagle-api's fallback, not DEMI's. eagle-search is retired; `/eagle-search` now renders a sentinel page |
 | Subscriptions | test `c4b0a8-test - EPIC.AI` (`7897ceb1-9a86-4639-87d7-7f9ff67142b3`), prod `c4b0a8-prod - EPIC.AI` (`be5924ac-1083-4a1b-be92-7b444882cfd9`). Both estates are listed in [[Azure-Environments]] |
 | API | `demi-api-test.azurewebsites.net`, registered as `kind: functionapp,linux`, on the **B1 Basic** plan `demi-plan-test`. Express behind an `expressApi` `{*rest}` catch-all |
 | Frontend | Storage static website, test only. Blobs in `$web` on `demiwebtestvymaysch2agdq`, no compute of its own. Origin host `demiwebtestvymaysch2agdq.z9.web.core.windows.net` |

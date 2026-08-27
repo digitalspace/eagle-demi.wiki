@@ -18,9 +18,9 @@ Test (`c4b0a8-test-rg`) holds the full estate, including the Angular demo fronte
 (`rg-demi-prod`, subscription `c4b0a8-prod`) holds the backend: `demi-api-prod`,
 `demi-cosmos-prod` and `demi-search-prod`. There is no Azure dev estate.
 
-eagle-public's **test** search is served by `demi-api`, so a regression there is user-facing. Its
-prod search is served by `/eagle-search`, which queries `demi-search-prod`. Which surface reads
-which route is in [[Sources-and-Status]]; the estate itself is in [[Azure-Environments]].
+eagle-public's search, test and prod, is served by `demi-api` through `SEARCH_API_PATH: /demi-search`.
+eagle-search is retired; `/eagle-search` now renders a sentinel page. Which surface reads which
+route is in [[Sources-and-Status]]; the estate itself is in [[Azure-Environments]].
 
 ## Why
 

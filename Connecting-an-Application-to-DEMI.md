@@ -29,7 +29,8 @@ Ask for the least that works. Most integrations read.
 | Role | Grants |
 |---|---|
 | `demi-service-read` | Reads everything the ACL allows. **Cannot write anything** |
-| `staff` / `demi-admin` / `sysadmin` | Read and write, including delete |
+| `demi-service-write` | Reads and writes data. **Cannot reach `/admin/*`** |
+| `staff` / `demi-admin` / `sysadmin` | Read and write, including delete, and `/admin/*` |
 | `compliance` | Reads records carrying `compliance` in their `read[]` |
 | `project:<id>` | Restricts the caller to that project. Combines with the above |
 
@@ -113,7 +114,8 @@ That 403 is the expected, correct answer for a read-only consumer. It is not a m
 
 eagle-api pushes each project and document it writes into DEMI, fire and forget: a DEMI outage
 never fails an Eagle write. Two routes take those pushes, both behind `authMiddleware` +
-`requireWrite`, so the pushing service needs a credential that can write.
+`requireWrite`. eagle-api authenticates with a `demi-service-write` key, held in the OpenShift
+secret `demi-push-secret` in `6cdc9e-prod`.
 
 | | |
 |---|---|
