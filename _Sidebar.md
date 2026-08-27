@@ -16,6 +16,7 @@
 - [Extraction Quality](Extraction-Quality) — coverage, word-joining, tiling
 - [Identity Model](Identity-Model) — which id means what
 - [Sync Architecture](Sync-Architecture) — how records get in
+- [Short Links](Short-Links) — `/s/{code}` redirect and `/api/links`
 - [Connecting an Application to DEMI](Connecting-an-Application-to-DEMI)
 
 ### Azure

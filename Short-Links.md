@@ -1,0 +1,108 @@
+# Short links
+
+`demi-api` mints short codes that redirect to a full URL, for print and campaign use where a long
+`projects.eao.gov.bc.ca` link does not fit. A code is a Cosmos NoSQL document; resolving it is the
+only anonymous path in this feature. Routes: `src/routes/api.js`. Controller:
+`src/controllers/nosql/link.js`. Validation: `src/helpers/link-url.js`.
+
+## Public redirect
+
+`GET /s/{code}` — no authentication.
+
+| Condition | Status | Headers | Body |
+|---|---|---|---|
+| Code exists | 302, `Location` = stored `url` | `Cache-Control: no-store` | none |
+| Code missing or malformed | 404 | `Cache-Control: no-store` | static HTML page, "Link not found" |
+
+The redirect is always 302, never 301: a repointed link must take effect on the next request, and a
+cached permanent redirect on a printed poster can never be corrected. Every hit logs one line,
+whether or not the code resolves:
+
+```
+[demi-api] short link <code> hit=<bool>
+```
+
+## `/api/links` routes
+
+| Method | Path | Auth | Request | Response |
+|---|---|---|---|---|
+| GET | `/api/links` | read role or above, bearer or API key | — | array of link objects |
+| POST | `/api/links` | write role, bearer or API key | `url` (required), `note` (optional, ≤200 chars), `code` (optional vanity alias) | `201` `{ code, shortUrl, url }`; `409` if `code` is taken |
+| PUT | `/api/links/{code}` | write role, bearer or API key | `url` (required) | `200` updated link object |
+| DELETE | `/api/links/{code}` | write role, bearer or API key | — | `200` `{ message }` |
+
+Auth is `X-Api-Key` (registry key) or a Keycloak bearer token, realm `eao-epic`. GET needs any
+privileged role (`sysadmin`, `staff`, `demi-admin`, `demi-service-read`, `demi-service-write`);
+POST/PUT/DELETE need a write role (`sysadmin`, `staff`, `demi-admin`, `demi-service-write`). A
+read-only credential gets `403` on a write. Full schema: `src/swagger/swagger.yaml`, paths
+`/api/links` and `/api/links/{code}`.
+
+A link object:
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | string | the code; also the Cosmos id and partition key |
+| `url` | string | destination, as validated when written |
+| `note` | string or null | free text, e.g. a campaign name |
+| `shortUrl` | string | `LINK_BASE_URL` + `/s/` + `id`, composed by the API |
+| `createdAt` | string (ISO date) | |
+| `createdBy` | string | Keycloak username or API key id |
+| `updatedAt` | string (ISO date) or null | null until the link is repointed |
+
+The admin UI panel for creating and managing links is a client of these same routes.
+
+## Destination rules
+
+Checked once, at create or repoint time, never again at redirect time.
+
+| Rule | Value |
+|---|---|
+| Scheme | `https:` only |
+| Host | must equal an entry in `LINK_ALLOWED_HOSTS`, or end with `.` + that entry |
+| Credentials | `user:pass@` in the URL is refused |
+| Length | 2048 characters max |
+| `note` length | 200 characters max |
+| Custom `code` pattern | `^[A-Za-z0-9_-]{3,64}$` |
+
+Omit `code` on create and the API generates one: 6 random bytes, base64url-encoded, 8 characters.
+A generated code that collides retries once; a custom code that collides returns `409` for the
+caller to change.
+
+## Config
+
+| Setting | Test | Prod | Purpose |
+|---|---|---|---|
+| `LINK_BASE_URL` | `https://test.projects.eao.gov.bc.ca` | `https://projects.eao.gov.bc.ca` | host used to compose `shortUrl`; set per environment in `azure/main.<env>.bicepparam` |
+| `LINK_ALLOWED_HOSTS` | `gov.bc.ca` | `gov.bc.ca` | comma-separated allowlist of destination host suffixes; same default in both estates |
+
+Both are whole-collection app settings in `azure/modules/api-web-app.bicep`: a value not declared
+there is dropped on the next infra deploy, not merely left unchanged.
+
+## Storage
+
+Cosmos NoSQL container `links`, partition key `/id` (the code itself), no TTL. A redirect is a
+single-partition point read; a code clash on create is a single-partition write. Links are
+permanent by design — there is no expiry, only a hard `DELETE`, and deleting one is unrecoverable
+except through the audit log.
+
+## Traffic path
+
+```
+browser → eao-nginx location ^~ /s/ → demi-api GET /s/{code}
+```
+
+`eao-nginx` proxies `/s/` with no URI rewrite on `proxy_pass`, so the prefix reaches `demi-api`
+intact. Rewriting it would map `/s/projects` onto `demi-api`'s `/projects` route and expose the
+whole API anonymously. Config: `conf.d/server.conf.tmpl` in `eao-nginx`, the `location ^~ /s/`
+block.
+
+## Querying hits
+
+Hit counts per code, from the App Service log stream in Log Analytics:
+
+```kql
+AppServiceConsoleLogs
+| where ResultDescription contains "short link"
+| parse ResultDescription with * "short link " code " hit=" hit
+| summarize Hits = count(), Resolved = countif(hit == "true") by code
+```
