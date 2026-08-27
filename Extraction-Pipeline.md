@@ -161,7 +161,7 @@ boundaries on the OCR path; on the text path `extract_text` iterates pages expli
 with `\n\n`, discarding the page index at the moment it holds it. So search results cannot cite a page,
 and a summariser built on these chunks cannot produce a verifiable citation. The field is in the schema,
 selected by `searchChunks` and returned to callers, carrying a meaningless number. Nothing cites a page:
-the UI says "Passage N", and there is no PDF viewer and no `#page=` link. Tracked in the repo `TODO.md`.
+the UI says "Passage N", and there is no PDF viewer and no `#page=` link.
 
 Re-ingest does not need the GPU. Extracted markdown is retained on the host under `sent/`, and the
 ingest path moves tens of thousands of chunks per hour. Verify retention across the full corpus before

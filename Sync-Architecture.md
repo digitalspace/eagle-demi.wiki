@@ -58,9 +58,9 @@ poller was cheap to build. It fails on deletes.
 behind: no row to poll, no flag to notice, and no push to send. A deleted document therefore stays
 in DEMI and stays searchable.
 
-The only thing that can catch that is an id-set reconciliation between eagle-api and Cosmos. Nothing
-runs one on a schedule; the seed's `--reconcile` mode does it by hand. The scheduled job is open
-work in the repo's `TODO.md`.
+The only thing that can catch that is an id-set reconciliation between eagle-api and Cosmos. A
+Functions timer (`reconcileEagle`, prod only) runs one nightly; the seed's `--reconcile` mode does
+the same thing by hand.
 
 ## What DEMI does NOT cascade
 

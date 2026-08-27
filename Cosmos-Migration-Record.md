@@ -204,4 +204,4 @@ and the old key now 401s.
 so its rotation was held until extraction finished. `MONGODB_PASSWORD` went with the account.
 
 Phase 3b, document storage on Azure Blob, was written and validated but never deployed. Its current
-state is in [[Architecture]]; work still to do is tracked in the repo `TODO.md`.
+state is in [[Architecture]].
