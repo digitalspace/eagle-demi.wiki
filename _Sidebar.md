@@ -41,6 +41,7 @@
 - [007: Service-to-Service Credentials](ADR-007-Service-to-Service-Credentials)
 - [008: Audit and Usage Analytics Store](ADR-008-Audit-and-Usage-Analytics-Store)
 - [009: Track Feed](ADR-009-Track-Feed) — proposed
+- [010: Attribute-Level Access Control](ADR-010-Attribute-Level-Access-Control)
 
 ### History
 
