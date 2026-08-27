@@ -37,10 +37,9 @@ projects are created in Eagle exclusively. Those rows carry the literal id
 `eagle-<24-hex-ObjectId>`, written by `mergeEagleOnlyProject` in `src/merge/project.js`, and
 `sourceSystem: 'eagle'`.
 
-`GET /api/projects` lists Track-sourced rows only unless the caller passes `includeSeeded=true`, so
-an Eagle-only project is reachable by id and by search but absent from the default project list.
-`GET /api/db/stats` reports the residue as `unlinkedProjects` — the count of rows that carry no
-Track counterpart.
+`GET /api/projects` and project search list them beside the Track-sourced rows: what a caller sees
+is decided by the row's `read[]` ACL, not by which system wrote it. `GET /api/db/stats` reports the
+count as `unlinkedProjects` — the rows that carry no Track counterpart.
 
 ## Documents
 

@@ -163,11 +163,8 @@ nowhere but the log.
 ### Project reads split between Cosmos and the index
 
 A bare project list is a read, not a search, so it stays on Cosmos in the repository's own order;
-keywords or criteria go to AI Search. Both branches must serve the same corpus, which is why the
-`sourceSystem eq 'track'` provenance clause is appended on the index side too — without it a bare
-list returns only the Track-backed projects while `sortBy=-name` also returns the Eagle-only ones.
-It is appended rather than passed through `buildFilter`, which gates keys against what the *caller*
-may filter on.
+keywords or criteria go to AI Search. Both branches serve the same corpus: every row the caller's
+`read[]` ACL admits, whatever system the row came from.
 
 ### Every document read goes to the index
 

@@ -110,8 +110,8 @@ nothing. Check whether traffic exists before spending days waiting on it.
 Three of the five probes as originally written could not fail. That lesson is recorded in
 [[Search-and-Retrieval]] under *Measuring*, which is where it belongs.
 
-A side effect worth knowing: the NRPTI sync grew projects 393 → 2,248 and records 0 → 48,086, kept
-out of default search by `trackOnly`. That run may have been incomplete — it outlived its 504 and
+A side effect worth knowing: the NRPTI sync grew projects 393 → 2,248 and records 0 → 48,086. That
+run may have been incomplete — it outlived its 504 and
 was still running when the app-setting restart landed on it, and finished-versus-killed is not
 distinguishable from outside.
 

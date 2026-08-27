@@ -32,7 +32,7 @@ States:
 | Track static file `src/data/track_projects_enriched.json` | Served (seed) | 382 Track-sourced projects | snapshot 2026-07-29; no live feed — [[ADR-009-Track-Feed]] |
 | eagle-api push | Served | project and document mirroring | `PUT /eagle/{projects,documents}/:eagleId` — [[Sync-Architecture]] |
 | Eagle seed `src/scripts/seed-nosql.js` | Served (on demand) | corpus refresh, disaster recovery | reads prod eagle-api's public API; preserves extraction state; `--reconcile` deletes surplus under a ceiling |
-| Eagle-only projects | Served, unlisted | document search, point reads | `sourceSystem: 'eagle'`, id prefix `eagle-`; absent from `GET /projects` unless `includeSeeded=true` |
+| Eagle-only projects | Served | project list, project search, document search, point reads | `sourceSystem: 'eagle'`, id prefix `eagle-`; counted as `unlinkedProjects` by `GET /api/db/stats` |
 | `boundaries` | Served, test only | demo `/map` | 281 rows (Municipality 160, Electoral District 93, Regional District 28), `simplifiedGeometry` only; the prod container is declared and empty |
 | `config` | Served | `/api/config` on every page load | 1 row |
 | `apikeys` | Served (infra) | `authMiddleware` | — |
