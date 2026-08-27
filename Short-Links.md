@@ -62,11 +62,13 @@ Checked once, at create or repoint time, never again at redirect time.
 | Credentials | `user:pass@` in the URL is refused |
 | Length | 2048 characters max |
 | `note` length | 200 characters max |
-| Custom `code` pattern | `^[A-Za-z0-9_-]{3,64}$` |
+| Custom `code` pattern | `^[a-z0-9_-]{3,64}$`, case-insensitive on lookup |
 
-Omit `code` on create and the API generates one: 6 random bytes, base64url-encoded, 8 characters.
-A generated code that collides retries once; a custom code that collides returns `409` for the
-caller to change.
+Omit `code` on create and the API generates one: 8 characters drawn from
+`abcdefghjkmnpqrstuvwxyz23456789` (31 symbols, excludes `0 o 1 l i` so a printed code can be
+retyped without guessing which glyph it is). A generated code that collides retries once; a custom
+code that collides returns `409` for the caller to change. A custom code is lowercased before it is
+stored, so `Site-C-EAC` and `site-c-eac` are the same link.
 
 ## Config
 
