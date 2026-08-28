@@ -75,7 +75,8 @@ Unauthenticated, like `/api/config`. Returns the caller's own resolved access:
 {
   "roles": ["staff"],
   "level": 2,
-  "tier": "privileged"
+  "tier": "privileged",
+  "privileged": true
 }
 ```
 
@@ -84,6 +85,7 @@ Unauthenticated, like `/api/config`. Returns the caller's own resolved access:
 | `roles` | array of string | Roles taken from the caller's token, or empty for anonymous. |
 | `level` | integer, 0-4 | Field-visibility level, from `src/vis/level.js`. |
 | `tier` | string, one of `privileged`, `scoped`, `public` | Row-visibility tier from `src/helpers/access-sql.js`, unrelated to `level`. |
+| `privileged` | boolean | True when the caller holds a `SECURE_ROLES` role (`isPrivileged` in `access-sql.js`). The frontend gates staff screens on this field. |
 
 Frontends use `level`/`roles` to decide whether to render a UI section, but the actual gate is
 always field presence in the API response, never a client-side role check.
