@@ -96,7 +96,8 @@ Unauthenticated, like `/api/config`. Returns the caller's resolved access:
   "roles": ["staff"],
   "level": 2,
   "tier": "privileged",
-  "privileged": true
+  "privileged": false,
+  "staffUi": true
 }
 ```
 
@@ -105,7 +106,8 @@ Unauthenticated, like `/api/config`. Returns the caller's resolved access:
 | `roles` | array of string | Roles from the caller's token, or empty for anonymous. |
 | `level` | integer, 1-4 | Field-visibility level, from `src/vis/level.js`. |
 | `tier` | string, one of `privileged`, `scoped`, `public` | Row-visibility tier from `access-sql.js`, unrelated to `level`. |
-| `privileged` | boolean | True for a `SECURE_ROLES` role (`isPrivileged`). Frontend gates staff screens on this field. |
+| `privileged` | boolean | True for a `SECURE_ROLES` role (`isPrivileged`); `staff` is not privileged.
+| `staffUi` | boolean | True when the caller passes `authMiddleware` (staff, admin, service roles; not `compliance`). The frontend gates staff screens on it. Frontend gates staff screens on this field. |
 
 Frontends use `level`/`roles` to decide whether to render a UI section, but the real gate is always
 field presence in the response, never a client-side role check.
