@@ -39,8 +39,9 @@ sole caller that resolves to level 0; no human role does.
 Outside the ladder. A level-0 record carries `read: ['compliance']` and stays in its ordinary
 Cosmos container — no encryption, no separate store. Only `compliance` matches that token. Every
 read predicate excludes compliance-only rows even for privileged callers and `systemAccess()`, so
-the seal holds only because the `ADMIN_API_KEY` break-glass never resolves `compliance` and
-exports/backups stay locked down.
+the seal holds only because the `ADMIN_API_KEY` break-glass never resolves `compliance`,
+exports/backups stay locked down, and (planned, Phase 5) `compliance` keys are mintable only by a
+`compliance` holder.
 
 Only `compliance` can release a record from level 0, to level 1 (`team`); the release must carry a
 case number and a decision, and notifies the C&E lead. Pulling a record back from level 4 is

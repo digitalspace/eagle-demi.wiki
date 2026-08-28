@@ -48,7 +48,8 @@ response — not this endpoint — and follows a takedown runbook.
 `read: ['compliance']`; only the `compliance` role matches that token. No encryption: the row plane
 is the seal, so every read predicate excludes compliance-only rows even for privileged callers and
 `systemAccess()`. The seal depends on the `ADMIN_API_KEY` break-glass never resolving `compliance`
-and on exports/backups staying locked down. `sysadmin` has no route in. A record leaves level 0
+on exports/backups staying locked down, and (planned, Phase 5) on `compliance` keys being mintable
+only by a `compliance` holder. `sysadmin` has no route in. A record leaves level 0
 only through an explicit release to level 1 (`team`), which requires a case number and a decision
 and notifies the C&E lead.
 
