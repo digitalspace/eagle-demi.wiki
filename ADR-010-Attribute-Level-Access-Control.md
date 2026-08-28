@@ -8,27 +8,33 @@ Accepted.
 
 DEMI gates records two ways: row visibility (`read[]`, `readClause`/`canRead`, OData `filterFor`)
 and project scope (`project:<id>` roles). Neither controls which *fields* of a visible record a
-caller sees. A staff member and an anonymous visitor who can both read a project get the same
+caller sees; a staff member and an anonymous visitor who can both read a project get the same
 document.
 
 The design comes from "DEMI Role-Based Access Control & Field-Level Redaction" (Mark Lise,
-Digitalspace), audited against the codebase, then revised against the EAO's own sharing model.
-Full model and audit in the design doc linked below.
+Digitalspace), audited against the codebase, then revised against the EAO's sharing model. Full
+model and audit in the design doc linked below.
 
 ## Decision
 
 Add a third plane, field visibility, alongside the two that exist. Row visibility and project scope
 are unchanged in mechanism; the row plane now carries an explicit sharing ladder.
 
-**Row plane: a five-value ladder.** `read[]` holds ladder tokens, cumulative — a record at level N
-carries the tokens of every level ≤ N.
+**Row plane: a four-value ladder.** `read[]` holds ladder tokens, role types only, never ids, and is
+not cumulative: a level-2 row's `read[]` carries no `team` token, so a `team`-only caller cannot
+read an All-EAO row even in its own project.
 
-| Level | Name | `read[]` token added | Matched by |
+| Level | Name | `read[]` | Matched by |
 |---|---|---|---|
-| 1 | Team only | `team` | caller holds a `project:<id>` role for the row's project |
-| 2 | All EAO | `staff` | `staff` realm role |
-| 3 | All IDIR | `idir` | `identity_provider` claim is `idir` |
-| 4 | Public | `public` | anyone |
+| 1 | Team only | `['team']` | `team`, matched as an OR arm against the caller's `project:<id>` roles |
+| 2 | All EAO | `['staff']` | `staff` realm role |
+| 3 | All IDIR | `['staff','idir']` | `staff` or IDIR login |
+| 4 | Public | `['staff','idir','public']` | anyone |
+
+Levels 2-4 all carry `staff`, so a staff caller reads every row at level 2+ with one token; level 1
+rows are reached only through the team arm. A key's `projectScope` is a separate, unrelated
+RESTRICTION set by the key's issuer: it ANDs against every read regardless of level, never merged
+with the team grant.
 
 A record's level is derived from `read[]`, never stored separately: the widest token present, or 1
 when none. **Default on admission is level 1** — every write site creating a record starts it at
@@ -41,30 +47,27 @@ encrypted; the plaintext never reaches Cosmos. `sysadmin` has no access to it �
 `compliance` role can read it. A record leaves level 0 only through an explicit release to level 1
 (`team`); there is no path back in.
 
-**Selected Credentials: time-bound grants to named external parties.** A credential lets a named
-party (a person, a group, or an API key) see specific records at levels 1-3, without changing the
-record's level or anyone else's access. It has a start and end date and is revocable. Credentials
-never touch the field plane; field visibility for the holder still follows their resolved level.
-Level 4 needs no credential.
+**Selected Credentials (planned, Phase 3).** A named party (person, group, or API key) gets a
+time-bound, revocable grant to see specific records at levels 1-3, without changing the record's
+level, anyone else's access, or the field plane. Level 4 needs no credential.
 
-**Field plane.** Every caller resolves to one integer level, matching the ladder (1-4); a role not
-on the ladder resolves to 4. Every field of every entity is classified in code,
-`src/vis/catalog/<entity>.js`, with a `defaultVis` and a `maxVis` ceiling, reviewed in diffs and
-tested as data, never read from Cosmos.
+**Field plane.** Every caller resolves to one integer level (1-4); a role not on the ladder
+resolves to 4. Every field of every entity is classified in code, `src/vis/catalog/<entity>.js`,
+with a `defaultVis` and a `maxVis` ceiling, reviewed in diffs, never read from Cosmos.
 
 A record may carry a sparse `vis` dial (`{ eacExpires: 3 }`) overriding a field's baseline,
 clamped to `[0, maxVis]`. A dial only refines visibility within the record's own level, never above
 it: `effVis = min(effVis, levelOfRead(doc.read))`. Narrowing a record narrows its fields for free;
-widening a record never widens a field on its own.
+widening a record never widens a field.
 
 Redaction runs at the response boundary, not inside `getById`: `redactForAccess(entity, doc,
-access)` runs at every `res.json` of an entity and on each repository row before search mapping. A
-redacting `getById` would erase hidden fields on the next write by a lower-level caller, since
-Cosmos upsert replaces the whole item. List reads use a catalog-derived `select` so never-visible
-values do not leave Cosmos.
+access)` runs at every `res.json` and on each repository row before search mapping. A redacting
+`getById` would erase hidden fields on the next write by a lower-level caller, since Cosmos upsert
+replaces the whole item. List reads use a catalog-derived `select` so hidden values never leave
+Cosmos.
 
 Unknown role, missing `access.level`, uncatalogued field, unknown entity, or an out-of-range dial
-fail closed toward restriction. `read[]` keeps carrying role types only, never field levels.
+fail closed toward restriction.
 
 ## Consequences
 
@@ -74,9 +77,9 @@ fail closed toward restriction. `read[]` keeps carrying role types only, never f
 - Day-one field defaults reproduce today's public output, not the source design's defaults, to
   avoid silently tightening or loosening what `eagle-public` already renders anonymously.
 - `sysadmin` is superuser across levels 1-4 and has no route into level 0; only `compliance` does.
-- Selected Credentials and the level-0 release flow are Phase 3 work, not live.
-- Open EAO questions (who issues `project:<id>` roles, who holds `compliance`, credential
-  defaults) are tracked in the design doc, not here.
+- The level-0 release flow is Phase 3 work, not live.
+- Open EAO questions (who issues `project:<id>` roles, who holds `compliance`) are tracked in the
+  design doc, not here.
 
 ## See also
 

@@ -14,16 +14,23 @@ Every caller resolves to one integer level, computed in `src/vis/level.js` from 
 roles and claims: the narrowest level among matching roles wins. A role not on the ladder, or no
 roles at all, resolves to level 4.
 
-| Level | Name | `read[]` token | Matched by | Claim |
-|---|---|---|---|---|
-| 1 | Team only | `team` | caller holds a `project:<id>` role for the record's project | any `project:<id>` role |
-| 2 | All EAO | `staff` | `staff` realm role | realm role |
-| 3 | All IDIR | `idir` | IDIR login | `identity_provider` claim |
-| 4 | Public | `public` | anyone | none |
+`read[]` holds ladder tokens and is not cumulative downwards: a level-2 row's `read[]` carries no
+`team` token, so a `team`-only caller cannot read an All-EAO row even in its own project.
 
-`sysadmin` is level 1 — superuser on the ladder, matching every row regardless of its level. This
-is different from level 0: level 0 is not on the ladder. `systemAccess()`, used only by internal
-jobs, is the sole caller that resolves to level 0; no human role does.
+| Level | Name | `read[]` | Matched by |
+|---|---|---|---|
+| 1 | Team only | `['team']` | `team` AND the row's project is in the caller's `project:<id>` roles |
+| 2 | All EAO | `['staff']` | `staff` realm role |
+| 3 | All IDIR | `['staff','idir']` | `staff` or IDIR login |
+| 4 | Public | `['staff','idir','public']` | anyone |
+
+A caller's `project:<id>` realm roles are a per-row GRANT, matched as the team OR arm above; an API
+key's `projectScope` is a separate RESTRICTION set by the key's issuer that ANDs against every read
+regardless of level, never merged with the team grant.
+
+`sysadmin` is superuser across levels 1-4, matching every row regardless of its level, and has no
+route into level 0. This is different from level 0: level 0 is not on the ladder. `systemAccess()`,
+used only by internal jobs, is the sole caller that resolves to level 0; no human role does.
 
 ## Level 0: sealed compartment
 
