@@ -9,22 +9,27 @@ Design record: [ADR-010](ADR-010-Attribute-Level-Access-Control). Full source-of
 
 ## Level
 
-Every caller resolves to one integer, 0 (most privileged) to 4 (anonymous public). Computed in
-`src/vis/level.js` from the caller's roles: the lowest level among matching roles wins. A role not
-in the table, or no roles at all, resolves to level 4.
+Row visibility and field visibility share one ladder, 1 (narrowest) to 4 (anonymous public).
+Every caller resolves to one integer level, computed in `src/vis/level.js` from the caller's
+roles and claims: the narrowest level among matching roles wins. A role not on the ladder, or no
+roles at all, resolves to level 4.
 
-| Role | Level |
-|---|---|
-| `sysadmin` | 0 |
-| `demi-admin` | 0 |
-| `staff` | 2 |
-| `demi-service-read` | 2 |
-| `demi-service-write` | 2 |
-| `compliance` | 2 |
-| `public` | 4 |
-| (unrecognised or absent) | 4 |
+| Level | Name | `read[]` token | Matched by | Claim |
+|---|---|---|---|---|
+| 1 | Team only | `team` | caller holds a `project:<id>` role for the record's project | any `project:<id>` role |
+| 2 | All EAO | `staff` | `staff` realm role | realm role |
+| 3 | All IDIR | `idir` | IDIR login | `identity_provider` claim |
+| 4 | Public | `public` | anyone | none |
 
-Levels 1 and 3 have no role mapped to them.
+`sysadmin` is level 1 — superuser on the ladder, matching every row regardless of its level. This
+is different from level 0: level 0 is not on the ladder. `systemAccess()`, used only by internal
+jobs, is the sole caller that resolves to level 0; no human role does.
+
+## Level 0: sealed compartment
+
+Outside the ladder. A level-0 record is encrypted; the plaintext never reaches the ordinary
+Cosmos containers. `sysadmin` has no route into it. Only the `compliance` role can read it, and
+only `compliance` can release a record from level 0 back into the ladder, at level 1 (`team`).
 
 ## Catalog
 
@@ -42,8 +47,9 @@ declared that way.
 
 A record may carry a sparse `vis` map keyed by field name (for example `{ eacExpires: 3 }`). The
 effective visibility for a field is the dial value clamped to `[0, maxVis]` if present and valid,
-otherwise `defaultVis`. A field is included in the response when `caller level <= effective
-visibility`.
+otherwise `defaultVis`, and is always clamped again to the record's own row-plane level: a dial
+can never make a field visible beyond what the record's level already allows. A field is included
+in the response when `caller level <= effective visibility`.
 
 ## Registered entities
 
@@ -63,9 +69,9 @@ from.
 
 Redaction runs through `src/vis/redact.js`: `redactForAccess(entity, doc, access)` for one record,
 `redactAllForAccess(entity, docs, access)` for a list. Both call `catalogFor(entity)` first for
-every caller, including level 0, so an unknown entity throws rather than returning an unfiltered
-record. On writes, `refusedWriteKeys(entity, changes, access, existing)` rejects body keys the
-caller cannot currently see, plus `vis` itself at every level.
+every caller, so an unknown entity throws rather than returning an unfiltered record. On writes,
+`refusedWriteKeys(entity, changes, access, existing)` rejects body keys the caller cannot
+currently see, plus `vis` itself at every level.
 
 ## `GET /api/me`
 
@@ -83,9 +89,32 @@ Unauthenticated, like `/api/config`. Returns the caller's own resolved access:
 | Field | Type | Meaning |
 |---|---|---|
 | `roles` | array of string | Roles taken from the caller's token, or empty for anonymous. |
-| `level` | integer, 0-4 | Field-visibility level, from `src/vis/level.js`. |
+| `level` | integer, 1-4 | Field-visibility level, from `src/vis/level.js`. |
 | `tier` | string, one of `privileged`, `scoped`, `public` | Row-visibility tier from `src/helpers/access-sql.js`, unrelated to `level`. |
 | `privileged` | boolean | True when the caller holds a `SECURE_ROLES` role (`isPrivileged` in `access-sql.js`). The frontend gates staff screens on this field. |
 
 Frontends use `level`/`roles` to decide whether to render a UI section, but the actual gate is
 always field presence in the API response, never a client-side role check.
+
+## Selected Credentials (planned, Phase 3)
+
+Not live. A credential will grant a named external party (First Nation, proponent, local
+government) sight of specific records at levels 1-3, without changing the record's level or
+anyone else's access. Planned shape:
+
+| Field | Meaning |
+|---|---|
+| `id` | Credential id. |
+| `party.type` | `user`, `group`, or `apikey`. |
+| `party.id` | Identifier of the granted party. |
+| `scope.type` | `document` or `project`. |
+| `scope.ids` | Record ids the grant covers. |
+| `levels` | Subset of `[1, 2, 3]` the party may read within scope. |
+| `start`, `end` | Grant window. |
+| `grantedBy`, `grantedAt`, `revokedAt` | Audit fields. |
+| `batchId`, `note` | Grouping and free text for bulk grant/revoke. |
+
+Credentials will not touch the field plane: a credential holder's own resolved level still governs
+which fields they see.
+</content>
+</invoke>
