@@ -60,8 +60,8 @@ grant auto-revokes when the project closes. Level 4 needs no credential.
 **Field plane.** Every caller resolves to one integer level (1-4); a role not on the ladder
 resolves to 4. Every field of every entity is classified in code (`defaultVis`, `maxVis` ceiling),
 never read from Cosmos. A sparse `vis` dial can override a field's baseline, clamped to `[0,
-maxVis]` and to the record's own level: narrowing a record narrows fields for free, widening never
-widens a field.
+maxVis]`. Field dials are independent of the record's level: the row plane decides who sees the
+record, the field plane refines by the caller's own level.
 
 Redaction runs at the response boundary, not inside `getById` (Cosmos upsert replaces the whole
 item, so a redacting `getById` would erase hidden fields on the next write). List reads use a

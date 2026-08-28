@@ -61,9 +61,9 @@ level (e.g. `sources.wildfire`); the redactor descends only for keys declared th
 
 A record may carry a sparse `vis` map keyed by field name (for example `{ eacExpires: 3 }`). The
 effective visibility for a field is the dial value clamped to `[0, maxVis]` if present and valid,
-otherwise `defaultVis`, then clamped again to the record's own row-plane level: a dial can never
-make a field visible beyond what the record's level already allows. A field is included in the
-response when `caller level <= effective visibility`.
+otherwise `defaultVis`. Field dials are independent of the record's level: the row plane decides
+who sees the record, the field plane refines by caller level. A field is included in the response
+when `caller level <= effective visibility`.
 
 ## Registered entities
 
