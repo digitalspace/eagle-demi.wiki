@@ -66,6 +66,18 @@ otherwise `defaultVis`. Field dials are independent of the record's level: the r
 who sees the record, the field plane refines by caller level. A field is included in the response
 when `caller level <= effective visibility`.
 
+A catalog entry may name a predicate with `when` (`src/vis/predicates.js`). A true predicate
+widens the field to its `maxVis`; a dial always beats the predicate. The only predicate is
+`cacPublished`: `cacEmail` is `defaultVis: 2, maxVis: 4` and reaches the public while
+`projectCACPublished` is true. That flag is written by the Eagle push; `PUT /api/projects/:id`
+strips it. A `when` naming no registered predicate throws at load.
+
+Search hits are redacted with the same catalog. The projects index carries `vis` as a JSON
+string (`ToString(c.vis)` in the data source query); the search controller parses it, translates
+stored field names to index column names (`src/vis/catalog/index-projects-renames.js`), and
+drops `highlighted` entries for fields the caller does not see. Adding a project field to the
+index means PUT the index, PUT the data source, deploy, then reset and run the indexer.
+
 ## Registered entities
 
 `catalog/index.js` is the only place an entity's catalog is registered. An entity absent from it
