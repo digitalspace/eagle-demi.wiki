@@ -140,7 +140,7 @@ The POST route hits four separate ceilings on real documents.
 
 | Ceiling | Symptom | Resolution |
 |---|---|---|
-| Memory, 10 MB body | 413 | `Content-Type: application/x-ndjson` on the same route: line 1 provenance, lines 2..n JSON-encoded markdown blocks. `express.json` only parses `application/json`, so the body arrives unconsumed |
+| Memory, 10 MB body | 413 | `Content-Type: application/x-ndjson` on the same route: line 1 provenance, lines 2..n JSON-encoded markdown blocks. The dispatcher only buffers `application/json` bodies; anything else, including NDJSON, is left as a stream the route reads itself |
 | Transport | `400 empty stream` | App Service drops chunked bodies — send `Content-Length` |
 | Time, 240 s | 504 | `UPLOADERS=1` for oversize documents; a 31 MB document went from 240 s+ to 111 s |
 | Throughput | Cosmos 429 | Cosmos serverless returns `Request rate is too large` intermittently at full ingest rate; the poster's exponential backoff absorbs it |

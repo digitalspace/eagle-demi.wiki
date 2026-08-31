@@ -103,9 +103,9 @@ so. `scripts/validate-deploy.sh` is what catches it.
    the profile's `edgeEndpointHostNames` output; it cannot be composed.
 2. Put that hostname in `frontendHostName` in `azure/main.test.bicepparam` and redeploy. It feeds
    both the API's `CORS_ORIGIN` app setting and the App Service platform `cors.allowedOrigins`. It
-   is committed empty on purpose: empty fails **closed** — `src/app.js` falls back to an allowlist
-   holding only `http://localhost:4200`, so the frontend breaks in one visible request rather than
-   the API reflecting every origin.
+   is committed empty on purpose: empty fails **closed** — `src/http/router.js` falls back to an
+   allowlist holding only `http://localhost:4200`, so the frontend breaks in one visible request
+   rather than the API reflecting every origin.
 3. Wait about three minutes. App Service CORS and Front Door rule sets keep returning a hard error
    that looks exactly like a failed deploy for that long after ARM reports `Succeeded`. Poll rather
    than concluding from the first check. A cache purge fixes neither, because this is configuration
@@ -165,15 +165,12 @@ issues no container query at all, so it answers when `/db/stats` counts are timi
   head of the corpus, so a common word returns rows either way. A nonsense term returns nothing when
   search is healthy and rows when it has fallen back.
 
-## Write code against the Functions adapter
+## Write code against the Functions dispatcher
 
-`api/index.js` bridges Express to the Functions host. Two of its limits never show under
-`yarn start`, because real Express does not have them:
-
-- The adapter cannot serve 304s, streamed responses or `compression()` output. Strip conditional
-  headers, buffer static files, and leave compression to the platform.
-- The host collapses repeated query keys to the last value, which breaks multi-select facets and
-  sorting. `queryFrom` rebuilds them as arrays.
+The Functions HTTP trigger (`api/index.js`, dispatched by `src/http/router.js`) always returns a
+single `HttpResponseInit` — never a 304, never a streamed response, never platform-level
+`compression()` output. Strip conditional headers and buffer static files instead of relying on
+either.
 
 ## CI/CD
 

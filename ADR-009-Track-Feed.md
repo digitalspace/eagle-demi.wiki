@@ -48,7 +48,7 @@ at human speed) and reconciles. Track must supply:
 
 Track calls `PUT /api/projects/<trackProjectId>` on DEMI on create, on update, and on whatever Track
 considers a withdrawal or delete. The path id is the Track project id because that is DEMI's own
-project id. The route is authenticated and write-gated (`src/routes/api.js`, `authMiddleware` +
+project id. The route is authenticated and write-gated (`src/http/routes.js`, `authMiddleware` +
 `requireWrite`), and DEMI mints Track a scoped, revocable, expiring key — see
 [[Connecting-an-Application-to-DEMI]].
 

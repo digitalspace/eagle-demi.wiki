@@ -223,10 +223,10 @@ named in `meta.dropped`.
 
 ### Query parser shapes
 
-`andParams` reads both wire shapes: Express 5's default `simple` parser gives the literal key
-`and[type]`, while `extended`/`qs` gives a nested `req.query.and = {type: 'x'}`. Handling one shape
-silently drops every filter and returns the whole visible corpus where a filtered handful was
-expected.
+`andParams` reads both wire shapes: `querystring.parse`, the dispatcher's query parser, gives the
+literal key `and[type]`, while a caller that sends a nested `req.query.and = {type: 'x'}` shape also
+works. Handling one shape silently drops every filter and returns the whole visible corpus where a
+filtered handful was expected.
 
 ### Default order and relevance
 

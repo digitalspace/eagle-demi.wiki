@@ -2,7 +2,7 @@
 
 `demi-api` mints short codes that redirect to a full URL, for print and campaign use where a long
 `projects.eao.gov.bc.ca` link does not fit. A code is a Cosmos NoSQL document; resolving it is the
-only anonymous path in this feature. Routes: `src/routes/api.js`. Controller:
+only anonymous path in this feature. Routes: `src/http/routes.js`. Controller:
 `src/controllers/nosql/link.js`. Validation: `src/helpers/link-url.js`.
 
 ## Public redirect

@@ -3,7 +3,7 @@
 ## Status
 
 Accepted 2026-08-04. Built and on `main` (verified 2026-08-26): `GET /api/search/summary` in
-`src/routes/api.js`, summarizer in `src/ai/summarize.js`. Enabled in test
+`src/http/routes.js`, summarizer in `src/ai/summarize.js`. Enabled in test
 (`SUMMARY_ENABLED=true`, Foundry account `demi-foundry-test`) and off in prod
 (`SUMMARY_ENABLED=false`, `deployFoundry = false` in `azure/main.prod.bicepparam`, no Foundry
 account in `rg-demi-prod`). Anonymous callers get 401.

@@ -132,8 +132,8 @@ These bear on the same trust boundary:
 - Keycloak settings are pinned per environment in Bicep, so a dev-realm token is not accepted as
   admin elsewhere.
 - `.env` is excluded from deployment packages.
-- `CORS_ORIGIN` falls back to the known DEMI frontends rather than reflecting any origin, and the
-  rate limiter is mounted on both router mount points.
+- `CORS_ORIGIN` falls back to the known DEMI frontends rather than reflecting any origin. Rate
+  limiting is enforced at the edge (eao-nginx `limit_req`), not in the API process.
 - Raw upstream payloads do not leave over HTTP. `publicView` in `src/repositories/projects.js`
   narrows the response at `res.json`, keeping DEMI's own `sources.wildfire` aggregate and dropping
   the raw `track` and `eagle` blocks. It is deliberately not done in the data layer, because

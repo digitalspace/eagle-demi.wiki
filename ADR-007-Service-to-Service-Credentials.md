@@ -4,7 +4,7 @@
 
 Accepted 2026-08-06. On `main` and deployed (verified 2026-08-26): the `apikeys` container exists
 in `demi-cosmos-test` and `demi-cosmos-prod`, `requireWrite` guards every mutating route in
-`src/routes/api.js`, and `DEMI_ALLOWED_CLIENTS` is read in `src/config.js`. Supersedes the
+`src/http/routes.js`, and `DEMI_ALLOWED_CLIENTS` is read in `src/config.js`. Supersedes the
 single-`ADMIN_API_KEY` model.
 
 ## Context
