@@ -124,13 +124,19 @@ Unauthenticated, like `/api/config`. Returns the caller's resolved access:
 Frontends use `level`/`roles` to decide whether to render a UI section, but the real gate is always
 field presence in the response, never a client-side role check.
 
-## Selected Credentials (planned, Phase 3)
+## Selected Credentials
 
-Not live. A credential will grant a named external party (First Nation, proponent, local
-government) sight of specific records at levels 1-3, without changing the record's level or
-anyone else's access. Party: a person on BCeID Business (proponents, consultants) or a registry
-API key; IDIR guest only for an external acting as staff. BCeID is not `idir`, so a credential
-holder never reaches level 3 by logging in. Planned shape:
+A credential grants a named external party (First Nation, proponent, local government) sight of
+specific records at levels 1-3, without changing the record's level or anyone else's access.
+Party: a person on BCeID Business (proponents, consultants), a realm group, or a registry API
+key; IDIR guest only for an external acting as staff. BCeID is not `idir`, so a credential
+holder never reaches level 3 by logging in. Stored in container `credentials` (partition
+`/party.id`), loaded per request by `src/middleware/credentials.js` (60-second per-party cache)
+and evaluated as one extra OR arm in `readClause`, `canRead` and `filterFor`. The level match is
+exact: a `levels: [2]` grant reads level-2 records only, not level 3, although ladder tokens
+nest. Grant and revoke are `POST /api/credentials` and `POST /api/credentials/revoke`
+(`id | batchId | party | projectId`), sysadmin only, audited `credential.grant` /
+`credential.revoke`. Shape:
 
 | Field | Meaning |
 |---|---|
@@ -144,10 +150,11 @@ holder never reaches level 3 by logging in. Planned shape:
 | `grantedBy`, `grantedAt`, `revokedAt` | Audit fields |
 | `batchId`, `note` | Grouping, free text for bulk grant/revoke |
 
-A grant auto-revokes when its project closes or the engagement's work completes. EA windows often
-exceed 90 days, so renewal is the norm; grantor notified 7 days before expiry.
+A grant refuses a missing or past `end`, levels 0 or 4, and more than 200 scope ids. Auto-revoke
+on project close (`revokeForProject`) exists but nothing calls it until the Track feed is live;
+the 7-day expiry notice has no send path yet.
 
-Credentials will not touch the field plane: a credential holder's own resolved level still governs
+Credentials do not touch the field plane: a credential holder's own resolved level still governs
 which fields they see.
 </content>
 </invoke>
