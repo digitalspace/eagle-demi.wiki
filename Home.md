@@ -5,8 +5,8 @@ Documentation for BC EAO's Digital File Library (DFL) and AI Classifier Tool (AI
 
 DEMI is EPIC's central data store, not a sandbox. `demi-api` is the master directory for projects,
 documents, chunks and administrative boundaries. It holds a merged model across `epic.track`
-(authoritative for projects) and `eagle` (richer EA-process data), and runs on Azure App Service,
-Cosmos DB for NoSQL and Azure AI Search, all private-endpoint only.
+(authoritative for projects) and `eagle` (richer EA-process data), and runs on Azure Functions
+(Flex Consumption), Cosmos DB for NoSQL and Azure AI Search, all private-endpoint only.
 
 Track project ids are the master project ids — see [[Identity-Model]]. eagle-api pushes every
 record it writes into DEMI, and nothing writes back into Eagle's MongoDB — see
@@ -15,8 +15,9 @@ record it writes into DEMI, and nothing writes back into Eagle's MongoDB — see
 ## Environments
 
 Test (`c4b0a8-test-rg`) holds the full estate, including the Angular demo frontend. Prod
-(`rg-demi-prod`, subscription `c4b0a8-prod`) holds the backend: `demi-api-prod`,
-`demi-cosmos-prod` and `demi-search-prod`. There is no Azure dev estate.
+(`rg-demi-prod`, subscription `c4b0a8-prod`) holds the backend: `demi-api-fc-prod` (Flex
+Consumption, behind API gateway `demi-apim-prod`), `demi-cosmos-prod` and `demi-search-prod`. There
+is no Azure dev estate.
 
 eagle-public's search, test and prod, is served by `demi-api` through `SEARCH_API_PATH: /demi-search`.
 eagle-search is retired; `/eagle-search` now renders a sentinel page. Which surface reads which

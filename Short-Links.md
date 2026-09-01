@@ -83,8 +83,10 @@ stored, so `Site-C-EAC` and `site-c-eac` are the same link.
 | `LINK_BASE_URL` | `https://test.projects.eao.gov.bc.ca` | `https://projects.eao.gov.bc.ca` | host used to compose `shortUrl`; set per environment in `azure/main.<env>.bicepparam` |
 | `LINK_ALLOWED_HOSTS` | `gov.bc.ca` | `gov.bc.ca` | comma-separated allowlist of destination host suffixes; same default in both estates |
 
-Both are whole-collection app settings in `azure/modules/api-web-app.bicep`: a value not declared
-there is dropped on the next infra deploy, not merely left unchanged.
+`LINK_BASE_URL` is an app setting, set per environment in `azure/main.<env>.bicepparam` and wired
+into the Flex app by `azure/modules/api-function-flex.bicep`: a value not declared there is dropped
+on the next infra deploy, not merely left unchanged. `LINK_ALLOWED_HOSTS` has no app setting; both
+environments run on the `gov.bc.ca` default in `src/config.js`.
 
 ## Storage
 
@@ -106,11 +108,11 @@ block.
 
 ## Querying hits
 
-Hit counts per code, from the App Service log stream in Log Analytics:
+Hit counts per code, from the Flex app's traces in Log Analytics (App Insights workspace mode):
 
 ```kql
-AppServiceConsoleLogs
-| where ResultDescription contains "short link"
-| parse ResultDescription with * "short link " code " hit=" hit
+AppTraces
+| where Message contains "short link"
+| parse Message with * "short link " code " hit=" hit
 | summarize Hits = count(), Resolved = countif(hit == "true") by code
 ```

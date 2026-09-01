@@ -20,16 +20,14 @@ system wins. Deploying, verifying and probing it is [[Operating-DEMI-in-Azure]].
 | Private endpoints | `pe-cosmos-nosql-test`, `pe-demi-search-test`, `pe-demi-foundry-test`, `pe-demi-cosmos-prod-copy`. All load-bearing |
 | Object store | `nrs.objectstore.gov.bc.ca`, S3 API via the MinIO client. Test reads bucket `asnpnn` with key prefix `ozwdez`; prod reads bucket `ozwdez` with no prefix. There is no MinIO in OpenShift — this is the shared BC Gov store |
 
-The API is Flex Consumption, so `az functionapp` is the right command family in test — `az webapp`
-only applies to prod's legacy app. Flex has no Kudu/SCM site and no SSH: nothing in test can reach
-it that way, and dev access to Cosmos/Search goes through the devbox VM instead.
+The API is Flex Consumption, so `az functionapp` is the right command family in both environments —
+no app anywhere in this estate takes `az webapp`. Flex has no Kudu/SCM site and no SSH: nothing can
+reach it that way, and dev access to Cosmos/Search goes through the devbox VM instead.
 
 ## The network is not what the Bicep describes
 
 There is no VNet in the resource group, and there must not be — the landing zone owns one. Subnet
-ids are parameters pointing into the platform spoke, and `azure/modules/vnet.bicep` is left
-unreferenced rather than deleted, because it is the only written record of the topology this was
-designed against. Instantiating it would build a second, disconnected network.
+ids are parameters pointing into the platform spoke.
 
 The real subnets are the platform vWAN spokes, one per environment:
 
@@ -40,9 +38,10 @@ prod: /subscriptions/…/resourceGroups/c4b0a8-prod-networking/providers/Microso
         virtualNetworks/c4b0a8-prod-vwan-spoke/subnets/c4b0a8-prod-cond-ext-pe-subnet
 ```
 
-Pass one as `privateEndpointSubnetId`; `appServiceSubnetId` is the sibling `snet-app-service`. Do
-not deploy `main.bicep` expecting it to build networking, and do not expect it to be how live app
-settings change.
+Pass one as `privateEndpointSubnetId`; the Flex app takes its own delegated subnet,
+`snet-demi-func-fc1-<env>`, as `apiFlexSubnetId`. The landing zone also carries a sibling subnet,
+`snet-app-service`, in each spoke — nothing in this repo references it. Do not deploy `main.bicep`
+expecting it to build networking, and do not expect it to be how live app settings change.
 
 Private DNS is attached by Azure Policy, not by this repo. Each endpoint carries a zone group named
 `deployedByPolicy` whose zone lives in a different subscription. Rolling our own would fail on

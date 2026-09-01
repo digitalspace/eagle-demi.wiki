@@ -6,53 +6,32 @@ is [[Environment-Reality-and-Operational-Gotchas]]; subscriptions, Bicep and cos
 
 ## Deploy the API
 
-The Flex app (`demi-api-fc-test`, `demi-api-fc-prod`) has no Kudu/SCM site, so it deploys only
-through CI's `az functionapp deployment source config-zip` — push to `main` for test, or
-`gh workflow run "Deploy DEMI to Azure production" -f version=<tag>` for prod. Nothing here applies
-to it.
+The Flex app (`demi-api-fc-test`, `demi-api-fc-prod`) has no Kudu or SCM site. Every deploy is
+`az functionapp deployment source config-zip`, which uploads the package to a blob deployment
+container and replaces it whole — there is no merge into an existing `wwwroot` and nothing to prune.
 
-`scripts/deploy-azure.sh api <resource-group>` is the Kudu-based path, and it now applies to one
-app: prod's legacy `demi-api-prod`, kept only as a rollback recipe. It stamps a `BUILD_ID`, packages
-with `scripts/package-api.py`, uploads with `POST /api/zipdeploy?isAsync=true` under an AAD bearer,
-polls `/api/deployments/latest` to a terminal state, then polls `/api/config` from outside until the
-`BUILD_ID` it stamped is the one answering.
+- **Test**: CI runs `config-zip` on every push to `main` under the API paths.
+- **Prod**: `gh workflow run "Deploy DEMI to Azure production" --ref v<tag> -f version=v<tag>`.
+- **By hand**:
+  ```
+  BUILD_ID="$(git describe --tags --always)-$(date -u +%H%M%S)" python3 scripts/package-api.py . /tmp/api.zip
+  az functionapp deployment source config-zip -g <resource-group> -n <app-name> --src /tmp/api.zip
+  ```
+  `scripts/deploy-azure.sh` is frontend-only; it does not deploy the API.
 
-1. Check that no CI deploy is in flight. Two deploys landing close together means the second
-   container is never created.
-2. Run it: `API_APP_NAME=demi-api-prod scripts/deploy-azure.sh api rg-demi-prod`.
-3. Read the outcome off the deployment record — **4 = SUCCESS, 3 = FAILED** — and off the `BUILD_ID`
-   check. A healthy deploy takes about thirty seconds; the upload returns `202` in under two.
-4. Verify from outside with `scripts/validate-deploy.sh`, below.
+Verify a deploy landed:
 
-Upload response codes: `202` accepted; `504` means the gateway gave up while the server kept working
-and the poll decides; `409` means another deployment holds
-`/home/site/locks/deployment/info.lock`, which carries a roughly 40-minute TTL and self-expires.
-`az functionapp stop/start` does not clear it, because an app restart does not recycle the SCM site.
+- `GET /api/config` reports the `BUILD_ID` `package-api.py` stamped into the package. This is the
+  only honest signal that the new code is answering.
+- `az functionapp function list -g <resource-group> -n <app-name>` lists `api` once the Flex host has
+  finished syncing triggers from the new package. That sync is asynchronous — poll it rather than
+  assuming the `config-zip` call returning success means triggers are live.
 
 Traps:
 
-- **The CLI's exit code is not the deployment's outcome.** `az … deployment source config-zip`
-  returns success on upload. If the client dies mid-poll the record stays at `status: 1` while the
-  files have already extracted, so Azure lists an older deployment as active while `wwwroot` holds
-  the newer code, and the app reverts on the next container recycle. Poll the record.
-- **`az webapp deploy` 502s** on a package of about 27 MB. The async zipdeploy accepts the same
-  package in about 1.6 s.
-- **Never `POST /api/publish` (OneDeploy).** It forces an Oryx remote build that runs `yarn install`
-  on the server, and the VNet has no route to `registry.yarnpkg.com` — `ESOCKETTIMEDOUT` on
-  `@azure/cosmos`. It ignores both `SCM_DO_BUILD_DURING_DEPLOYMENT=false` and
-  `ENABLE_ORYX_BUILD=false`, and its `clean=true` is silently dropped (`CleanOutputPath False`).
-  Build the package from a checkout that already has `node_modules`.
-- **App Service swaps containers blue/green.** The deployment record reaches status 4 within seconds
-  while the old container serves all traffic for roughly another 2m15s. `BUILD_ID` in `/api/config`
-  is the only honest signal — never the deployment record, never audit rows.
-- **Read the SCM basic-auth policy, do not assume it.** Check
-  `basicPublishingCredentialsPolicies/scm`. Where `properties.allow` is true, Kudu accepts
-  publishing credentials (`az webapp deployment list-publishing-credentials -n <app> -g <rg>`);
-  where it is false, an AAD bearer is the only option. The script always uses a bearer, so it works
-  either way and stores no credential.
-- **Do not prune `dist` by name at every depth.** That also strips `node_modules/**/dist`, for
-  example `@mongodb-js/saslprep`, shipping an app that 500s on every request. Prune at the repo root
-  only.
+- **Do not prune `dist` by name at every depth in the package.** That also strips
+  `node_modules/**/dist`, for example `@mongodb-js/saslprep`, shipping an app that 500s on every
+  request. Prune at the repo root only.
 - **`src/scripts/` is runtime** — `src/controllers/db.js` and `wildfire.js` require it. Root
   `scripts/` is deploy tooling and is excluded. `test/scripts/package-api.test.js` pins both halves;
   conflating them breaks the admin sync endpoints with an ENOENT only visible in Azure.
@@ -112,11 +91,11 @@ so. `scripts/validate-deploy.sh` is what catches it.
    `<name>-<hash>.<zone>.azurefd.net` and Azure assigns both the hash and the zone, so read it from
    the profile's `edgeEndpointHostNames` output; it cannot be composed.
 2. Put that hostname in `frontendHostName` in `azure/main.test.bicepparam` and redeploy. It feeds
-   both the API's `CORS_ORIGIN` app setting and the App Service platform `cors.allowedOrigins`. It
+   both the API's `CORS_ORIGIN` app setting and the Flex app's platform `cors.allowedOrigins`. It
    is committed empty on purpose: empty fails **closed** — `src/http/router.js` falls back to an
    allowlist holding only `http://localhost:4200`, so the frontend breaks in one visible request
    rather than the API reflecting every origin.
-3. Wait about three minutes. App Service CORS and Front Door rule sets keep returning a hard error
+3. Wait about three minutes. The platform CORS setting and Front Door rule sets keep returning a hard error
    that looks exactly like a failed deploy for that long after ARM reports `Succeeded`. Poll rather
    than concluding from the first check. A cache purge fixes neither, because this is configuration
    and not cached content.

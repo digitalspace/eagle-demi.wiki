@@ -20,8 +20,9 @@ Order is forced. Projects go first because every other container partitions by a
 that only the merged registry can supply. `--only` still builds the registry even when projects are
 not written, since a stale index would misfile documents into the wrong partition.
 
-Cosmos is behind a private endpoint, so a full seed runs inside the network through the Kudu command
-API, detached with a log file — `/api/command` is synchronous and times out on a 60k-document run.
+Cosmos is behind a private endpoint, so a full seed runs on the devbox VM
+(`demi-devbox.sh run '<command>'`), detached with a log file, since a 60k-document run outlasts a
+single run-command invocation.
 
 ## Reconciling upstream deletes
 
