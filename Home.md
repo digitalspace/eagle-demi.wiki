@@ -57,6 +57,7 @@ with its own database, which other EPIC frontends consume.
 | [[Identity-Model]] | Which id means what, across Track, Eagle and DEMI |
 | [[Sync-Architecture]] | How records get into DEMI, and what happens on delete |
 | [[Connecting-an-Application-to-DEMI]] | How another application gets a credential |
+| [[User-Data]] | Saved map areas and preferences, `/me` routes, the `userdata` container |
 | [[Azure-Environments]] | Subscriptions, estates, Bicep, and what it costs |
 | [[BC-Gov-Azure-Landing-Zone]] | The platform rules that block deploys |
 | [[Business-Rules]] | BR-01…BR-09 — hold states, sensitivity ladder, ORCS mapping |

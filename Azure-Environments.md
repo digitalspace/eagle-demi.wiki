@@ -40,7 +40,7 @@ same shape as test.
 
 | Resource | Name | Note |
 |---|---|---|
-| Database | `demi-cosmos-prod` | Cosmos DB for NoSQL, serverless, keyless (`disableLocalAuth`), `publicNetworkAccess: Disabled`. Database `demi`; containers `projects`, `documents`, `chunks`, `apikeys`, `boundaries`, `config` — no `wildfires` |
+| Database | `demi-cosmos-prod` | Cosmos DB for NoSQL, serverless, keyless (`disableLocalAuth`), `publicNetworkAccess: Disabled`. Database `demi`; containers `projects`, `documents`, `chunks`, `apikeys`, `boundaries`, `config` — no `wildfires`, no `userdata` (test only) |
 | API | `demi-api-fc-prod` | Flex Consumption (FC1), `kind: functionapp,linux`, functions `api`, `apiRoot`, `reconcileEagle`. VNet-integrated via `snet-demi-func-fc1-prod`. `ENVIRONMENT=prod`, Keycloak `https://loginproxy.gov.bc.ca/auth` realm `eao-epic` client `eagle-admin-console`. Timer `reconcileEagle` runs on `RECONCILE_SCHEDULE` (`0 0 10 * * *`), prod only |
 | API gateway | `demi-apim-prod` | API Management Consumption, gateway `https://demi-apim-prod.azure-api.net`, fronts `demi-api-fc-prod`. Same two-API, product and subscription shape as `demi-apim-test` — see [[Environment-Reality-and-Operational-Gotchas]] |
 | API, legacy | `demi-api-prod` | `kind: functionapp,linux`, on the existing plan `plan-eagle-search-prod` in `rg-eagle-search-prod` (B3 Basic, one worker). `main.prod.bicepparam` sets `deployLegacyApi=false`, so this template no longer manages it. Serves nothing: `eagle-public` and eagle-api's push both point at the Flex app. Its own deploy is stuck mid-swap and `/api/config` 500s. Kept live by hand only as the SSH-tunnel path into the private Cosmos/AI Search data planes — Flex Consumption has no SSH |

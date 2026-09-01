@@ -27,7 +27,7 @@ whether or not the code resolves:
 | Method | Path | Auth | Request | Response |
 |---|---|---|---|---|
 | GET | `/api/links` | read role or above, bearer or API key | — | array of link objects |
-| POST | `/api/links` | write role, bearer or API key | `url` (required), `note` (optional, ≤200 chars), `code` (optional vanity alias) | `201` `{ code, shortUrl, url }`; `409` if `code` is taken |
+| POST | `/api/links` | write role, bearer or API key | `url` (required), `note` (optional, ≤200 chars), `code` (optional vanity alias), `personal` (optional boolean) | `201` `{ code, shortUrl, url }`; `409` if `code` is taken |
 | PUT | `/api/links/{code}` | write role, bearer or API key | `url` (required) | `200` updated link object |
 | DELETE | `/api/links/{code}` | write role, bearer or API key | — | `200` `{ message }` |
 
@@ -48,6 +48,12 @@ A link object:
 | `createdAt` | string (ISO date) | |
 | `createdBy` | string | Keycloak username or API key id |
 | `updatedAt` | string (ISO date) or null | null until the link is repointed |
+| `personal` | boolean | `false` (shared) unless set `true` at create time. A row with no `personal` field predates the flag and counts as shared |
+
+`personal: true` hides the link from `GET /api/links` for every caller except its creator. `GET
+/s/{code}` is unaffected — the redirect stays public for anyone holding the URL, regardless of the
+flag. The Short URLs screen ([[Frontend]]) groups the list into My links and Shared links from this
+same field.
 
 The admin UI panel for creating and managing links is a client of these same routes.
 

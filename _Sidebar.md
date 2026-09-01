@@ -18,6 +18,7 @@
 - [Attribute-Level Access](Attribute-Level-Access) — field-visibility levels, catalog
 - [Sync Architecture](Sync-Architecture) — how records get in
 - [Short Links](Short-Links) — `/s/{code}` redirect and `/api/links`
+- [User Data](User-Data) — saved map areas, preferences, `/me` routes
 - [Connecting an Application to DEMI](Connecting-an-Application-to-DEMI)
 
 ### Azure

@@ -53,7 +53,7 @@ the authority on the field meanings.
 
 ## Containers
 
-Seven containers, declared in `azure/modules/cosmos-nosql.bicep` and owned one-to-one by a module
+Eight containers, declared in `azure/modules/cosmos-nosql.bicep` and owned one-to-one by a module
 under `src/repositories/`.
 
 | Container | Partition key | Why |
@@ -65,6 +65,7 @@ under `src/repositories/`.
 | `wildfires` | `/id` | Spatial index, 7-day TTL. The sync re-upserts every fire still in the DataBC feed, so anything that drops out expires itself |
 | `apikeys` | `/id` | Service-credential store, see [[ADR-007-Service-to-Service-Credentials]] |
 | `config` | `/id` | Runtime config documents |
+| `userdata` | `/userId` | One partition per user; every read and write of a user's own data is single-partition. See [[User-Data]] |
 
 `boundaries` and `wildfires` are enrichment data and carry rows in test only; prod serves Eagle and
 Track data alone. [[Sources-and-Status]] owns that contract.
@@ -230,6 +231,7 @@ of the otherwise-excluded `frontend/` tree. Without it the seed fails with ENOEN
 
 ## See also
 
+- [[User-Data]] — the `/me` routes, saved map areas and preferences
 - [[Seeding]] — filling the containers from Track and Eagle
 - [[Identity-Model]] — which id means what
 - [[Sync-Architecture]] — how records arrive, and what a visibility change cascades

@@ -28,17 +28,17 @@ account menu but not listed in the sidebar.
 
 | Screen | Route | Group | Backend |
 |---|---|---|---|
-| Map Explorer | `/map`, `/boundaries` | Discover | `GET /api/search`, boundary GeoJSON containers |
+| Map Explorer | `/map`, `/boundaries` | Discover | `GET /api/search`, boundary GeoJSON containers, saved areas through `/me/lassos` — see [[User-Data]] |
 | Index Search | `/search` (redirects `/index`) | Discover | `GET /api/search`, `Project` + `Document` datasets |
 | Document Content Search | `/search?dataset=DocumentChunk` (`/content`) | Discover | `GET /api/search`, `DocumentChunk` dataset, Azure AI Search |
 | AI Summary | `/search/summary` (`/summary`) | Discover | `GET /api/search/summary` |
 | Document Intake | `/documents/extract` (`/intake`) | Operate | `POST /api/documents/extract` |
 | eagle-notify | `/notify` | Operate | eagle-notify API; only wired when `NOTIFY_API_LOCATION` is set |
-| Short URLs | `/links` | Operate | `/api/links` |
+| Short URLs | `/links` | Operate | `/api/links`, grouped into My links and Shared links by `personal` — see [[Short-Links]] |
 | Access model | `/rbac` | Access | client-side explainer of the RBAC ladder; calls `GET /api/me` |
 | API documentation | `/api-docs` (opens `/api/api-docs`, same origin) | Developers | raw `swagger.yaml`, dev and test only |
 | API keys | `/keys` | Developers | `/api/admin/api-keys` |
-| Profile and preferences | `/profile` | (account menu) | Keycloak token claims, localStorage preferences |
+| Profile and preferences | `/profile` | (account menu) | Keycloak token claims; preferences sync through `GET/PUT /me/prefs`, localStorage is the fallback — see [[User-Data]] |
 | Active sessions | `/sessions` | (account menu) | current session only; not wired to a revoke endpoint |
 
 Screen definitions and this table's routes come from `frontend/src/app/app.routes.ts` and
