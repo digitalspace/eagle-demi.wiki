@@ -82,6 +82,7 @@ azure/
     ├── ai-search.bicep           # demi-search-<env> + private endpoint
     ├── search-existing.bicep     # role grants + shared private link on a search service this template does not own
     ├── api-web-app.bicep         # demi-api-<env> + demi-plan-<env> (B1)
+    ├── apim.bicep                # demi-apim-<env>, Consumption tier — see Environment-Reality-and-Operational-Gotchas
     ├── static-site.bicep         # demiweb<env><hash> storage account, $web origin for the frontend
     ├── observability.bicep       # Log Analytics, App Insights, alerts
     ├── audit-logs.bicep          # audit workspace + data collection rule
@@ -93,9 +94,10 @@ azure/
 ```
 
 `main.bicep` always wires `identity`, `cosmos-nosql`, `observability`, `audit-logs`, `api-web-app`
-and `cost-budget`. Five modules are conditional: `ai-search` on `deploySearch`, `search-existing` on
-its inverse, `document-storage` on `deployDocumentStorage`, `foundry` on `deployFoundry`, and
-`static-site` on `deployStaticSite`. `vnet` and `extractor` are not referenced at all.
+and `cost-budget`. Six modules are conditional: `ai-search` on `deploySearch`, `search-existing` on
+its inverse, `document-storage` on `deployDocumentStorage`, `foundry` on `deployFoundry`,
+`static-site` on `deployStaticSite`, and `apim` on `deployApim` (`true` in test, unset in prod).
+`vnet` and `extractor` are not referenced at all.
 
 The frontend is not an App Service. The bundle is blobs in the `$web` container of a storage
 account, published through a shared **Azure Front Door Standard** profile, `eagle-edge-<env>` — the

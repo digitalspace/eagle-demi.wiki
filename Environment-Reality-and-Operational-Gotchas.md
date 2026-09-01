@@ -12,6 +12,7 @@ system wins. Deploying, verifying and probing it is [[Operating-DEMI-in-Azure]].
 | API | `demi-api-test.azurewebsites.net`, registered as `kind: functionapp,linux`, on the **B1 Basic** plan `demi-plan-test`. One Azure Functions v4 HTTP trigger dispatches every route through `{*rest}` |
 | Frontend | Storage static website, test only. Blobs in `$web` on `demiwebtestvymaysch2agdq`, no compute of its own. Origin host `demiwebtestvymaysch2agdq.z9.web.core.windows.net` |
 | Frontend edge | Azure **Front Door Standard**, profile `eagle-edge-test`, endpoint `demi-frontend-test-eaa9cyfydsb0ejet.a02.azurefd.net`. **Deployed from `eagle-edge`, not from this repo** — one profile fronts both DEMI and eagle-public because the AFD base charge is per profile |
+| API gateway | `demi-apim-test`, Azure API Management Consumption, gateway `https://demi-apim-test.azure-api.net`. Test only — `deployApim` defaults `false` and prod leaves it unset |
 | Database | `demi-cosmos-test` — Cosmos DB for **NoSQL**, serverless, keyless (`disableLocalAuth: true`), `publicNetworkAccess: Disabled` |
 | Search | `demi-search-test` — Azure AI Search **Basic**, one replica, one partition, keyless, `publicNetworkAccess: Disabled` |
 | Summariser | `demi-foundry-test` — Azure AI Foundry in canadaeast, deployment `gpt-4.1-mini`, behind a private endpoint. Test only; there is no Foundry account in prod |
@@ -71,6 +72,33 @@ and let policy wire DNS. See [[BC-Gov-Azure-Landing-Zone]].
 
 `appSettings` is a whole-collection PUT, so a template run that omits a secret deletes it from the
 running app. `scripts/deploy-infra.sh` reads the secrets out of OpenShift for that reason.
+
+## API gateway (test only)
+
+`demi-apim-test` sits in front of `demi-api-test`, Consumption tier, Bicep module
+`azure/modules/apim.bicep`, gated by the `deployApim` param (`true` in `main.test.bicepparam`
+only). It buys metering and a rate limit, not a security boundary: Consumption has no VNet, so
+`demi-api-fc-test.azurewebsites.net` stays publicly reachable and `demi-api` still authenticates
+every caller itself.
+
+Two APIs share that one backend. `demi-api` at path `/api` is anonymous, for the browser. `demi-machine`
+at path `/machine` requires `Ocp-Apim-Subscription-Key` and sits on product `machine`, rate-limited
+300 calls/60 s per subscription. Subscriptions `eagle-api`, `extractor`, `admin` exist on that
+product; their keys come from `az apim subscription list-keys`, never from this repo.
+
+The gateway's global policy deletes any client-supplied `X-Gateway-Secret` and
+`X-APIM-Subscription` header, then sets its own before forwarding: the secret from the Key Vault
+named value `gateway-secret` (`apim-gateway-secret` in `demi-kv-test`), and the resolved
+subscription name. `demi-api` trusts the subscription header only when the secret matches app
+setting `APIM_GATEWAY_SECRET` (a Key Vault reference); the caller's identity then resolves through
+an `apikeys` row `apim:<subscription-name>` that carries no key material, minted with
+`POST /api/admin/api-keys`, `id: "apim:<name>"`.
+
+Both DEMI frontends reach the gateway same-origin: their Front Door endpoints add a `/api`, `/api/*`
+route to it (`eagle-edge`, gated by `demiApimDeployed`), so `/api/config` reports `API_LOCATION`
+empty. eagle-public's `/demi-search` route on eao-nginx also proxies to it (`values-test.yaml`,
+`demi` origin). The extraction host does not: it posts chunks straight to the Function App host
+with its own key, because APIM Consumption caps a request at 30 s and NDJSON ingest can run longer.
 
 ## Two ceilings accepted on purpose
 

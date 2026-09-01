@@ -36,7 +36,7 @@ account menu but not listed in the sidebar.
 | eagle-notify | `/notify` | Operate | eagle-notify API; only wired when `NOTIFY_API_LOCATION` is set |
 | Short URLs | `/links` | Operate | `/api/links` |
 | Access model | `/rbac` | Access | client-side explainer of the RBAC ladder; calls `GET /api/me` |
-| API documentation | `/api-docs` (redirects to the API host's `/api-docs`) | Developers | raw `swagger.yaml`, dev and test only |
+| API documentation | `/api-docs` (opens `/api/api-docs`, same origin) | Developers | raw `swagger.yaml`, dev and test only |
 | API keys | `/keys` | Developers | `/api/admin/api-keys` |
 | Profile and preferences | `/profile` | (account menu) | Keycloak token claims, localStorage preferences |
 | Active sessions | `/sessions` | (account menu) | current session only; not wired to a revoke endpoint |
