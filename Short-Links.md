@@ -96,12 +96,12 @@ except through the audit log.
 ## Traffic path
 
 ```
-browser → eao-nginx location ^~ /s/ → demi-api GET /s/{code}
+browser → eao-nginx location ^~ /s/ → APIM /api/s/{code} → demi-api GET /s/{code}
 ```
 
-`eao-nginx` proxies `/s/` with no URI rewrite on `proxy_pass`, so the prefix reaches `demi-api`
-intact. Rewriting it would map `/s/projects` onto `demi-api`'s `/projects` route and expose the
-whole API anonymously. Config: `conf.d/server.conf.tmpl` in `eao-nginx`, the `location ^~ /s/`
+`eao-nginx` proxies `/s/` to `/api/s/` on API Management, where `demi-api` is mounted under
+`/api`. The `/s/` segment stays in the upstream URI. Dropping it would map `/s/projects` onto
+`demi-api`'s `/projects` route and expose the whole API anonymously. Config: `conf.d/server.conf.tmpl` in `eao-nginx`, the `location ^~ /s/`
 block.
 
 ## Querying hits
