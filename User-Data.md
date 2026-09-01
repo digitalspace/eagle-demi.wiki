@@ -48,9 +48,9 @@ the slug is new, so re-saving an existing area is never refused at the limit.
 `prefs` default to `{ landing: 'map', perPage: 6 }` when no row exists yet. `landing` must be one of
 the screen keys in `frontend/src/app/shell/screens.ts`; `perPage` must be one of `6`, `12`, `24`.
 
-The frontend loads `GET /me/data` at sign-in and holds the result as the source of truth; the
-browser's `localStorage` copy is a fallback and offline cache, not the primary store. See
-[[Frontend]].
+The frontend reads and writes `localStorage` first, so a preference change holds immediately and
+works signed out. When signed in, the same change is pushed to the account through `PUT /me/prefs`,
+so it follows the user to another browser or device. See [[Frontend]].
 
 ## Audit
 
@@ -65,5 +65,5 @@ Reads are unaudited. Every write leaves one row through `auditEvent`:
 ## See also
 
 - [[Architecture]] — the `userdata` container alongside the other seven
-- [[Frontend]] — Map Explorer and the Profile screen, the two clients of these routes
+- [[Frontend]] — Map Explorer and the Overview screen, the two clients of these routes
 - [[Short-Links]] — the other per-user distinction in DEMI, the `personal` flag on a short link

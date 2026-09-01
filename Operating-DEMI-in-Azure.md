@@ -73,6 +73,11 @@ with `az storage blob upload-batch` into `$web` — no zip, no Kudu, no deployme
 a blob PUT is live when it returns. `FRONTEND_STORAGE_ACCOUNT` has no default, because the account
 name carries a `uniqueString` suffix, and the script aborts without it.
 
+Before uploading, the script asserts the built `dist/env.js` keeps `API_LOCATION` empty (same-origin
+`/api`, resolved through the gateway per-environment — see
+[[Environment-Reality-and-Operational-Gotchas]]) and `configEndpoint` `true`. A bundle built for the
+wrong environment fails this check and is never uploaded.
+
 Three consequences:
 
 - **Cache-Control is stamped per blob at upload time**, because `$web` cannot add a response header.
