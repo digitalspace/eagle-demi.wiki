@@ -156,9 +156,11 @@ only, no native client or `scp`). The full recipe, including the 4 KB run-comman
 blob-transfer workaround, is in the repo README's "Running anything against the database" — this
 page only points at it, so the two never drift apart.
 
-Flex Consumption has no Kudu and no SSH, so none of Kudu's traps apply to it. Prod has no devbox
-yet: its data-plane route is still the legacy app's SSH tunnel, until `demi-devbox-prod` is deployed
-and proven (see [[Azure-Environments]]).
+Flex Consumption has no Kudu and no SSH, so none of Kudu's traps apply to it. Prod has the same
+devbox route: `demi-devbox-prod` (Bastion `bastion-prod`, keypair in `demi-kv-prod`). Devbox VMs
+run B2s — the prod landing zone installs Defender/AzureMonitor/ChangeTracking extensions, and on a
+B1s the install storm wedges the VM agent so `run-command` dies. A killed `run-command` wedges the
+agent the same way; `az vm redeploy` clears it.
 
 Prefer an API endpoint over out-of-band database access where one exists. `GET /admin/index-progress`
 issues no container query at all, so it answers when `/db/stats` counts are timing out.

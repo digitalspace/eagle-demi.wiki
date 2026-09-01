@@ -56,8 +56,9 @@ There is no `demi-app-secrets` in `6cdc9e-prod`, so `ADMIN_API_KEY` and `DOCLING
 exported by hand for a prod infrastructure run; in test both come from `demi-app-secrets` in
 `6cdc9e-test`. Test carries no legacy app: `demi-api-test` and its plan `demi-plan-test` are
 deleted, and dev access to the private data planes goes through the devbox VM instead — see
-[[Environment-Reality-and-Operational-Gotchas]] and [[Operating-DEMI-in-Azure]]. `demi-api-prod`
-stays only as prod's rollback recipe and SSH-tunnel path until a prod devbox lands.
+[[Environment-Reality-and-Operational-Gotchas]] and [[Operating-DEMI-in-Azure]]. Prod has its own
+devbox (`demi-devbox-prod`, subnet `snet-servers`, Bastion `bastion-prod`); `demi-api-prod` stays
+only as prod's rollback recipe.
 
 `demi-cosmos-prod`'s `projects`, `documents` and `chunks` containers are a copy of test's, made with
 `src/scripts/copy-to-env.js` over the private endpoint `pe-demi-cosmos-prod-copy` in the test group
@@ -110,7 +111,7 @@ azure/
 `search-existing`). Three more: `api-web-app` (the legacy B1/B3 app) on `deployLegacyApi`, `false`
 in both `main.test.bicepparam` and `main.prod.bicepparam` — the module exists only as prod's
 rollback recipe, applied by hand until Phase 5 deletes it; `devbox` on `deployDevbox` with a
-non-empty `devboxSubnetId`, `true` in test and not yet deployed in prod; and `apim` on `deployApim`,
+non-empty `devboxSubnetId`, `true` in both environments; and `apim` on `deployApim`,
 `true` in both `main.test.bicepparam` and `main.prod.bicepparam`, always targeting the Flex app's
 host name.
 `vnet` and `extractor` are not referenced at all.
