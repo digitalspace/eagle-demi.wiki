@@ -35,22 +35,27 @@ The eagle-search migration and teardown are recorded in the eagle-dev-guides wik
 ### Prod estate
 
 `rg-demi-prod` in `c4b0a8-prod` holds the full DEMI backend. No frontend or static site is deployed
-there — the demo frontend is test-only.
+there — the demo frontend is test-only. `eagle-public` reaches DEMI through `demi-apim-prod`, the
+same shape as test.
 
 | Resource | Name | Note |
 |---|---|---|
 | Database | `demi-cosmos-prod` | Cosmos DB for NoSQL, serverless, keyless (`disableLocalAuth`), `publicNetworkAccess: Disabled`. Database `demi`; containers `projects`, `documents`, `chunks`, `apikeys`, `boundaries`, `config` — no `wildfires` |
-| API | `demi-api-prod` | `kind: functionapp,linux`, Functions v4 host, Node, on the existing plan `plan-eagle-search-prod` in `rg-eagle-search-prod` (B3 Basic, one worker), VNet-integrated via `snet-app-service` in `c4b0a8-prod-networking`. `ENVIRONMENT=prod`, Keycloak `https://loginproxy.gov.bc.ca/auth` realm `eao-epic` client `eagle-admin-console`. `/api-docs` is not mounted. Timer `reconcileEagle` runs on `RECONCILE_SCHEDULE` (`0 0 10 * * *`), prod only |
+| API | `demi-api-fc-prod` | Flex Consumption (FC1), `kind: functionapp,linux`, functions `api`, `apiRoot`, `reconcileEagle`. VNet-integrated via `snet-demi-func-fc1-prod`. `ENVIRONMENT=prod`, Keycloak `https://loginproxy.gov.bc.ca/auth` realm `eao-epic` client `eagle-admin-console`. Timer `reconcileEagle` runs on `RECONCILE_SCHEDULE` (`0 0 10 * * *`), prod only |
+| API gateway | `demi-apim-prod` | API Management Consumption, gateway `https://demi-apim-prod.azure-api.net`, fronts `demi-api-fc-prod`. Same two-API, product and subscription shape as `demi-apim-test` — see [[Environment-Reality-and-Operational-Gotchas]] |
+| API, legacy | `demi-api-prod` | `kind: functionapp,linux`, on the existing plan `plan-eagle-search-prod` in `rg-eagle-search-prod` (B3 Basic, one worker). `main.prod.bicepparam` sets `deployLegacyApi=false`, so this template no longer manages it. Serves nothing: `eagle-public` and eagle-api's push both point at the Flex app. Its own deploy is stuck mid-swap and `/api/config` 500s. Kept live by hand only as the SSH-tunnel path into the private Cosmos/AI Search data planes — Flex Consumption has no SSH |
+| Key Vault | `demi-kv-prod` | Holds `apim-gateway-secret`; private endpoint `pe-demi-kv-prod` in `c4b0a8-prod-cond-ext-pe-subnet` |
 | Search | `demi-search-prod` | AI Search Basic, one replica, one partition, keyless, `publicNetworkAccess: Disabled` |
 | Identity | `demi-identity-prod` | UAMI; holds Search Index Data Contributor on `demi-search-prod`, and its client id is the API's `AZURE_CLIENT_ID` |
-| Private endpoints | `pe-cosmos-nosql-prod`, `pe-demi-search-prod` | Both in `c4b0a8-prod-cond-ext-pe-subnet` |
+| Private endpoints | `pe-cosmos-nosql-prod`, `pe-demi-search-prod`, `pe-demi-kv-prod` | All in `c4b0a8-prod-cond-ext-pe-subnet` |
 | Logging | `demi-logs-prod`, `demi-insights-prod`, `demi-audit-prod`, `demi-audit-dcr-prod` | Log Analytics, App Insights, audit workspace and its data collection rule |
 | Alerts / budget | `demi-alerts-prod`, `demi-budget-prod` | Action group; monthly budget 400 CAD. Alert `demi-reconcile-drift-prod` and webtest `demi-search-availability-prod` fire into the action group |
-| Storage | `demistgproduvtikwlcqtpga` | The Functions host's storage account. No `$web` |
+| Storage | `demistgproduvtikwlcqtpga` | The Flex app's own storage account. No `$web` |
 
 There is no `demi-app-secrets` in `6cdc9e-prod`, so `ADMIN_API_KEY` and `DOCLING_API_KEY` are
 exported by hand for a prod infrastructure run; in test both come from `demi-app-secrets` in
-`6cdc9e-test`.
+`6cdc9e-test`. `demi-api-test` (B1 Basic) plays the same rollback and SSH-tunnel role in test that
+`demi-api-prod` plays here, and stays on a healthy build.
 
 `demi-cosmos-prod`'s `projects`, `documents` and `chunks` containers are a copy of test's, made with
 `src/scripts/copy-to-env.js` over the private endpoint `pe-demi-cosmos-prod-copy` in the test group
@@ -81,8 +86,10 @@ azure/
     ├── cosmos-nosql.bicep        # demi-cosmos-<env> + private endpoint
     ├── ai-search.bicep           # demi-search-<env> + private endpoint
     ├── search-existing.bicep     # role grants + shared private link on a search service this template does not own
-    ├── api-web-app.bicep         # demi-api-<env> + demi-plan-<env> (B1)
-    ├── apim.bicep                # demi-apim-<env>, Consumption tier — see Environment-Reality-and-Operational-Gotchas
+    ├── api-function-flex.bicep   # demi-api-fc-<env>, Flex Consumption (FC1) — the live API
+    ├── api-web-app.bicep         # demi-api-<env>, legacy B1/B3 app kept for the SSH-tunnel path
+    ├── key-vault.bicep           # demi-kv-<env> + private endpoint; holds apim-gateway-secret
+    ├── apim.bicep                # demi-apim-<env>, Consumption tier, fronts the Flex app — see Environment-Reality-and-Operational-Gotchas
     ├── static-site.bicep         # demiweb<env><hash> storage account, $web origin for the frontend
     ├── observability.bicep       # Log Analytics, App Insights, alerts
     ├── audit-logs.bicep          # audit workspace + data collection rule
@@ -93,10 +100,15 @@ azure/
     └── vnet.bicep                # never deployed; the real subnet is the platform vWAN spoke
 ```
 
-`main.bicep` always wires `identity`, `cosmos-nosql`, `observability`, `audit-logs`, `api-web-app`
-and `cost-budget`. Six modules are conditional: `ai-search` on `deploySearch`, `search-existing` on
-its inverse, `document-storage` on `deployDocumentStorage`, `foundry` on `deployFoundry`,
-`static-site` on `deployStaticSite`, and `apim` on `deployApim` (`true` in test, unset in prod).
+`main.bicep` always wires `identity`, `cosmos-nosql`, `observability`, `audit-logs`, `key-vault`,
+`api-function-flex` and `cost-budget`. Five modules are conditional: `ai-search` on `deploySearch`,
+`search-existing` on its inverse, `document-storage` on `deployDocumentStorage`, `foundry` on
+`deployFoundry`, and `static-site` on `deployStaticSite` (prod deploys none of these five except
+`search-existing`). Two more: `api-web-app` (the legacy B1/B3 app) on `deployLegacyApi`, which defaults `true` and stays
+so in test but is `false` in `main.prod.bicepparam` — prod's `demi-api-prod` is a resource this
+template no longer manages, kept live by hand as the SSH-tunnel path; and `apim` on `deployApim`,
+`true` in both `main.test.bicepparam` and `main.prod.bicepparam`, always targeting the Flex app's
+host name.
 `vnet` and `extractor` are not referenced at all.
 
 The frontend is not an App Service. The bundle is blobs in the `$web` container of a storage
@@ -120,9 +132,9 @@ come from ARM or Bicep only.
 `main.prod.bicepparam` deploys through `scripts/deploy-infra.sh prod`, which runs `what-if` by
 default and needs `CONFIRM_PROD=yes` with `--live` to apply. It sets `deploySearch=false` with
 `existingSearchEndpoint` (module `search-existing.bicep`, pointing at the shared `demi-search-prod`),
-`deployEnrichment=false`, `deployFoundry=false` and `deployStaticSite=false`, and
-`existingServerFarmId` for the shared `plan-eagle-search-prod`. App code is not part of this
-pipeline — see [[Operating-DEMI-in-Azure]].
+`deployEnrichment=false`, `deployFoundry=false` and `deployStaticSite=false`, `deployApim=true`,
+`deployLegacyApi=false`, and `existingServerFarmId` for the shared `plan-eagle-search-prod`. App
+code is not part of this pipeline — see [[Operating-DEMI-in-Azure]].
 
 `demi-search-prod` itself is deployed separately from `azure/ai-search.prod.bicepparam`, which pins
 `semanticSearch: 'disabled'` — the free tier latches off after a 402 and silently drops that worker

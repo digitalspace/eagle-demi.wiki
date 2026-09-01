@@ -12,7 +12,7 @@ system wins. Deploying, verifying and probing it is [[Operating-DEMI-in-Azure]].
 | API | `demi-api-test.azurewebsites.net`, registered as `kind: functionapp,linux`, on the **B1 Basic** plan `demi-plan-test`. One Azure Functions v4 HTTP trigger dispatches every route through `{*rest}` |
 | Frontend | Storage static website, test only. Blobs in `$web` on `demiwebtestvymaysch2agdq`, no compute of its own. Origin host `demiwebtestvymaysch2agdq.z9.web.core.windows.net` |
 | Frontend edge | Azure **Front Door Standard**, profile `eagle-edge-test`, endpoint `demi-frontend-test-eaa9cyfydsb0ejet.a02.azurefd.net`. **Deployed from `eagle-edge`, not from this repo** — one profile fronts both DEMI and eagle-public because the AFD base charge is per profile |
-| API gateway | `demi-apim-test`, Azure API Management Consumption, gateway `https://demi-apim-test.azure-api.net`. Test only — `deployApim` defaults `false` and prod leaves it unset |
+| API gateway | `demi-apim-<env>`, Azure API Management Consumption, in both test and prod. Gateway `https://demi-apim-<env>.azure-api.net` fronts the Flex app `demi-api-fc-<env>` |
 | Database | `demi-cosmos-test` — Cosmos DB for **NoSQL**, serverless, keyless (`disableLocalAuth: true`), `publicNetworkAccess: Disabled` |
 | Search | `demi-search-test` — Azure AI Search **Basic**, one replica, one partition, keyless, `publicNetworkAccess: Disabled` |
 | Summariser | `demi-foundry-test` — Azure AI Foundry in canadaeast, deployment `gpt-4.1-mini`, behind a private endpoint. Test only; there is no Foundry account in prod |
@@ -73,32 +73,39 @@ and let policy wire DNS. See [[BC-Gov-Azure-Landing-Zone]].
 `appSettings` is a whole-collection PUT, so a template run that omits a secret deletes it from the
 running app. `scripts/deploy-infra.sh` reads the secrets out of OpenShift for that reason.
 
-## API gateway (test only)
+## API gateway
 
-`demi-apim-test` sits in front of `demi-api-test`, Consumption tier, Bicep module
-`azure/modules/apim.bicep`, gated by the `deployApim` param (`true` in `main.test.bicepparam`
-only). It buys metering and a rate limit, not a security boundary: Consumption has no VNet, so
-`demi-api-fc-test.azurewebsites.net` stays publicly reachable and `demi-api` still authenticates
-every caller itself.
+`demi-apim-<env>` sits in front of the Flex app `demi-api-fc-<env>`, Consumption tier, Bicep module
+`azure/modules/apim.bicep`, gated by the `deployApim` param (`true` in both `main.test.bicepparam`
+and `main.prod.bicepparam`). It buys metering and a rate limit, not a security boundary: Consumption
+has no VNet, so `demi-api-fc-<env>.azurewebsites.net` stays publicly reachable and `demi-api` still
+authenticates every caller itself.
 
-Two APIs share that one backend. `demi-api` at path `/api` is anonymous, for the browser. `demi-machine`
-at path `/machine` requires `Ocp-Apim-Subscription-Key` and sits on product `machine`, rate-limited
-300 calls/60 s per subscription. Subscriptions `eagle-api`, `extractor`, `admin` exist on that
-product; their keys come from `az apim subscription list-keys`, never from this repo.
+Two APIs share that one backend, in both environments. `demi-api` at path `/api` is anonymous, for
+the browser. `demi-machine` at path `/machine` requires `Ocp-Apim-Subscription-Key` and sits on
+product `machine`, rate-limited 300 calls/60 s per subscription. Subscriptions `eagle-api`,
+`extractor`, `admin` exist on that product in both `demi-apim-test` and `demi-apim-prod`; their keys
+come from `az apim subscription list-keys`, never from this repo.
 
 The gateway's global policy deletes any client-supplied `X-Gateway-Secret` and
 `X-APIM-Subscription` header, then sets its own before forwarding: the secret from the Key Vault
-named value `gateway-secret` (`apim-gateway-secret` in `demi-kv-test`), and the resolved
+named value `gateway-secret` (`apim-gateway-secret` in `demi-kv-<env>`), and the resolved
 subscription name. `demi-api` trusts the subscription header only when the secret matches app
 setting `APIM_GATEWAY_SECRET` (a Key Vault reference); the caller's identity then resolves through
 an `apikeys` row `apim:<subscription-name>` that carries no key material, minted with
 `POST /api/admin/api-keys`, `id: "apim:<name>"`.
 
-Both DEMI frontends reach the gateway same-origin: their Front Door endpoints add a `/api`, `/api/*`
-route to it (`eagle-edge`, gated by `demiApimDeployed`), so `/api/config` reports `API_LOCATION`
-empty. eagle-public's `/demi-search` route on eao-nginx also proxies to it (`values-test.yaml`,
-`demi` origin). The extraction host does not: it posts chunks straight to the Function App host
-with its own key, because APIM Consumption caps a request at 30 s and NDJSON ingest can run longer.
+Only test has a DEMI frontend, and it reaches the gateway same-origin: its Front Door endpoint adds
+a `/api`, `/api/*` route to it (`eagle-edge`, gated by `demiApimDeployed`), so `/api/config` reports
+`API_LOCATION` empty. eagle-public's `/demi-search` route on eao-nginx proxies to the gateway in
+both environments (`demi` origin, `https://demi-apim-test.azure-api.net` in `values-test.yaml`,
+`https://demi-apim-prod.azure-api.net` in `values-prod.yaml`). The extraction host does not go
+through the gateway either: it posts chunks straight to the Function App host with its own key,
+because APIM Consumption caps a request at 30 s and NDJSON ingest can run longer. eagle-api's
+push into DEMI (`api/helpers/demiPush.js`) also bypasses the gateway: it calls `DEMI_API_BASE`
+directly with its own `X-Api-Key` header, not an APIM subscription key. In prod `DEMI_API_BASE` is
+`https://demi-api-fc-prod.azurewebsites.net`, the Flex app; in test it is still
+`https://demi-api-test.azurewebsites.net`, the legacy app.
 
 ## Two ceilings accepted on purpose
 
