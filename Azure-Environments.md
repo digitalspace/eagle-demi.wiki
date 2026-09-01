@@ -54,8 +54,10 @@ same shape as test.
 
 There is no `demi-app-secrets` in `6cdc9e-prod`, so `ADMIN_API_KEY` and `DOCLING_API_KEY` are
 exported by hand for a prod infrastructure run; in test both come from `demi-app-secrets` in
-`6cdc9e-test`. `demi-api-test` (B1 Basic) plays the same rollback and SSH-tunnel role in test that
-`demi-api-prod` plays here, and stays on a healthy build.
+`6cdc9e-test`. Test carries no legacy app: `demi-api-test` and its plan `demi-plan-test` are
+deleted, and dev access to the private data planes goes through the devbox VM instead — see
+[[Environment-Reality-and-Operational-Gotchas]] and [[Operating-DEMI-in-Azure]]. `demi-api-prod`
+stays only as prod's rollback recipe and SSH-tunnel path until a prod devbox lands.
 
 `demi-cosmos-prod`'s `projects`, `documents` and `chunks` containers are a copy of test's, made with
 `src/scripts/copy-to-env.js` over the private endpoint `pe-demi-cosmos-prod-copy` in the test group
@@ -87,7 +89,8 @@ azure/
     ├── ai-search.bicep           # demi-search-<env> + private endpoint
     ├── search-existing.bicep     # role grants + shared private link on a search service this template does not own
     ├── api-function-flex.bicep   # demi-api-fc-<env>, Flex Consumption (FC1) — the live API
-    ├── api-web-app.bicep         # demi-api-<env>, legacy B1/B3 app kept for the SSH-tunnel path
+    ├── api-web-app.bicep         # demi-api-<env>, legacy B1/B3 app — prod's rollback recipe only, deployLegacyApi=false everywhere else
+    ├── devbox.bicep              # demi-devbox-<env>, dev-access VM — the replacement for the App Service SSH tunnel
     ├── key-vault.bicep           # demi-kv-<env> + private endpoint; holds apim-gateway-secret
     ├── apim.bicep                # demi-apim-<env>, Consumption tier, fronts the Flex app — see Environment-Reality-and-Operational-Gotchas
     ├── static-site.bicep         # demiweb<env><hash> storage account, $web origin for the frontend
@@ -104,9 +107,10 @@ azure/
 `api-function-flex` and `cost-budget`. Five modules are conditional: `ai-search` on `deploySearch`,
 `search-existing` on its inverse, `document-storage` on `deployDocumentStorage`, `foundry` on
 `deployFoundry`, and `static-site` on `deployStaticSite` (prod deploys none of these five except
-`search-existing`). Two more: `api-web-app` (the legacy B1/B3 app) on `deployLegacyApi`, which defaults `true` and stays
-so in test but is `false` in `main.prod.bicepparam` — prod's `demi-api-prod` is a resource this
-template no longer manages, kept live by hand as the SSH-tunnel path; and `apim` on `deployApim`,
+`search-existing`). Three more: `api-web-app` (the legacy B1/B3 app) on `deployLegacyApi`, `false`
+in both `main.test.bicepparam` and `main.prod.bicepparam` — the module exists only as prod's
+rollback recipe, applied by hand until Phase 5 deletes it; `devbox` on `deployDevbox` with a
+non-empty `devboxSubnetId`, `true` in test and not yet deployed in prod; and `apim` on `deployApim`,
 `true` in both `main.test.bicepparam` and `main.prod.bicepparam`, always targeting the Flex app's
 host name.
 `vnet` and `extractor` are not referenced at all.

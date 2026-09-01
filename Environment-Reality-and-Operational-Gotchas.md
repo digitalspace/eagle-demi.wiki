@@ -9,20 +9,20 @@ system wins. Deploying, verifying and probing it is [[Operating-DEMI-in-Azure]].
 |---|---|
 | Environments | Test (`c4b0a8-test-rg`) and prod (`rg-demi-prod`) each hold a full DEMI backend; only test has a frontend. Dev is an empty sandbox — `c4b0a8-dev-rg` holds one platform action group. `c4b0a8-tools` holds no DEMI resources. `SEARCH_API_PATH` is a `Config` field in eagle-api's Mongo, `/demi-search` in both test and prod; empty is the kill switch and makes eagle-api search its own Mongo, which is eagle-api's fallback, not DEMI's. eagle-search is retired; `/eagle-search` now renders a sentinel page |
 | Subscriptions | test `c4b0a8-test - EPIC.AI` (`7897ceb1-9a86-4639-87d7-7f9ff67142b3`), prod `c4b0a8-prod - EPIC.AI` (`be5924ac-1083-4a1b-be92-7b444882cfd9`). Both estates are listed in [[Azure-Environments]] |
-| API | `demi-api-test.azurewebsites.net`, registered as `kind: functionapp,linux`, on the **B1 Basic** plan `demi-plan-test`. One Azure Functions v4 HTTP trigger dispatches every route through `{*rest}` |
+| API | `demi-api-fc-test.azurewebsites.net`, Flex Consumption (FC1), `kind: functionapp,linux`. Reached through the gateway below; the legacy B1 app `demi-api-test` and its plan `demi-plan-test` are deleted |
 | Frontend | Storage static website, test only. Blobs in `$web` on `demiwebtestvymaysch2agdq`, no compute of its own. Origin host `demiwebtestvymaysch2agdq.z9.web.core.windows.net` |
 | Frontend edge | Azure **Front Door Standard**, profile `eagle-edge-test`, endpoint `demi-frontend-test-eaa9cyfydsb0ejet.a02.azurefd.net`. **Deployed from `eagle-edge`, not from this repo** — one profile fronts both DEMI and eagle-public because the AFD base charge is per profile |
 | API gateway | `demi-apim-<env>`, Azure API Management Consumption, in both test and prod. Gateway `https://demi-apim-<env>.azure-api.net` fronts the Flex app `demi-api-fc-<env>` |
 | Database | `demi-cosmos-test` — Cosmos DB for **NoSQL**, serverless, keyless (`disableLocalAuth: true`), `publicNetworkAccess: Disabled` |
 | Search | `demi-search-test` — Azure AI Search **Basic**, one replica, one partition, keyless, `publicNetworkAccess: Disabled` |
 | Summariser | `demi-foundry-test` — Azure AI Foundry in canadaeast, deployment `gpt-4.1-mini`, behind a private endpoint. Test only; there is no Foundry account in prod |
+| Dev access | VM `demi-devbox-test`, deallocated when idle. The only route to the private Cosmos/Search data planes from a laptop — see [[Operating-DEMI-in-Azure]] § Reach the data plane |
 | Private endpoints | `pe-cosmos-nosql-test`, `pe-demi-search-test`, `pe-demi-foundry-test`, `pe-demi-cosmos-prod-copy`. All load-bearing |
 | Object store | `nrs.objectstore.gov.bc.ca`, S3 API via the MinIO client. Test reads bucket `asnpnn` with key prefix `ozwdez`; prod reads bucket `ozwdez` with no prefix. There is no MinIO in OpenShift — this is the shared BC Gov store |
 
-The API is a Function App by `kind` on a Basic App Service plan, so `az webapp` is the right command
-family. Two consequences follow from B1: the 10-minute timeout is `host.json` configuration rather
-than a platform ceiling, so it can be raised; and one vCPU with a single worker means one blocked
-request stalls every endpoint.
+The API is Flex Consumption, so `az functionapp` is the right command family in test — `az webapp`
+only applies to prod's legacy app. Flex has no Kudu/SCM site and no SSH: nothing in test can reach
+it that way, and dev access to Cosmos/Search goes through the devbox VM instead.
 
 ## The network is not what the Bicep describes
 
@@ -50,7 +50,7 @@ Private DNS is attached by Azure Policy, not by this repo. Each endpoint carries
 even list — and would create a second zone competing with the platform's. Create the endpoint only,
 and let policy wire DNS. See [[BC-Gov-Azure-Landing-Zone]].
 
-## App settings on `demi-api-test`
+## App settings on `demi-api-fc-test`
 
 | Setting | State |
 |---|---|
@@ -60,14 +60,16 @@ and let policy wire DNS. See [[BC-Gov-Azure-Landing-Zone]].
 | `SEARCH_ENDPOINT`, `SEARCH_INDEX` | `https://demi-search-test.search.windows.net`, **`chunks`**. `SEARCH_INDEX_PROJECTS` / `SEARCH_INDEX_DOCUMENTS` are **`projects`** / **`documents`** |
 | `STORAGE_BACKEND` | `minio`, set explicitly rather than left to the default in `src/config.js` |
 | `MINIO_*` | seven settings: host, access key, secret key, bucket name, key prefix, port, SSL |
-| `WEBSITE_VNET_ROUTE_ALL` | `1` |
+| `WEBSITE_VNET_ROUTE_ALL` | `1`. Flex already routes all outbound traffic through its integrated subnet, so this is inert — kept because it costs nothing and a wrong guess would be a total outage |
 | `WEBSITE_DNS_SERVER` | `10.53.244.4`, the hub resolver. Without it a VNet-integrated app resolves private-endpoint names to public addresses and every call is rejected |
-| `ENABLE_ORYX_BUILD` | `false`, and must stay that way |
-| `WEBSITE_RUN_FROM_PACKAGE` | `1`, set by `azure/modules/api-web-app.bicep` |
 | `CORS_ORIGIN` | the Front Door endpoint hostname. Empty fails closed, so the frontend breaks in one visible request |
+| `APIM_GATEWAY_SECRET` | Key Vault reference to `gateway-secret`. Empty is the off switch — the API ignores the gateway headers |
 | `SUMMARY_ENABLED`, `FOUNDRY_*` | the summariser, on in test |
 
-`demi-api-prod` carries the same names with prod values. Three differ by design: `CORS_ORIGIN` and
+No `ENABLE_ORYX_BUILD` or `WEBSITE_RUN_FROM_PACKAGE`: Flex takes its runtime from
+`functionAppConfig.runtime` and rejects those, unlike the App Service settings a legacy app needs.
+
+`demi-api-fc-prod` carries the same names with prod values. Three differ by design: `CORS_ORIGIN` and
 `ENRICHMENT_SOURCES` are empty, and `SUMMARY_ENABLED` is `false`.
 
 `appSettings` is a whole-collection PUT, so a template run that omits a secret deletes it from the
@@ -103,9 +105,9 @@ both environments (`demi` origin, `https://demi-apim-test.azure-api.net` in `val
 through the gateway either: it posts chunks straight to the Function App host with its own key,
 because APIM Consumption caps a request at 30 s and NDJSON ingest can run longer. eagle-api's
 push into DEMI (`api/helpers/demiPush.js`) also bypasses the gateway: it calls `DEMI_API_BASE`
-directly with its own `X-Api-Key` header, not an APIM subscription key. In prod `DEMI_API_BASE` is
-`https://demi-api-fc-prod.azurewebsites.net`, the Flex app; in test it is still
-`https://demi-api-test.azurewebsites.net`, the legacy app.
+directly with its own `X-Api-Key` header, not an APIM subscription key. `DEMI_API_BASE` is the
+Flex app in both environments — `https://demi-api-fc-prod.azurewebsites.net` in prod,
+`https://demi-api-fc-test.azurewebsites.net` in test.
 
 ## Two ceilings accepted on purpose
 

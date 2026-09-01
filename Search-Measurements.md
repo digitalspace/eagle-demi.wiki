@@ -7,8 +7,8 @@ The scorecard is the verdict metric for extraction quality, not the cheap heuris
 
 ## The harness
 
-`src/scripts/score-retrieval.js`, run inside the app container over the SSH tunnel because the data
-plane is private and keyless. Label sets are committed as
+`src/scripts/score-retrieval.js`, run on the devbox VM ([[Operating-DEMI-in-Azure]] § Reach the data
+plane) because the data plane is private and keyless. Label sets are committed as
 `src/scripts/retrieval-labels-{A-text,B-ocr-legacy,C-ocr-pdfium,D-ocr-tiled,E-control-textless}.jsonl`,
 so every number here is reproducible from a checkout.
 

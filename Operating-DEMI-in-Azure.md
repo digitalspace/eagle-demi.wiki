@@ -6,15 +6,20 @@ is [[Environment-Reality-and-Operational-Gotchas]]; subscriptions, Bicep and cos
 
 ## Deploy the API
 
-`scripts/deploy-azure.sh api <resource-group>` runs the whole path: it stamps a `BUILD_ID`, packages
+The Flex app (`demi-api-fc-test`, `demi-api-fc-prod`) has no Kudu/SCM site, so it deploys only
+through CI's `az functionapp deployment source config-zip` — push to `main` for test, or
+`gh workflow run "Deploy DEMI to Azure production" -f version=<tag>` for prod. Nothing here applies
+to it.
+
+`scripts/deploy-azure.sh api <resource-group>` is the Kudu-based path, and it now applies to one
+app: prod's legacy `demi-api-prod`, kept only as a rollback recipe. It stamps a `BUILD_ID`, packages
 with `scripts/package-api.py`, uploads with `POST /api/zipdeploy?isAsync=true` under an AAD bearer,
 polls `/api/deployments/latest` to a terminal state, then polls `/api/config` from outside until the
 `BUILD_ID` it stamped is the one answering.
 
 1. Check that no CI deploy is in flight. Two deploys landing close together means the second
    container is never created.
-2. Run it. Test: `API_APP_NAME=demi-api-test scripts/deploy-azure.sh api c4b0a8-test-rg`. Prod:
-   `API_APP_NAME=demi-api-prod scripts/deploy-azure.sh api rg-demi-prod`.
+2. Run it: `API_APP_NAME=demi-api-prod scripts/deploy-azure.sh api rg-demi-prod`.
 3. Read the outcome off the deployment record — **4 = SUCCESS, 3 = FAILED** — and off the `BUILD_ID`
    check. A healthy deploy takes about thirty seconds; the upload returns `202` in under two.
 4. Verify from outside with `scripts/validate-deploy.sh`, below.
@@ -137,15 +142,18 @@ X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy. DE
 ## Reach the data plane
 
 Cosmos and AI Search are private-endpoint-only and keyless, so anything touching them has to run
-inside the network. The App Service SSH tunnel is the only route that works; the repo README carries
-the recipe.
+inside the network, as the API's own identity. In test that route is the devbox VM
+`demi-devbox-test`: `az vm start`, then `az vm run-command invoke` running
+`sudo -u demi /usr/local/bin/demi-run '<command>'`, which logs in as the UAMI, exports
+`COSMOS_ENDPOINT`/`SEARCH_ENDPOINT`/etc, and execs the command as one process. Deallocate the VM
+after. Interactive sessions go through Bastion (`bastion-test`, Developer SKU — portal browser shell
+only, no native client or `scp`). The full recipe, including the 4 KB run-command stdout cap and the
+blob-transfer workaround, is in the repo README's "Running anything against the database" — this
+page only points at it, so the two never drift apart.
 
-Kudu's `/api/command` is not a substitute, and not for the obvious reason. Measured 2026-07-31: the
-SCM container does have the VNet data path. What it lacks is a managed identity (`IDENTITY_ENDPOINT`
-unset), and with local auth disabled there is no key to fall back on. For the same reason app
-settings cannot be read back from the SCM container. Kudu stays correct for deploying and for
-reading `wwwroot` through the VFS API, and for anything else where the token is minted outside and
-only the network comes from inside.
+Flex Consumption has no Kudu and no SSH, so none of Kudu's traps apply to it. Prod has no devbox
+yet: its data-plane route is still the legacy app's SSH tunnel, until `demi-devbox-prod` is deployed
+and proven (see [[Azure-Environments]]).
 
 Prefer an API endpoint over out-of-band database access where one exists. `GET /admin/index-progress`
 issues no container query at all, so it answers when `/db/stats` counts are timing out.
@@ -178,19 +186,21 @@ Three deploy workflows in `digitalspace/eagle-demi`, all authenticating to Azure
 
 | Workflow | Trigger | Deploys |
 |---|---|---|
-| `azure-deploy-staging-api.yaml` | push to `main` under the API paths, or `workflow_dispatch` | `demi-api-test` |
+| `azure-deploy-staging-api.yaml` | push to `main` under the API paths, or `workflow_dispatch` | `demi-api-fc-test`, the Flex app only |
 | `azure-deploy-staging-frontend.yaml` | push to `main` under `frontend/**`, or `workflow_dispatch` | the bundle into `$web` |
-| `azure-deploy-prod.yaml` | `workflow_dispatch` taking a tag, behind the `prod` approval | `eagle-extractor-prod`, then `demi-api-prod` |
+| `azure-deploy-prod.yaml` | `workflow_dispatch` taking a tag, behind the `prod` approval | `eagle-extractor-prod` if it exists, then `demi-api-fc-prod` |
 
-`azure-deploy-prod.yaml` runs its extractor job first and gates `deploy-api` on it with `needs:`. No
-`eagle-extractor-prod` Function App exists in `rg-demi-prod`, so a dispatch stops there — deploy
-`demi-api-prod` by hand until it does. On a green run the workflow publishes the tag's draft release
+`azure-deploy-prod.yaml`'s jobs each probe for their target app first and skip if it does not exist
+yet, rather than failing the workflow — `eagle-extractor-prod` is not stood up in `rg-demi-prod`, so
+that job is currently a no-op on every dispatch. The staging workflow carries no such probe: the
+Flex app is permanent, so a missing `demi-api-fc-test` must fail the deploy loudly, not skip it. On
+a green prod run the workflow publishes the tag's draft release
 last, which makes a published release mean the version is in production rather than that somebody
 intended to ship it.
 
-A merge to `main` redeploys test and restarts the API container. Any detached job running inside it
-— a Cosmos copy, an SSH tunnel — dies with it. Resume from its checkpoint; do not rerun from
-scratch.
+A merge to `main` redeploys test and restarts the Flex app container. Any detached job running
+inside it dies with the restart; a devbox job does not, because it runs on a separate VM. Resume a
+killed in-container job from its checkpoint; do not rerun from scratch.
 
 Infrastructure has no CI path and is not meant to get one. `scripts/deploy-infra.sh` is hand-run —
 see [[Azure-Environments]].
