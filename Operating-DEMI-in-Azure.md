@@ -158,6 +158,12 @@ and proven (see [[Azure-Environments]]).
 Prefer an API endpoint over out-of-band database access where one exists. `GET /admin/index-progress`
 issues no container query at all, so it answers when `/db/stats` counts are timing out.
 
+After any deploy touching `azure/search/` or search code, run the index drift check:
+`demi-devbox.sh drift [--env test|prod]` runs `apply-search-definitions.js --check` on the devbox
+under a temporary Search Service Contributor grant and exits 1 when a committed field is missing
+from a live index — the failure class that is otherwise invisible until a query names the field
+and 400s. The repo README documents the underlying command.
+
 ## Probe a change
 
 - **Take the baseline before the change.** "Answers in seconds" is not a result if the old build also

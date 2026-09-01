@@ -40,9 +40,12 @@ A data source carrying a user-assigned `identity` is rejected on `2024-07-01`, w
 All three indexes use BM25 similarity with Azure's default `k1` and `b`, and declare no scoring
 profile. Searchable text fields use the `en.microsoft` analyzer.
 
-`documents` adds one custom analyzer, `filename` — a pattern tokenizer splitting on `[^A-Za-z0-9]+`
-plus a lowercase filter — over `fileNameTokens`, a non-retrievable copy of `documentFileName`. It is
-what makes `keywords=mine` match `2019-mine-plan.pdf`, which `en.microsoft` does not.
+`documents` and `projects` each add one custom analyzer, `filename` — a pattern tokenizer splitting
+on `[^A-Za-z0-9]+` plus a lowercase filter. On `documents` it analyzes `fileNameTokens`, a
+non-retrievable copy of `documentFileName`; on `projects` it analyzes `nameTokens`, a
+non-retrievable copy of `name`. These fields are what make `keywords=mine` match
+`2019-mine-plan.pdf` and a project named "Red Mountain Mine" — `en.microsoft` strips stopword
+terms like `mine` at both index and query time, so on its own it matches neither.
 
 Only `chunks` declares a semantic configuration. Its name is derived as `<index>-semantic` rather
 than hard-coded, so a renamed index cannot point at a configuration it does not declare. `content`
@@ -53,7 +56,7 @@ retrievable.
 
 | Index | Searchable fields | Notes |
 |---|---|---|
-| `projects` | `name`, `displayName`, `description`, `proponent` | all `en.microsoft` |
+| `projects` | `name`, `displayName`, `description`, `proponent`, `nameTokens` | `nameTokens` uses the `filename` analyzer and is `retrievable: false`; the rest `en.microsoft` |
 | `documents` | `displayName`, `documentFileName`, `description`, `fileNameTokens` | `fileNameTokens` uses the `filename` analyzer and is `retrievable: false` |
 | `chunks` | `content` | seven fields in total; every field is `sortable: false` |
 
