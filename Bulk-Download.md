@@ -65,7 +65,7 @@ job produces is `partCount` on the status body — see Part splitting below.
   "errors": ["<id>\t<name>\tnot available"],
   "bytes": 104857600,
   "parts": [
-    { "n": 1, "url": "https://...", "bytes": 104857600, "count": 41, "expiresIn": 300, "fileName": "epic-documents-6f1c...-part1.zip" }
+    { "n": 1, "url": "https://...", "bytes": 104857600, "count": 41, "expiresIn": 300, "fileName": "EPIC documents - Site C Clean Energy.zip" }
   ]
 }
 ```
@@ -136,6 +136,11 @@ releasing the slot of a job left `running`, so no job frees a slot twice.
 
 ## Zip layout
 
+- Zip file name: `EPIC documents - <project name>.zip` when every document in the job comes from one
+  project, `EPIC documents - <N> projects.zip` when it spans several. A job built as more than one
+  part adds ` (part <n> of <partCount>)` before the extension. The name is baked into the presigned
+  URL as its content-disposition; the storage key is unrelated to it. A job whose single project has
+  no name this caller may see is named `EPIC documents.zip`.
 - One folder per project inside the zip, named from the project's `name`. A document whose project
   cannot be resolved goes in `unknown-project/`.
 - File name: the document row goes through the same field redactor as any other document read
