@@ -18,12 +18,11 @@ snapshot is invisible to DEMI, and DEMI serves eagle-public's test search. The r
 so the symptom is absence rather than error: a project created after the snapshot never appears, and
 nothing logs that it is missing.
 
-The namespace holding epictrack-api is recorded as `c8b80a` in one place and `c72cba` in another, and
-DNS cannot settle it. `*.apps.silver.devops.gov.bc.ca` is a wildcard, so every candidate hostname
-resolves to the router (142.34.194.118) and answers `503` whether or not a route exists behind it —
-`eagle-track-test`, `epictrack-api-test` and `track-test` all behave that way (measured 2026-08-24).
-`track.eao.gov.bc.ca` and `epictrack.eao.gov.bc.ca` do not resolve. Someone who knows where Track
-runs has to answer this; probing harder will not.
+Track runs in the Gold namespaces `c8b80a-{dev,test,prod}`; the API is
+`https://epictrack-api-c8b80a-<env>.apps.gold.devops.gov.bc.ca`, and `/ops/healthz` is the
+unauthenticated liveness path (every `/api/v1` route answers 500, not 401, to a missing or bad
+token). `c72cba-*` holds a dormant clone whose DeploymentConfigs sit at 0 replicas; its hostnames
+resolve to the wildcard router and answer 503.
 
 ## Decision
 
