@@ -52,7 +52,7 @@ role, enforced by a test); and a `compliance` API key is mintable only by a call
 holds `compliance` (`POST /admin/api-keys` answers 400 otherwise).
 
 Release is the only exit: the body carries `caseNumber` and `decision`, the record lands at
-level 1 (`team`), and the C&E-lead notification is logged until a send path exists. Pulling a
+level 1 (`team`), and the audit row is the record of the release. Pulling a
 record back from level 4 is separate: `sysadmin`-only, audited, incident response via the
 takedown runbook.
 
@@ -162,9 +162,9 @@ nest. Grant and revoke are `POST /api/credentials` and `POST /api/credentials/re
 | `grantedBy`, `grantedAt`, `revokedAt` | Audit fields |
 | `batchId`, `note` | Grouping, free text for bulk grant/revoke |
 
-A grant refuses a missing or past `end`, levels 0 or 4, and more than 200 scope ids. Auto-revoke
-on project close (`revokeForProject`) exists but nothing calls it until the Track feed is live;
-the 7-day expiry notice has no send path yet.
+A grant refuses a missing or past `end`, levels 0 or 4, and more than 200 scope ids. The nightly
+Track sync revokes or narrows grants over closed projects (`revokeForProject`). Expiry is visible,
+not mailed: the holder sees `end` on `GET /api/me`, the grantor on `GET /api/credentials`.
 
 Credentials do not touch the field plane: a credential holder's own resolved level still governs
 which fields they see.
