@@ -64,6 +64,8 @@ and let policy wire DNS. See [[BC-Gov-Azure-Landing-Zone]].
 | `CORS_ORIGIN` | the Front Door endpoint hostname. Empty fails closed, so the frontend breaks in one visible request |
 | `APIM_GATEWAY_SECRET` | Key Vault reference to `gateway-secret`. Empty is the off switch — the API ignores the gateway headers |
 | `SUMMARY_ENABLED`, `FOUNDRY_*` | the summariser, on in test |
+| `AUDIT_WORKSPACE_CUSTOMER_ID`, `APP_LOGS_WORKSPACE_CUSTOMER_ID` | `demi-audit-test`, `demi-logs-test` workspace ids. Back `/admin/audit`, `/admin/analytics`; empty answers 503 |
+| `COST_SCOPE`, `BUDGET_NAME` | `c4b0a8-test-rg` resource id, `demi-budget-test`. Back `/admin/cost`; empty `COST_SCOPE` answers 503, empty `BUDGET_NAME` drops `budget` from the response |
 
 No `ENABLE_ORYX_BUILD` or `WEBSITE_RUN_FROM_PACKAGE`: Flex takes its runtime from
 `functionAppConfig.runtime` and rejects those, unlike the App Service settings a legacy app needs.
@@ -182,10 +184,13 @@ creates no `Microsoft.Fabric/capacities` resource, so the policy never applied t
 Checking the licence list directly is also blocked: conditional access rejects the Azure CLI from an
 unmanaged device, so `az rest` against Microsoft Graph fails whatever scope is requested.
 
-The consequence for dashboards: anything portal-based (Azure Workbooks, Log Analytics) needs every
-viewer to have Azure portal access plus Log Analytics Reader on the workspace. That works for the
-dev team and not for EAO staff at large. Swapping the visualisation layer changes no query, no table
-and no ingest path.
+The consequence for a portal-based dashboard: every viewer needs portal access plus Log Analytics
+Reader on the workspace, which does not scale to EAO staff at large. Audit, usage and cost avoid
+that gate: `demi-identity-<env>` holds Log Analytics Reader on `demi-audit-<env>`/`demi-logs-<env>`
+and Cost Management Reader on the resource group, so `demi-api` answers `/admin/audit`,
+`/admin/analytics` and `/admin/cost` on its own credential — the admin panel's Audit log, Site
+analytics and Azure spend screens, no portal access needed. [[Azure-Environments]],
+[[ADR-008-Audit-and-Usage-Analytics-Store]].
 
 ## See also
 

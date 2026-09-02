@@ -45,7 +45,7 @@ same shape as test.
 | API gateway | `demi-apim-prod` | API Management Consumption, gateway `https://demi-apim-prod.azure-api.net`, fronts `demi-api-fc-prod`. Same two-API, product and subscription shape as `demi-apim-test` — see [[Environment-Reality-and-Operational-Gotchas]] |
 | Key Vault | `demi-kv-prod` | Holds `apim-gateway-secret`; private endpoint `pe-demi-kv-prod` in `c4b0a8-prod-cond-ext-pe-subnet` |
 | Search | `demi-search-prod` | AI Search Basic, one replica, one partition, keyless, `publicNetworkAccess: Disabled` |
-| Identity | `demi-identity-prod` | UAMI; holds Search Index Data Contributor on `demi-search-prod`, and its client id is the API's `AZURE_CLIENT_ID` |
+| Identity | `demi-identity-prod` | UAMI; holds Search Index Data Contributor on `demi-search-prod`, Log Analytics Reader on `demi-audit-prod` and `demi-logs-prod`, Cost Management Reader on `rg-demi-prod`, and its client id is the API's `AZURE_CLIENT_ID`. Same grants on `demi-identity-test`, scoped to `c4b0a8-test-rg` |
 | Private endpoints | `pe-cosmos-nosql-prod`, `pe-demi-search-prod`, `pe-demi-kv-prod` | All in `c4b0a8-prod-cond-ext-pe-subnet` |
 | Logging | `demi-logs-prod`, `demi-insights-prod`, `demi-audit-prod`, `demi-audit-dcr-prod` | Log Analytics, App Insights, audit workspace and its data collection rule |
 | Alerts / budget | `demi-alerts-prod`, `demi-budget-prod` | Action group; monthly budget 400 CAD. Alert `demi-reconcile-drift-prod` and webtest `demi-search-availability-prod` fire into the action group |
@@ -182,7 +182,12 @@ budget blocks spend.
 
 ### Reading the cost
 
-Use Cost Management directly:
+`GET /api/admin/cost` on `demi-api` runs the same Cost Management query on `demi-identity-<env>`'s
+own credential, month to date, scoped to the resource group, cached one hour per API instance. This
+is the path for a caller with a DEMI admin role and no Azure portal access — the admin panel's Azure
+spend screen. `budget` in the response is `null` when `BUDGET_NAME` is unset.
+
+To query Cost Management directly instead:
 
 ```
 az rest --method post \
