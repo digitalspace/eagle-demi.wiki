@@ -202,7 +202,8 @@ see [[Azure-Environments]].
 `GET /admin/audit`, `GET /admin/analytics` and `GET /admin/cost` on `demi-api` answer under a
 `sysadmin`, `staff` or `demi-admin` role — no Azure portal access needed. The DEMI admin panel's
 Audit log, Site analytics and Azure spend screens call these. Each answers 503 while its app
-setting is empty; see [[Environment-Reality-and-Operational-Gotchas]] for the settings and
+setting is empty, and `/admin/cost` also answers 503 while Azure rate-limits the query and no
+cached figure exists; see [[Environment-Reality-and-Operational-Gotchas]] for the settings and
 [[ADR-008-Audit-and-Usage-Analytics-Store]] for what each table holds. `GET /admin/cost` caches one
 hour per API instance, so a spend change can take up to an hour to show.
 
