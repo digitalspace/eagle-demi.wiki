@@ -23,14 +23,15 @@ to `bulk-downloads-poison`. Each retry re-runs the job from `queued` state, so m
 failures (an object-store blip) self-heal before reaching the poison queue.
 
 1. The `demi-bulk-download-failed-<env>` alert fires when it does reach it — the job row is already
-   `failed` and the requester already sees that status.
+   `failed`, the requester already sees that status, and the job's in-flight quota slot is back.
 2. Read the poison message body: it is the bare job id (`messageEncoding: "none"` — do not base64
    decode it).
 3. Read the job row (`GET /api/bulk-downloads/{id}` or a Cosmos point read on `bulkDownloads`) for
    `error`, the message the worker logged before it last threw.
 4. To retry: either copy the message text back onto the `bulk-downloads` queue (same job id, same
    row, resumes from `queued`), or have the requester `POST /api/bulk-downloads` again with the same
-   `documentIds` to get a fresh job id.
+   `documentIds` to get a fresh job id. A requeued job holds no quota slot, and the `slotReleasedAt`
+   on its row stops the retry releasing one a second time.
 5. Delete the poison message once retried, so it does not re-fire the alert on the next poison-queue
    sweep.
 

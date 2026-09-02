@@ -32,10 +32,13 @@ number asked for.
   "id": "6f1c4b9e-0d2a-4d9d-9c3e-1f5f9a2b7c40",
   "status": "queued",
   "documentCount": 42,
-  "partCount": 1,
+  "estimatedPartCount": 1,
   "statusUrl": "/api/bulk-downloads/6f1c4b9e-0d2a-4d9d-9c3e-1f5f9a2b7c40"
 }
 ```
+
+`estimatedPartCount` is a guess made from the sizes on the document rows. The count of parts the
+job produces is `partCount` on the status body — see Part splitting below.
 
 ### Error responses
 
@@ -67,8 +70,9 @@ number asked for.
 }
 ```
 
-`parts` is present only when `status` is `ready`. `errors` on the status body is capped at 100
-entries; the full list ships as `errors.txt` inside the last zip part.
+`parts` is present only when `status` is `ready`, and `partCount` is 0 until then — it counts the
+parts the worker built. `errors` on the status body is capped at 100 entries; the full list ships as
+`errors.txt` inside the last zip part.
 
 The job id is the capability. Anyone holding it can poll an anonymous job. A job made by an
 authenticated caller answers only that caller — a mismatch is 404, never 403, so a foreign or
@@ -125,6 +129,12 @@ All thirteen are `src/config.js` app settings, plumbed through
 on a value that is not a whole non-negative number, so a typo in an app setting fails the deploy
 rather than silently removing the limit.
 
+A request takes an in-flight slot when it clears the quota check and gives it back exactly once: on
+a refusal, on a server error, when the job is `ready`, or when its last delivery fails. A failure
+with a retry left keeps the slot, because that job is still going to run. The worker stamps
+`slotReleasedAt` on the job row when it releases, and the cleanup sweep reads that field before
+releasing the slot of a job left `running`, so no job frees a slot twice.
+
 ## Zip layout
 
 - One folder per project inside the zip, named from the project's `name`. A document whose project
@@ -152,12 +162,16 @@ rather than silently removing the limit.
 
 ## Part splitting
 
-Parts are packed greedily, in the order the caller submitted the ids: keep adding documents to the
-current part until the next one would push it over `BULK_MAX_BYTES`, then start a new part. A
-single document over the cap becomes its own part rather than being refused. The controller and the
-worker both pack through the same function (`packParts` in
-`src/controllers/nosql/bulk-download.js`), so the `partCount` a caller polls against is the count of
-parts it will actually get.
+The worker packs parts while it streams, in the order the caller submitted the ids. Before adding
+the next document it starts a new part if the current one has already written `BULK_MAX_BYTES`, or
+if that document's recorded `fileSize` would carry it over. A document bigger than the cap gets a
+part of its own rather than a refusal. Documents with no recorded size pack together like any
+other: the bytes the archive has written, not the sizes on the rows, are what close a part.
+`errors.txt` goes into the last part built.
+
+`estimatedPartCount` on the 202 comes from a size-only pack (`packParts` in
+`src/jobs/pack-parts.js`), which counts a missing `fileSize` as nothing, so it is an estimate and
+named as one. `partCount` on the status body is what the worker actually built.
 
 ## Access rules
 
@@ -168,8 +182,10 @@ parts it will actually get.
   the worker never passes a compartment and never uses `systemAccess()`.
 - Roles in the snapshot are frozen at submit time on purpose — that is the selection the caller
   asked for. Credentials are different: before running, the worker re-checks each credential in the
-  snapshot against the live registry and drops any that have since been revoked or expired. This
-  only narrows the snapshot, never widens it.
+  snapshot against the live registry and drops any that have since been revoked or expired. The
+  re-check covers every party the request loaded grants for — the caller's subject, their API key
+  id, and each realm group they belong to, stored on the job row as `parties` — so a grant held by
+  a group survives it. This only narrows the snapshot, never widens it.
 - An anonymous job is pure bearer: whoever holds the job id can poll it. An authenticated job binds
   to the caller's key id, subject, or username at submit time; anyone else polling it gets 404.
 - The per-requester quota (`BULK_MAX_PENDING`, `BULK_MAX_PER_DAY`) keys on the same identity: an API
