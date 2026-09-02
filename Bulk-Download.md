@@ -188,12 +188,22 @@ named as one. `partCount` on the status body is what the worker actually built.
 - An anonymous job is pure bearer: whoever holds the job id can poll it. An authenticated job binds
   to the caller's key id, subject, or username at submit time; anyone else polling it gets 404.
 - The per-requester quota (`BULK_MAX_PENDING`, `BULK_MAX_PER_DAY`) keys on the same identity: an API
-  key id or signed-in subject when present, otherwise the caller's IP address. Behind APIM the last
-  `X-Forwarded-For` hop is APIM itself, which would make every public caller share one quota bucket;
-  APIM asserts the address it saw as `X-Client-Ip` on every request, and that header is trusted only
-  when the request also carries the gateway secret APIM sets alongside it
-  (`azure/modules/apim.bicep`). A request that reaches the app directly, bypassing APIM, cannot
-  present that secret and falls back to `X-Forwarded-For`.
+  key id or signed-in subject when present, otherwise the caller's IP address
+  (`src/utils/caller-ip.js`). Behind APIM the last `X-Forwarded-For` hop is APIM itself, which would
+  make every public caller share one quota bucket. APIM asserts the address it saw as `X-Client-Ip`
+  on every request, trusted only when the request also carries the gateway secret APIM sets
+  alongside it (`azure/modules/apim.bicep`).
+  - When the asserted `X-Client-Ip` is itself the OpenShift rproxy that fronts eagle-public
+    (`TRUSTED_PROXY_IPS`, comma-separated addresses or CIDRs), every eagle-public visitor would
+    still share one bucket. In that case the key is the rightmost `X-Forwarded-For` hop that is
+    *not* a trusted proxy — the browser's own address, not the rproxy's. Everything left of that
+    hop is caller-supplied and never trusted.
+  - When the asserted `X-Client-Ip` is not a trusted proxy, that address is the key directly.
+  - A request that reaches the app directly, bypassing APIM, cannot present the gateway secret and
+    falls back to the last `X-Forwarded-For` hop the platform itself appended.
+  - To measure the address to add to `TRUSTED_PROXY_IPS` in an environment, read the egress address
+    of the OpenShift rproxy pod for that environment (`eagle-api`'s outbound IP), or the pod
+    network CIDR if the egress address is not stable.
 
 ## Infrastructure
 

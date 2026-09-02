@@ -16,6 +16,51 @@ behaviour: [[Bulk-Download]].
 4. Confirm `BULK_DOWNLOADS_QUEUE` and `BULK_CLEANUP_SCHEDULE` app settings landed on
    `demi-api-fc-<env>` and that `POST /api/bulk-downloads` with two ids answers 202 rather than 503.
 
+## Set `TRUSTED_PROXY_IPS` per environment
+
+The anonymous bulk-download quota keys on caller IP (see [[Bulk-Download]] Access rules). Without
+this setting, every eagle-public visitor in an environment behind the OpenShift rproxy shares one
+quota bucket.
+
+1. Find the egress address (or pod network CIDR) of the OpenShift rproxy that fronts eagle-public in
+   the target environment — the address APIM will see asserted as `X-Client-Ip` for every
+   eagle-public request.
+2. Set `TRUSTED_PROXY_IPS` in the environment's `.bicepparam` file (`azure/main.test.bicepparam` or
+   `azure/main.prod.bicepparam`) to that address. A comma-separated list accepts several addresses;
+   an entry with a `/` is read as a CIDR (`10.0.0.0/8` for an in-cluster router hop), anything else
+   as an exact match.
+3. Run `scripts/deploy-infra.sh <env> --live` by hand.
+4. Confirm `TRUSTED_PROXY_IPS` landed on `demi-api-fc-<env>` app settings.
+5. From an eagle-public browser session, start two anonymous bulk-download jobs and confirm they
+   count against the same quota bucket, not two — the earlier one should count toward
+   `BULK_MAX_PENDING`.
+
+Leaving `TRUSTED_PROXY_IPS` empty is not a security hole: the quota key falls back to the rproxy's
+own address for every caller, which only makes the shared bucket wider, never removes the check.
+
+## Natural sort rollout
+
+`sortBy=displayName` on `GET /api/documents` orders by `displayNameSort`, a zero-padded copy of
+`displayName` computed by `src/helpers/natural-sort.js` (see [[Search-Index-Reference]]). Rolling
+the field into an environment that predates it takes four steps, in order:
+
+1. **Index PUT.** Apply the `documents` index definition carrying the `displayNameSort` field
+   (`azure/search/indexes/documents.json`) with `src/scripts/apply-search-definitions.js`. The
+   script widens a live index in place; it never refuses this change because it only adds a field.
+2. **Data source PUT.** Confirm the `demi-documents-ds` data source `SELECT` already returns
+   `displayNameSort` — `src/scripts/put-search-datasources.js` if not. Skipping this step leaves the
+   new index field permanently null: the indexer can only forward what the data source selects.
+3. **Backfill.** Run `node src/scripts/backfill-display-name-sort.js` (dry run by default, `--live`
+   to write) to stamp `displayNameSort` onto every document row written before the four write sites
+   started computing it. Cosmos is private-endpoint-only and keyless, so a live run executes on the
+   devbox (`demi-devbox-<env>`) via `demi-run` — see the root `README.md` "Running anything against
+   the database".
+4. **Indexer catch-up.** No manual indexer run is needed: a Patch operation moves a document row's
+   `_ts`, so the `documents-indexer`'s `PT5M` schedule re-pulls every patched row on its own.
+
+Doing this out of order leaves `sortBy=displayName` ordering on a null field for whichever rows
+have not yet passed through the step already done — the app never errors, it just orders wrong.
+
 ## Poison-queue runbook
 
 A job's worker retries up to `maxDequeueCount` (3) times before the storage queue moves the message

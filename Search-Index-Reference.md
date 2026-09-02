@@ -58,6 +58,7 @@ retrievable.
 |---|---|---|
 | `projects` | `name`, `displayName`, `description`, `proponent`, `nameTokens` | `nameTokens` uses the `filename` analyzer and is `retrievable: false`; the rest `en.microsoft` |
 | `documents` | `displayName`, `documentFileName`, `description`, `fileNameTokens` | `fileNameTokens` uses the `filename` analyzer and is `retrievable: false` |
+| `documents` sort key | `displayNameSort` | not searchable, `sortable: true`. Zero-padded copy of `displayName` (`src/helpers/natural-sort.js`); `sortBy=displayName` on `GET /api/documents` redirects to it (`SORT_KEYS` in `src/search/eagle-query.js`) because `$orderby` on a plain string field is codepoint order and puts "Item 10" ahead of "Item 2" |
 | `chunks` | `content` | seven fields in total; every field is `sortable: false` |
 
 Every name in a `searchFields` or `select` list must exist in the index. A stray one is a 400 on
@@ -111,3 +112,5 @@ value is matched as sent; Track can add a type without asking us.
 - [[Search-Query-Construction]] — what the query layer does with these fields
 - [[Architecture]] — containers and the ACL model
 - [[Environment-Reality-and-Operational-Gotchas]] — indexer and data source gotchas in the estates
+- [[Bulk-Download-Operations]] — rolling `displayNameSort` into an environment: index PUT, data
+  source PUT, backfill, indexer catch-up

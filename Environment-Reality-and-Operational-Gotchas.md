@@ -110,6 +110,15 @@ directly with its own `X-Api-Key` header, not an APIM subscription key. `DEMI_AP
 Flex app in both environments — `https://demi-api-fc-prod.azurewebsites.net` in prod,
 `https://demi-api-fc-test.azurewebsites.net` in test.
 
+### Caller IP always reads from the right, never the left
+
+`src/utils/caller-ip.js` (bulk-download quota key, request log, audit trail) walks `X-Forwarded-For`
+from the rightmost hop, never takes the first entry. A caller can prepend any value it wants to that
+header, so the first hop is spoofable and never trustworthy as an identity key; only the hop each
+proxy in the chain itself appended is trustworthy, and each proxy appends to the end. See
+[[Bulk-Download]] Access rules for the full derivation, including the `TRUSTED_PROXY_IPS` case where
+the OpenShift rproxy in front of eagle-public is itself skipped.
+
 ## Two ceilings accepted on purpose
 
 Neither is a bug and neither has a fix on the current SKUs.
