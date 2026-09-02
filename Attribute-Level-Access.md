@@ -99,6 +99,10 @@ unknown entity throws rather than returning an unfiltered record. On writes,
 `refusedWriteKeys(entity, changes, access, existing)` rejects body keys the caller can't currently
 see, plus `vis` itself at every level.
 
+## `POST /api/access/simulate`
+
+Authenticated. Describes a hypothetical caller (`roles`, `identityProvider`, `teams`, `projectScope`, one `credential`) and returns what the engine decides for it: the `/api/me` fields, each ladder level's readability with the arm that grants it (`role`, `team`, `credential`) and its `read[]` tokens, and both field catalogs with `defaultVis`, `maxVis`, predicate and visibility. Reads no data and grants nothing. The demo frontend's Access Model screen renders this answer instead of holding its own copy of the rules.
+
 ## `GET /api/me`
 
 Unauthenticated, like `/api/config`. Returns the caller's resolved access:
