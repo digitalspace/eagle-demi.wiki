@@ -37,16 +37,24 @@ sole caller that resolves to level 0; no human role does.
 ## Level 0: sealed compartment
 
 Outside the ladder. A level-0 record carries `read: ['compliance']` and stays in its ordinary
-Cosmos container — no encryption, no separate store. Only `compliance` matches that token. Every
-read predicate excludes compliance-only rows even for privileged callers and `systemAccess()`, so
-the seal holds only because the `ADMIN_API_KEY` break-glass never resolves `compliance`,
-exports/backups stay locked down, and (planned, Phase 5) `compliance` keys are mintable only by a
-`compliance` holder.
+Cosmos container — no encryption, no separate store. Every read predicate (`readClause`,
+`canRead`, `filterFor`) excludes compliance-only rows for every caller on the ordinary routes,
+privileged callers and `systemAccess()` included. Only the compartment routes read them:
+`POST /api/sealed`, `GET /api/sealed`, `GET /api/sealed/:id`, `GET /api/sealed/:id/download`
+and `POST /api/sealed/:id/release`, gated on the `compliance` role through their own guard chain
+(not `authMiddleware`, which refuses `compliance`), each call audited (`sealed.create`,
+`sealed.list`, `sealed.read`, `sealed.download`, `sealed.release`). Reads are audited here and
+nowhere else.
 
-Only `compliance` can release a record from level 0, to level 1 (`team`); the release must carry a
-case number and a decision, and notifies the C&E lead. Pulling a record back from level 4 is
-separate: `sysadmin`-only, audited, incident response (not a routine correction), via a takedown
-runbook.
+Three conditions keep the seal real: the `ADMIN_API_KEY` break-glass never resolves
+`compliance`; exports and backups stay locked down (no script under `src/scripts` may name the
+role, enforced by a test); and a `compliance` API key is mintable only by a caller that already
+holds `compliance` (`POST /admin/api-keys` answers 400 otherwise).
+
+Release is the only exit: the body carries `caseNumber` and `decision`, the record lands at
+level 1 (`team`), and the C&E-lead notification is logged until a send path exists. Pulling a
+record back from level 4 is separate: `sysadmin`-only, audited, incident response via the
+takedown runbook.
 
 ## Catalog
 
