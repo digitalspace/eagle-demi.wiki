@@ -84,8 +84,8 @@ unknown id looks the same either way.
 
 - `queued`: row saved, message on the queue.
 - `running`: worker dequeued the message and is streaming files. A `running` job whose worker has
-  not reported in over `BULK_STALE_RUNNING_MS` (default 1 hour, meant to match the queue's
-  visibility timeout) reads as `failed` on the next poll, even though the row itself is not patched
+  not reported in over the queue's visibility timeout (`host.json`
+  `extensions.queues.visibilityTimeout`, 1 hour) reads as `failed` on the next poll, even though the row itself is not patched
   by the poll. A worker that later dequeues the redelivered message reclaims that same stale row
   (a conditional replace keyed on the row's etag) and runs it again from scratch; whichever instance
   loses the race gets a conditional-write conflict and walks away.
@@ -118,7 +118,6 @@ Cosmos TTL (`defaultTtl: -1`, per-item `ttl`) deletes the job row itself after `
 | `BULK_MAX_PENDING` | 3 | Concurrent jobs (`queued` or `running`) per requester. No app rate limiter exists and APIM Consumption cannot key-limit an anonymous caller, so this is the abuse boundary for the feature. |
 | `BULK_MAX_PER_DAY` | 20 | Jobs one requester may start in a rolling 24 hours. `BULK_MAX_PENDING` alone bounds concurrency only — a caller who waits for each job to finish before starting the next could otherwise start an unlimited number. |
 | `BULK_MAX_JOB_AGE_MS` | 7200000 (2 hours) | How long a job may sit on the queue before the worker refuses it outright, marking it `failed` without running. The job's access snapshot is a copy of the caller's roles at submit time, and this is the ceiling on how stale that copy may be when it is acted on. |
-| `BULK_STALE_RUNNING_MS` | 3600000 (1 hour) | How long a `running` job may go unreported before a poll reports it as `failed` and a worker may reclaim and rerun it. Must match `host.json` `extensions.queues.visibilityTimeout` (`01:00:00`). |
 | `BULK_ZIP_RETENTION_DAYS` | 7 | Days a `ready` job's zip parts stay in object storage before the cleanup timer deletes them. |
 | `BULK_JOB_TTL_DAYS` | 30 | Days the Cosmos job row lives (`ttl`), always longer than the zip retention. |
 | `BULK_DOWNLOADS_QUEUE` | unset | Storage queue name. Empty means the feature is off: no worker registers, `POST` answers 503. |
