@@ -19,6 +19,8 @@
 - [Sync Architecture](Sync-Architecture) — how records get in
 - [Short Links](Short-Links) — `/s/{code}` redirect and `/api/links`
 - [User Data](User-Data) — saved map areas, preferences, `/me` routes
+- [Bulk Download](Bulk-Download) — `/api/bulk-downloads`, zip jobs
+- [Bulk Download: Operations](Bulk-Download-Operations) — enable, poison-queue runbook
 - [Connecting an Application to DEMI](Connecting-an-Application-to-DEMI)
 
 ### Azure

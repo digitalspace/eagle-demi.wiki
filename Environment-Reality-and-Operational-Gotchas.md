@@ -157,6 +157,12 @@ api-version split. The operational traps:
   query rather than in memory.
 - **The OpenShift `eagle-demi-api` pod crash-loops on its own unpaginated `/documents`.** Seed
   documents from `eagle-api` directly.
+- **The bulk-download queue trigger needs `messageEncoding: "none"` in `host.json`.** The producer
+  sends a bare job UUID as the message body; the default base64 encoding would hand the trigger a
+  decoded-then-re-decoded string that is not the id. See [[Bulk-Download]].
+- **`s3Key` has `maxVis: 0` in the document catalog.** Any read that is not `systemAccess()` gets it
+  redacted empty, including an admin-level API caller. Sampling `s3Key` through the API proves
+  nothing about what is actually stored — check Cosmos directly for that.
 
 ## Power BI and Fabric are licence-blocked
 
