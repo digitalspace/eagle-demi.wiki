@@ -31,7 +31,7 @@ On the eagle-api side the caller is `api/helpers/demiPush.js`, called from the p
 controllers on every write, publish and unpublish. It is **fire and forget**: nothing awaits it, so
 a DEMI outage never fails an Eagle write. It retries once on a network error or a 5xx, gives up on
 any 4xx, and logs the failure. It makes no call at all unless both `DEMI_API_BASE` and
-`DEMI_API_KEY` are set, which is how the push stays off in an environment that has no DEMI.
+`DEMI_APIM_KEY` are set, which is how the push stays off in an environment that has no DEMI.
 
 Document pushes also carry `labels`: the resolved `List` names for the record's `type`,
 `milestone`, `projectPhase` and `documentAuthorType` ObjectId references, so DEMI stores each label
