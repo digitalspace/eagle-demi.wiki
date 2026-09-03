@@ -96,12 +96,19 @@ Measured 2026-09-01 against the test corpus, ahead of shipping the caps in [[Bul
 The test bucket holds a copy of the prod bucket taken before ~2020-05, so documents posted after
 that date have a row and no file: the download 404s and a bulk-download part fails on them. Every
 `s3Key` exists in the prod bucket `ozwdez` on the same object-store host under the identical key
-with no prefix, so `src/scripts/backfill-objects.js` copies the missing ones across, server side.
+with no prefix, so `src/scripts/backfill-objects.js` copies the missing ones across.
 
 The script needs the MinIO settings, which are not in the devbox's app settings. Put them in
 `/home/demi/.minio-env` (`MINIO_HOST`, `MINIO_PORT`, `MINIO_USE_SSL`, `MINIO_ACCESS_KEY`,
 `MINIO_SECRET_KEY`, `MINIO_BUCKET_NAME`, `MINIO_KEY_PREFIX`, `MINIO_REGION`) and source it into the
 run.
+
+Add `SOURCE_MINIO_ACCESS_KEY` and `SOURCE_MINIO_SECRET_KEY` to the same file — plus
+`SOURCE_MINIO_HOST`, `SOURCE_MINIO_PORT` and `SOURCE_MINIO_USE_SSL` when the source bucket sits on
+another endpoint — when the target credentials are not authorized on the source bucket: with a
+source key set the script reads each object under that second credential and streams it into the
+target bucket, instead of asking the object store for a server-side copy. The probe and the
+progress line report which of the two runs, `transfer=stream` or `transfer=copy`.
 
 1. **Probe first.** One document's key is stat'd in both buckets. Exit 0 means the credentials can
    read the prod bucket; exit 1 means they cannot, and nothing else in this section will work.
