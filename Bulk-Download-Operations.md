@@ -91,6 +91,48 @@ Measured 2026-09-01 against the test corpus, ahead of shipping the caps in [[Bul
   docs, 6.74 GiB), 159 (1,261 docs, 5.62 GiB), 272 (2,158 docs, 5.14 GiB) — each packs into 5 parts
   or fewer and stays under the 20 GiB total-job cap, so the caps needed no adjustment.
 
+## Backfill missing objects on test
+
+The test bucket holds a copy of the prod bucket taken before ~2020-05, so documents posted after
+that date have a row and no file: the download 404s and a bulk-download part fails on them. Every
+`s3Key` exists in the prod bucket `ozwdez` on the same object-store host under the identical key
+with no prefix, so `src/scripts/backfill-objects.js` copies the missing ones across, server side.
+
+The script needs the MinIO settings, which are not in the devbox's app settings. Put them in
+`/home/demi/.minio-env` (`MINIO_HOST`, `MINIO_PORT`, `MINIO_USE_SSL`, `MINIO_ACCESS_KEY`,
+`MINIO_SECRET_KEY`, `MINIO_BUCKET_NAME`, `MINIO_KEY_PREFIX`, `MINIO_REGION`) and source it into the
+run.
+
+1. **Probe first.** One document's key is stat'd in both buckets. Exit 0 means the credentials can
+   read the prod bucket; exit 1 means they cannot, and nothing else in this section will work.
+
+   ```
+   sudo -u demi /usr/local/bin/demi-run 'cd /opt/eagle-demi && set -a && . /home/demi/.minio-env && set +a && node src/scripts/backfill-objects.js --probe'
+   ```
+
+2. **Dry run.** Without `--live` the script stats every key and counts the gap, writing nothing.
+   `planned` is how many objects a live run would copy. Add `--limit 200` for a quick trial.
+
+   ```
+   sudo -u demi /usr/local/bin/demi-run 'cd /opt/eagle-demi && set -a && . /home/demi/.minio-env && set +a && node src/scripts/backfill-objects.js --since 2020-01-01'
+   ```
+
+3. **Live run**, detached with a log file, since a full scan outlasts a single run-command
+   invocation:
+
+   ```
+   sudo -u demi /usr/local/bin/demi-run 'cd /opt/eagle-demi && set -a && . /home/demi/.minio-env && set +a && nohup node src/scripts/backfill-objects.js --since 2020-01-01 --live > /home/demi/backfill-objects.log 2>&1 &'
+   ```
+
+4. **Read the summary line** at the end of the log: `scanned`, `noKey`, `present`, `planned`,
+   `copied`, `missingInSource`, `failed`. `missingInSource` is a key absent from prod too, which no
+   re-run fixes. `failed` is anything else, with the first 20 keys logged; the exit code is
+   non-zero when it is not 0.
+
+Options: `--source-bucket` (default `ozwdez`), `--since` (default: every document), `--concurrency`
+(default 4), `--limit`. Re-running is safe: each key is stat'd in the target before it is copied, so
+a killed run picks up where it stopped.
+
 ## See also
 
 - [[Bulk-Download]] — request/response shapes, caps, job lifecycle, access rules
