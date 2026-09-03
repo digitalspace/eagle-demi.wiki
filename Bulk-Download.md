@@ -1,7 +1,8 @@
 # Bulk document download
 
 `POST /api/bulk-downloads` zips many documents into one download. One id is a direct presigned
-download, never a job. Two or more start a queue-worked job the caller polls until it is `ready`.
+download, never a job. Two or more start a queue-worked job the caller polls until it is `ready`,
+or stops with `DELETE /api/bulk-downloads/{id}`.
 
 ## Request
 
@@ -78,9 +79,34 @@ The job id is the capability. Anyone holding it can poll an anonymous job. A job
 authenticated caller answers only that caller — a mismatch is 404, never 403, so a foreign or
 unknown id looks the same either way.
 
+## Cancelling
+
+`DELETE /api/bulk-downloads/{id}` → `204`, no body. Same capability rule as polling: whoever may
+poll a job may cancel it, and anything else is 404.
+
+A job still `queued`, `running` or `failed` becomes `cancelled`, and the worker deletes the zip
+parts it had already written. `failed` is included because the queue redelivers such a job and the
+worker re-runs it on purpose — otherwise the build would resume up to a visibility timeout after
+the cancel. The in-flight slot goes back if the job was still holding it. A job that already
+reached `ready`, `expired` or `cancelled` is left as it is and answered `204` all the same, so a
+client that cancels twice, or cancels a job that finished a second earlier, needs no special case.
+
+The status flip is a conditional patch on the job row: whichever writer takes the row out of a live
+status owns the outcome. That is what stops a cancel arriving as the worker finishes
+from overwriting `ready`, or from freeing the requester's slot a second time — the loser writes
+nothing and releases nothing.
+
+The worker checks the row for a cancellation between parts and every 20 documents inside a part, so
+a cancel takes effect within a few files rather than at the end of a 2 GiB part. When it sees one it
+closes the archive it had open, finishes the upload rather than abandoning the stream, deletes every
+part it wrote for the job, logs `[bulk] job cancelled <id>` and stops. It does not retry and does
+not poison the message. A worker that died before it got that far leaves its parts to the cleanup
+timer, which sweeps cancelled jobs on the same schedule as ready ones.
+
 ## Job lifecycle
 
-`queued` → `running` → `ready` or `failed` → `expired`.
+`queued` → `running` → `ready`, `failed` or `cancelled`. A `ready` or `failed` job becomes
+`expired` when the cleanup timer deletes its zip parts.
 
 - `queued`: row saved, message on the queue.
 - `running`: worker dequeued the message and is streaming files. A `running` job whose worker has
@@ -95,6 +121,10 @@ unknown id looks the same either way.
   retried up to `maxDequeueCount` (3) before it lands on the poison queue; a retry re-runs a `failed`
   job from scratch on purpose, so a transient object-store outage is self-healing. An expired job is
   not retried.
+- `cancelled`: the caller stopped the job with `DELETE`. Terminal — nothing writes over it, the
+  cleanup timer included: a swept cancelled row keeps its status and only loses the `parts` it
+  named, which is also what takes it out of the sweep's query. The worker deletes those parts when it stops, and the sweep deletes whatever a worker that
+  died first left behind. The row itself goes when its TTL runs out.
 - `expired`: the cleanup timer deleted the zip parts past retention. The job row survives past this
   point so a poll answers `expired` rather than a 404 that reads as "never existed".
 
@@ -118,7 +148,7 @@ Cosmos TTL (`defaultTtl: -1`, per-item `ttl`) deletes the job row itself after `
 | `BULK_MAX_PENDING` | 3 | Concurrent jobs (`queued` or `running`) per requester. No app rate limiter exists and APIM Consumption cannot key-limit an anonymous caller, so this is the abuse boundary for the feature. |
 | `BULK_MAX_PER_DAY` | 20 | Jobs one requester may start in a rolling 24 hours. `BULK_MAX_PENDING` alone bounds concurrency only — a caller who waits for each job to finish before starting the next could otherwise start an unlimited number. |
 | `BULK_MAX_JOB_AGE_MS` | 7200000 (2 hours) | How long a job may sit on the queue before the worker refuses it outright, marking it `failed` without running. The job's access snapshot is a copy of the caller's roles at submit time, and this is the ceiling on how stale that copy may be when it is acted on. |
-| `BULK_ZIP_RETENTION_DAYS` | 7 | Days a `ready` job's zip parts stay in object storage before the cleanup timer deletes them. |
+| `BULK_ZIP_RETENTION_DAYS` | 7 | Days a `ready`, `failed` or `cancelled` job's zip parts stay in object storage before the cleanup timer deletes them. |
 | `BULK_JOB_TTL_DAYS` | 30 | Days the Cosmos job row lives (`ttl`), always longer than the zip retention. |
 | `BULK_DOWNLOADS_QUEUE` | unset | Storage queue name. Empty means the feature is off: no worker registers, `POST` answers 503. |
 | `BULK_CLEANUP_SCHEDULE` | unset | NCRONTAB for the cleanup timer. Empty AND `BULK_DOWNLOADS_QUEUE` set defaults the schedule to `0 30 3 * * *`; empty with no queue set registers no timer. |
@@ -129,10 +159,12 @@ on a value that is not a whole non-negative number, so a typo in an app setting 
 rather than silently removing the limit.
 
 A request takes an in-flight slot when it clears the quota check and gives it back exactly once: on
-a refusal, on a server error, when the job is `ready`, or when its last delivery fails. A failure
-with a retry left keeps the slot, because that job is still going to run. The worker stamps
-`slotReleasedAt` on the job row when it releases, and the cleanup sweep reads that field before
-releasing the slot of a job left `running`, so no job frees a slot twice.
+a refusal, on a server error, when the job is `ready`, when it is cancelled, or when its last
+delivery fails. A failure with a retry left keeps the slot, because that job is still going to run.
+
+`slotReleasedAt` on the job row is what stops a job freeing a slot twice: the worker, a cancel and
+the cleanup sweep each write that stamp under a condition only one of them can satisfy, and only
+the writer that lands it touches the counter.
 
 ## Zip layout
 
@@ -235,8 +267,8 @@ download the job.
 
 ## Client guidance
 
-- Poll `GET /api/bulk-downloads/{id}` every few seconds until `status` is `ready`, `failed`, or
-  `expired`.
+- Poll `GET /api/bulk-downloads/{id}` every few seconds until `status` is `ready`, `failed`,
+  `expired` or `cancelled`.
 - Trigger each part's download with same-tab navigation (`location.assign(url)`, or a synthetic
   `<a>` click without `target=_blank`) — not `window.open`, which needs a user gesture Safari blocks
   on an async response. The presigned URL carries `Content-Disposition: attachment` already, so this
@@ -244,7 +276,7 @@ download the job.
 - More than one part fires the browser's "allow multiple downloads" prompt once; fire the URLs
   sequentially.
 - Keep the job id in `localStorage` and resume polling on page reload — closing the tab does not
-  cancel the job, only the caller's ability to notice it finished.
+  cancel the job, only the caller's ability to notice it finished. `DELETE` is the only cancel.
 
 ## See also
 
