@@ -27,6 +27,8 @@
 
 - [Azure Environments](Azure-Environments)
 - [Operating DEMI in Azure](Operating-DEMI-in-Azure) — deploy, verify, probe
+- [CI Workflows](CI-Workflows) — every GitHub Actions workflow, trigger, identity, roles
+- [Release Process](Release-Process) — cutting, tagging, shipping and rolling back a version
 - [BC Gov Landing Zone](BC-Gov-Azure-Landing-Zone)
 
 ### Domain

@@ -1,0 +1,246 @@
+# CI Workflows
+
+Reference for every GitHub Actions workflow that touches `digitalspace/eagle-demi` and
+`digitalspace/eagle-demi-admin`. How to deploy by hand, verify a deploy, and what each script does
+at the Azure end is [[Operating-DEMI-in-Azure]]. How a version number gets cut and shipped is
+[[Release-Process]].
+
+## Workflows
+
+| Workflow | File | Trigger | Concurrency group |
+|---|---|---|---|
+| PR Validation | `pr.yaml` | `pull_request` → `main` | `pr-<PR number>`, cancels in progress |
+| Deploy DEMI API to Azure staging | `azure-deploy-staging-api.yaml` | push to `main` under API paths, or `workflow_dispatch` | `deploy-azure-staging-api`, queues |
+| Deploy DEMI Frontend to Azure staging | `azure-deploy-staging-frontend.yaml` | push to `main` under `frontend/**`, or `workflow_dispatch` | `deploy-azure-staging-frontend`, queues |
+| Deploy DEMI to Azure production | `azure-deploy-prod.yaml` | `workflow_dispatch` with a `vX.Y.Z` tag | `deploy-azure-prod`, queues |
+| Tag and draft release | `draft-release.yaml` | push to `main`, or `workflow_dispatch` | `draft-release`, queues |
+| CodeQL Advanced | `codeql.yml` | `pull_request` → `main`, weekly (`25 1 * * 0` UTC) | `codeql-<ref>`, cancels in progress |
+| PR checks (eagle-demi-admin) | `pr.yaml` | `pull_request` → `main` | `pr-<PR number>`, cancels in progress |
+| Deploy to Azure test (eagle-demi-admin) | `deploy-test.yaml` | push to `main` under app source paths, or `workflow_dispatch` | `deploy-azure-test`, queues |
+
+The two staging deploys and CodeQL share a repository but not a workflow: an Angular-only change
+under `frontend/**` never touches the Flex app, and an API change never re-publishes the bundle.
+Each declares its own concurrency group so the two cannot block each other.
+
+## PR Validation
+
+Runs on every pull request against `main`. Three jobs, all read-only (`permissions: contents:
+read` at the workflow level, so a PR from Dependabot or a fork keeps the same token scope as one
+from a maintainer):
+
+- **Test & Lint API** — `yarn lint`, `yarn test`, then the extractor's own Python suite
+  (`extractor/test_extract.py`), which checks `decide()` against `extraction-host/worker.py` over
+  3,000 generated inputs. Node 22 (the Flex host's runtime), Python 3.11, `requests==2.34.2` pinned
+  for the extractor test dependency.
+- **Test & Build Frontend** — `yarn --cwd frontend lint`, `test --no-watch`, `build`. Node 24.
+- **Validate Bicep Template** — `az bicep build` on `main.bicep` and `modules/extractor.bicep`
+  (no Azure login: compiles locally, and login is deliberately absent so this job cannot deploy
+  anything even by mistake), then `az bicep build-params` on both `main.test.bicepparam` and
+  `main.prod.bicepparam` with seven placeholder secrets (`MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`,
+  `ADMIN_API_KEY`, `DOCLING_API_KEY`, `TRACK_CLIENT_SECRET`, `ROLE_SYNC_CLIENT_SECRET`,
+  `DEVBOX_SSH_PUBLIC_KEY`). Those seven params call `readEnvironmentVariable` with no default, so
+  an unset one fails compilation (`BCP427`) rather than silently resolving to an empty string — see
+  the what-if gotcha in [[Operating-DEMI-in-Azure]]. CI supplies obviously-fake values only to prove
+  the rest of the param file still resolves; this job has no Azure login and reaches nothing.
+
+## Deploy DEMI API to Azure staging
+
+Deploys `src/**`, `api/**`, `index.js`, `host.json`, `package.json`, `yarn.lock` and
+`frontend/public/assets/geojson/**` (the boundary seeder reads the GeoJSON at runtime, so that one
+path under `frontend/` belongs to the API package and fires this workflow too) to the Flex
+Consumption app `demi-api-fc-test`. Node 22.
+
+1. Checkout at `fetch-depth: 0` — `BUILD_ID` comes from `git describe --tags`, which needs full
+   tag ancestry.
+2. `yarn install --immutable`.
+3. `azure/login@v3` as `demi-cicd-test`.
+4. `yarn workspaces focus --production` — drops dev dependencies from the package before it is
+   built; the Flex extract phase is paid per file, and nothing after this step needs them.
+5. `python3 scripts/package-api.py . /tmp/api-flex.zip`, then
+   `az functionapp deployment source config-zip`.
+6. `scripts/wait-for-function.sh <resource group> demi-api-fc-test api` — polls
+   `az functionapp function list` for the `api` route, up to 10 times at 20-second intervals, and
+   exits 1 on timeout.
+7. Smoke test: `curl -fsS --retry 3 --retry-delay 5` against `https://<default hostname>/health`.
+   `/health` needs no auth and sits outside `/api` (`host.json` sets `routePrefix: ""`); registered
+   is not the same fact as serving.
+
+Identity: UAMI `demi-cicd-test`, federated subject `repo:digitalspace/eagle-demi:environment:test`
+(the GitHub `environment: test` block is what produces that subject — renaming the environment
+without a matching federated credential fails Azure Login with `AADSTS700213`). Holds **Website
+Contributor** on `demi-api-fc-test` only, nothing at resource-group scope.
+
+## Deploy DEMI Frontend to Azure staging
+
+Deploys `frontend/**` — the whole trigger, since `yarn --cwd frontend build` ships only
+`frontend/dist`. Node 24.
+
+1. Checkout at `fetch-depth: 0`, kept identical to the API workflow's checkout so the two files
+   cannot drift, though this path stamps no `BUILD_ID` itself.
+2. `scripts/point-env-js.sh test`, run against `frontend/public/env.js` in the source, before the
+   build. Rewrites `ENVIRONMENT`, `KEYCLOAK_URL`, `NOTIFY_API_LOCATION`, `configEndpoint` (forced
+   `true`) and `APPINSIGHTS_CONNECTION_STRING` (from `vars.APPINSIGHTS_CONNECTION_STRING_TEST`),
+   matching each line by key name rather than by its committed value. Each rewrite is followed by a
+   `grep` that fails the job if it did not take — `sed` exits 0 on a no-op match, so an unasserted
+   rewrite would ship the DEV config while reporting success. `prod` has no default Notify host and
+   fails the script if `NOTIFY_API_LOCATION` is unset.
+3. `yarn --cwd frontend install --immutable`.
+4. `azure/login@v3` as `demi-cicd-test`.
+5. `./scripts/deploy-azure.sh frontend <resource-group>`, with `FRONTEND_STORAGE_ACCOUNT` from a
+   repository variable (the account name carries a `uniqueString` suffix, so it cannot be a
+   literal). Builds the bundle, then uploads to `$web` in three passes so `Cache-Control` can be
+   set per blob — `$web` has no way to add a response header.
+
+Identity: same UAMI, `demi-cicd-test`. Holds Website Contributor on `demi-api-fc-test`, plus
+**Storage Blob Data Contributor** (publish the bundle) and **Storage Account Contributor** (turn
+on static website hosting, a service-properties write Blob Data Contributor does not carry) on the
+`$web` storage account, and nothing wider.
+
+## Deploy DEMI to Azure production
+
+`workflow_dispatch` only, taking a `version` input shaped `vX.Y.Z`. No `push:` trigger, and there
+must never be one — a prod deploy is dispatched deliberately, not a side effect of a merge.
+
+Three jobs, in order:
+
+1. **deploy-extractor** — checks out `refs/tags/<version>`, probes whether
+   `eagle-extractor-prod` exists (measured 2026-09-05: it does not, so the job is a no-op that
+   skips its own steps rather than failing), packages `extractor/` and `config-zip`s it, then
+   `scripts/wait-for-function.sh` for the `extract_document` trigger.
+2. **deploy-api** (`needs: deploy-extractor`) — same tag checkout, `yarn workspaces focus
+   --production`, `config-zip`s `demi-api-fc-prod`, then `scripts/wait-for-function.sh` for the
+   `api` route. Ordered behind the extractor deliberately: both jobs sit behind the same `prod`
+   approval, so without `needs:` they would start together, and the API would be serving traffic
+   while the extractor feeding it is still coming up.
+3. **publish-release** (`needs: [deploy-extractor, deploy-api]`) — flips the tag's draft release to
+   published and marks it `--latest`, only once both deploy jobs are green. See
+   [[Release-Process]] for why publishing is the last step, not the first.
+
+Identity: UAMI `demi-cicd-prod`, federated subject
+`repo:digitalspace/eagle-demi:environment:prod`. Holds **Website Contributor** on
+`demi-api-fc-prod` only (the extractor gets the same grant once it is stood up). Kept off any
+runtime identity on purpose: eagle-demi is a public repository, and a federated credential hung off
+the runtime UAMI would let any workflow in it mint a token with Cosmos and AI Search data access.
+
+GitHub `prod` environment settings, read from the live repository (2026-09-05): a custom
+deployment branch/tag policy allows only the tag pattern `v*` — a dispatch naming a branch, or a
+tag that does not match, is refused before the runner starts. There is no required reviewer
+configured; the environment relies on the tag-pattern gate alone, and an admin can bypass
+even that.
+
+## Tag and draft release
+
+See [[Release-Process]] — this workflow is what cuts the version.
+
+## CodeQL Advanced
+
+Static analysis across three language matrices (`actions`, `javascript-typescript`, `python`),
+each `build-mode: none`, with the `security-extended` query suite. Runs on every pull request to
+`main` and on a weekly schedule (`25 1 * * 0` UTC — Sunday 01:25); no `push:` trigger. Findings
+post to the repository's Security tab, not to the PR itself. `permissions: security-events: write`
+plus `packages: read` and `actions: read` for private CodeQL packs.
+
+## PR checks (eagle-demi-admin)
+
+Runs on every pull request against `main` in `digitalspace/eagle-demi-admin`. One job, `contents:
+read` only: `corepack enable`, `yarn install --immutable`, `yarn lint`, `yarn test`, then `yarn
+build` with `VITE_BUILD_ID=pr` (a PR build is never published, so the build id is a placeholder
+rather than a sha). Node 24.
+
+## Deploy to Azure test (eagle-demi-admin)
+
+`digitalspace/eagle-demi-admin`'s equivalent of the DEMI frontend deploy: pushes the Vite bundle to
+`$web` on the `demi-admin-cicd-test`-managed storage account in `c4b0a8-test-rg`, behind the same
+`eagle-edge` Front Door pattern. Triggers on push to `main` under `src/**`, `public/**`,
+`index.html`, `package.json`, `yarn.lock`, `vite.config.*`, `tsconfig*.json` and
+`scripts/deploy-azure.sh`, or `workflow_dispatch`.
+
+1. Rewrite `public/env.js` before the build: Keycloak host to `test.loginproxy.gov.bc.ca`,
+   `ENVIRONMENT` to `'test'`, `APPINSIGHTS_CONNECTION_STRING` from
+   `secrets.APPINSIGHTS_CONNECTION_STRING_TEST` — an environment secret on the `test` GitHub
+   environment, not a repository variable. Each rewrite is asserted with `grep`, same reasoning as
+   the DEMI frontend workflow.
+2. `yarn test` before `yarn build` — a broken classifier stops the deploy instead of shipping and
+   being found later on the Uptime screen.
+3. `VITE_BUILD_ID` set to the first 8 characters of `GITHUB_SHA`, read at build time by Vite.
+4. `./scripts/deploy-azure.sh` (no target argument — this repo publishes only one bundle).
+5. A Front Door smoke test (`GET /` expects 200) that no-ops with a notice if
+   `AZURE_FRONTDOOR_ENDPOINT` is not yet set as a repository variable.
+
+Identity: UAMI `demi-admin-cicd-test`, federated subject
+`repo:digitalspace/eagle-demi-admin:environment:test`. Holds Storage Blob Data Contributor and
+Storage Account Contributor on that one storage account, nothing wider.
+
+## Why infrastructure has no CI path
+
+None of the six identities above hold anything at resource-group scope. `demi-cicd-test` and
+`demi-cicd-prod` each hold Website Contributor on one Function App; the two admin/frontend
+identities hold two Storage roles on one storage account. That is what makes "CI cannot run an ARM
+deployment" a fact about the credential rather than a convention about the workflow file. Bicep
+changes go through `scripts/deploy-infra.sh` by hand — see [[Azure-Environments]] and
+[[Operating-DEMI-in-Azure]].
+
+## Measured timings
+
+Measured 2026-09-05, staging runs:
+
+- API deploy: about 213 s end to end. `az functionapp deployment source config-zip` against Flex
+  Consumption accounts for 190–193 s of that — Azure-side OneDeploy (upload, validate, extract,
+  restart); the call is not passed `--no-wait`. `yarn install --immutable` takes about 8 s. Deploy
+  step time after pruning: to be measured. The zip `package-api.py` produces, measured 2026-09-05:
+  12,728 files / 21.7 MB, pruned from 23,368 files / 33.4 MB before `yarn workspaces focus
+  --production` and the extra exclusions (`.yarn`, `*.d.ts`, `LICENSE*`, `CHANGELOG*`,
+  `local.settings.json`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `.npmrc`).
+- Frontend deploy: 45–58 s end to end, dominated by the Angular build and the three-pass blob
+  upload.
+
+## What each guard defends against
+
+The `sed`-then-`grep` pairs in both frontend workflows, and the 10×20s registration polls in both
+API/extractor deploy jobs, exist because each failure mode was seen live, not designed against on
+paper:
+
+- **2026-08-11** — a staging frontend build shipped with `env.js` still pointing at the dev
+  Keycloak realm and the dev API. The bundle looked healthy; every sign-in went through the wrong
+  realm. The rewrite-then-assert pattern in both frontend workflows is the guard.
+- **2026-08-13** — an infra `what-if` run with an unset secret param resolved to an empty string
+  and overwrote `ADMIN_API_KEY` and `DOCLING_API_KEY` on the live app; `what-if` masks
+  `@secure()` values as `*******` in both the before and after, so nothing in the output showed
+  it. Only MinIO's credential survived, because OpenShift held an authoritative copy elsewhere.
+  This is why `pr.yaml`'s Bicep validation job passes seven params with no default and fails the
+  build (`BCP427`) rather than a quoted empty string, and why `scripts/deploy-infra.sh` requires
+  `CONFIRM_PROD=yes` before an apply.
+- **Kudu status stuck at 1 for 30+ minutes against a healthy 30 s** — an oversized deploy package
+  (a reconvergent symlink walk enumerating the same directory through every path to it, or a
+  `.claude/worktrees/*` checkout caught by a naive `dist` prune) produced a 202 MB zip that hung
+  the deploy. `scripts/package-api.py`'s `walk()` bounds the traversal to one symlink hop per path
+  for this reason — see its docstring for the two broader rules that were tried and both lost
+  content.
+- `scripts/wait-for-function.sh`'s 10×20s poll after every `config-zip` exists because a Flex
+  publish reporting success is not the same fact as the HTTP or queue trigger being registered —
+  the host can load an app that registers nothing, and every route then 404s (or, for the
+  extractor, the queue never drains) with no other signal.
+- The staging API deploy's `/health` smoke test exists for the fact one layer up: a route
+  registering is not the same fact as it serving. It runs after the wait-for-function poll, not
+  instead of it.
+
+## GitHub repository settings
+
+Read from the live repository, 2026-09-05:
+
+- `main` carries no branch protection and no ruleset. PR Validation runs on every pull request but
+  nothing blocks a merge on it failing.
+- The default `GITHUB_TOKEN` permission at the repository level is **write**. `pr.yaml` narrows its
+  own token to `contents: read` at the workflow level — every job in it only reads the checkout, so
+  the narrower scope costs nothing and keeps Dependabot's PRs running with the same token shape as
+  a maintainer's.
+- `prod` environment: see the production deploy section above.
+
+**Planned, not yet applied**: the default `GITHUB_TOKEN` permission moving to read-only at the
+repository level, and a ruleset on `main` requiring the PR checks to pass before merge.
+
+## See also
+
+- [[Operating-DEMI-in-Azure]] — deploy by hand, restart, verify, probe
+- [[Release-Process]] — how a version is cut, tagged and shipped
+- [[Azure-Environments]] — subscriptions, Bicep, cost

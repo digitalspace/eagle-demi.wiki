@@ -81,7 +81,8 @@ az storage blob service-properties update --account-name <acct> --auth-mode logi
 ```
 
 Skip it and every blob uploads successfully while the site 404s — nothing in the deploy output says
-so. `scripts/validate-deploy.sh` is what catches it.
+so. The eagle-demi-admin deploy workflow catches it: after upload it curls the site through Front
+Door.
 
 ## Point Front Door at the frontend, and open CORS
 
@@ -114,14 +115,14 @@ X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy. DE
 
 ## Verify a deploy
 
-`scripts/validate-deploy.sh` is read-only.
+CI runs the post-deploy check.
 
-- `FRONTEND_URL=https://<afd-endpoint>` is required and must be the **Front Door** hostname, not
-  `$web`. The headers it checks are added by the AFD rule set, so pointing it at the origin fails
-  every one of them, which is exactly the difference it exists to catch.
-- Give it `FRONTEND_STORAGE_ACCOUNT` too and it also proves static website hosting was switched on.
-- Its API discriminator is `/api/search/summary`: **404** on any build predating the summariser,
-  **401** once it exists. `/api/config` returning 200 proves nothing — every build answers it.
+- The staging API workflow curls `https://<function default hostname>/health` after the function
+  registers.
+- The eagle-demi-admin deploy curls the site through Front Door. It uses the **Front Door**
+  hostname, not `$web`. The security headers come from the AFD rule set, so the origin fails them.
+- `/api/config` returning 200 proves nothing about a build — every build answers it.
+  `/api/search/summary` tells builds apart: **404** before the summariser, **401** once it exists.
 
 ## Reach the data plane
 
@@ -174,21 +175,8 @@ either.
 
 ## CI/CD
 
-Three deploy workflows in `digitalspace/eagle-demi`, all authenticating to Azure with OIDC.
-
-| Workflow | Trigger | Deploys |
-|---|---|---|
-| `azure-deploy-staging-api.yaml` | push to `main` under the API paths, or `workflow_dispatch` | `demi-api-fc-test`, the Flex app only |
-| `azure-deploy-staging-frontend.yaml` | push to `main` under `frontend/**`, or `workflow_dispatch` | the bundle into `$web` |
-| `azure-deploy-prod.yaml` | `workflow_dispatch` taking a tag, behind the `prod` approval | `eagle-extractor-prod` if it exists, then `demi-api-fc-prod` |
-
-`azure-deploy-prod.yaml`'s jobs each probe for their target app first and skip if it does not exist
-yet, rather than failing the workflow — `eagle-extractor-prod` is not stood up in `rg-demi-prod`, so
-that job is currently a no-op on every dispatch. The staging workflow carries no such probe: the
-Flex app is permanent, so a missing `demi-api-fc-test` must fail the deploy loudly, not skip it. On
-a green prod run the workflow publishes the tag's draft release
-last, which makes a published release mean the version is in production rather than that somebody
-intended to ship it.
+Every workflow, its trigger, identity and Azure roles is [[CI-Workflows]]. How a version is cut,
+tagged and shipped to production is [[Release-Process]].
 
 A merge to `main` redeploys test and restarts the Flex app container. Any detached job running
 inside it dies with the restart; a devbox job does not, because it runs on a separate VM. Resume a
@@ -216,5 +204,7 @@ runbook: `docs/prod-flip-runbook.md` in the `eagle-demi` repo.
 
 - [[Environment-Reality-and-Operational-Gotchas]] — what exists, network reality, app settings,
   indexer and runtime gotchas
+- [[CI-Workflows]] — every workflow, its trigger, identity and roles
+- [[Release-Process]] — how a version is cut, tagged and shipped
 - [[Azure-Environments]] — subscriptions, estates, Bicep, cost
 - [[BC-Gov-Azure-Landing-Zone]] — the platform rules behind most of the above

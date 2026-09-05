@@ -48,6 +48,8 @@ with its own database, which other EPIC frontends consume.
 |---|---|
 | [[Environment-Reality-and-Operational-Gotchas]] | What exists in Azure, app settings, and the traps. Read this before trusting anything else |
 | [[Operating-DEMI-in-Azure]] | Deploy the API and frontend, wire Front Door and CORS, verify, probe, what CI deploys |
+| [[CI-Workflows]] | Every GitHub Actions workflow: trigger, path filters, identity and Azure roles |
+| [[Release-Process]] | How a version is cut, tagged, deployed to production and rolled back |
 | [[Frontend]] | Angular shell: screens, routes, backend calls, sign-in gate, styling |
 | [[Architecture]] | Containers, the merge model, authorization, deletion semantics, storage |
 | [[Seeding]] | Filling the Cosmos containers from Track and Eagle, and the gates that stop a bad seed |
