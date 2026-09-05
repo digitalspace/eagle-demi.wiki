@@ -3,7 +3,8 @@
 `demi-api` mints short codes that redirect to a full URL, for print and campaign use where a long
 `projects.eao.gov.bc.ca` link does not fit. A code is a Cosmos NoSQL document; resolving it is the
 only anonymous path in this feature. Routes: `src/http/routes.js`. Controller:
-`src/controllers/nosql/link.js`. Validation: `src/helpers/link-url.js`.
+`src/controllers/nosql/link.js`. Validation: `src/helpers/link-url.js`. Code generation and the
+project link: `src/helpers/short-links.js`.
 
 ## Public redirect
 
@@ -56,6 +57,23 @@ flag. The Short URLs screen ([[Frontend]]) groups the list into My links and Sha
 same field.
 
 The admin UI panel for creating and managing links is a client of these same routes.
+
+## Project links
+
+Every project with a public page carries one short link of its own. The code is stored on the
+project document as `shortCode`, and the destination is the project's public page,
+`LINK_BASE_URL` + `/p/` + the project's Eagle id. Only projects with an Eagle id get one: a
+project without one has no public page to point at.
+
+The link is minted by whichever job writes the project — the seed (`src/scripts/seed-nosql.js`) or
+the nightly Track mirror (`src/scripts/sync-track-projects.js`). Both mint at most once per
+project: a project that already has a code keeps it, so a link that has been printed or shared
+keeps working. The link row is an ordinary shared link, `createdBy: system`, with the project name
+as its note, and it answers on `/s/{code}` like any other.
+
+`GET /api/projects/{id}` returns `shortCode` and, composed from it, `shortUrl`. The full URL is
+never stored, only composed per environment, so a project record restored into another environment
+cannot hand out that environment's host.
 
 ## Destination rules
 
