@@ -232,20 +232,31 @@ named as one. `partCount` on the status body is what the worker actually built.
 - The per-requester quota (`BULK_MAX_PENDING`, `BULK_MAX_PER_DAY`) keys on the same identity: an API
   key id or signed-in subject when present, otherwise the caller's IP address
   (`src/utils/caller-ip.js`). Behind APIM the last `X-Forwarded-For` hop is APIM itself, which would
-  make every public caller share one quota bucket. APIM asserts the address it saw as `X-Client-Ip`
-  on every request, trusted only when the request also carries the gateway secret APIM sets
-  alongside it (`azure/modules/apim.bicep`).
-  - When the asserted `X-Client-Ip` is itself the OpenShift rproxy that fronts eagle-public
-    (`TRUSTED_PROXY_IPS`, comma-separated addresses or CIDRs), every eagle-public visitor would
-    still share one bucket. In that case the key is the rightmost `X-Forwarded-For` hop that is
-    *not* a trusted proxy — the browser's own address, not the rproxy's. Everything left of that
-    hop is caller-supplied and never trusted.
-  - When the asserted `X-Client-Ip` is not a trusted proxy, that address is the key directly.
-  - A request that reaches the app directly, bypassing APIM, cannot present the gateway secret and
-    falls back to the last `X-Forwarded-For` hop the platform itself appended.
+  make every public caller share one quota bucket, so the app trusts one of two hops instead, each
+  proven by a header only the platform that appended it could have set.
+  - **Front Door first.** eagle-edge (profile `eagle-edge-<env>`) overwrites `X-Edge-Secret` on
+    every request it forwards, before APIM ever sees it. When that header matches `EDGE_SECRET`,
+    the key is `X-Azure-SocketIP` — the peer Front Door itself accepted the connection from — not
+    `X-Azure-ClientIP`, which Front Door derives from the caller's own `X-Forwarded-For` and so any
+    browser can pick. See [[Environment-Reality-and-Operational-Gotchas]] § Front Door edge secret
+    for where the value lives.
+  - **APIM otherwise.** APIM asserts the address it saw as `X-Client-Ip` on every request, trusted
+    only when the request also carries the gateway secret APIM sets alongside it
+    (`azure/modules/apim.bicep`).
+  - Either way, once an asserted address (`X-Azure-SocketIP` or `X-Client-Ip`) is itself a proxy WE
+    run (`TRUSTED_PROXY_IPS`, comma-separated addresses or CIDRs — the OpenShift rproxy that fronts
+    eagle-public), every visitor behind it would still share one bucket. The key is then the first
+    `X-Forwarded-For` hop to the left of that address that is *not* a trusted proxy — anchored at
+    the asserted hop's own position in the chain, not the rightmost entry, because Front Door and
+    APIM both append to the same header and the browser's hop sits to the left of both. Everything
+    further left is caller-supplied and never trusted.
+  - When the asserted address is not a trusted proxy, that address is the key directly.
+  - A request that reaches the app directly, bypassing both Front Door and APIM, cannot present
+    either secret and falls back to the last `X-Forwarded-For` hop the platform itself appended.
   - To measure the address to add to `TRUSTED_PROXY_IPS` in an environment, read the egress address
     of the OpenShift rproxy pod for that environment (`eagle-api`'s outbound IP), or the pod
-    network CIDR if the egress address is not stable.
+    network CIDR if the egress address is not stable. In prod this is still unmeasured —
+    `TRUSTED_PROXY_IPS` is empty there, so the Front Door path changes nothing until it is.
 
 ## Infrastructure
 

@@ -51,9 +51,11 @@ same shape as test.
 | Alerts / budget | `demi-alerts-prod`, `demi-budget-prod` | Action group; monthly budget 400 CAD. Alert `demi-reconcile-drift-prod` and webtest `demi-search-availability-prod` fire into the action group |
 | Storage | `demistgproduvtikwlcqtpga` | The Flex app's own storage account. No `$web` |
 
-There is no `demi-app-secrets` in `6cdc9e-prod`, so `ADMIN_API_KEY` and `DOCLING_API_KEY` are
-exported by hand for a prod infrastructure run; in test both come from `demi-app-secrets` in
-`6cdc9e-test`. Neither environment has a legacy App Service: `demi-api-test`/`demi-plan-test` and
+Both namespaces carry a `demi-app-secrets` (`ADMIN_API_KEY`, `DOCLING_API_KEY`,
+`TRACK_CLIENT_SECRET`, `ROLE_SYNC_CLIENT_SECRET`, `NOTIFY_API_KEY`, `DEVBOX_SSH_PUBLIC_KEY`,
+`EDGE_SECRET`), so nothing is exported by hand for a prod infrastructure run any more. Neither
+environment has a legacy App Service:
+`demi-api-test`/`demi-plan-test` and
 `demi-api-prod`/`plan-eagle-search-prod` are deleted, and access to the private data planes goes
 through a devbox VM instead — see [[Environment-Reality-and-Operational-Gotchas]] and
 [[Operating-DEMI-in-Azure]]. Prod's devbox is `demi-devbox-prod` (subnet `snet-servers`, Bastion

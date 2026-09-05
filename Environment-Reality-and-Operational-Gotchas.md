@@ -63,6 +63,7 @@ and let policy wire DNS. See [[BC-Gov-Azure-Landing-Zone]].
 | `WEBSITE_DNS_SERVER` | `10.53.244.4`, the hub resolver. Without it a VNet-integrated app resolves private-endpoint names to public addresses and every call is rejected |
 | `CORS_ORIGIN` | the Front Door endpoint hostname. Empty fails closed, so the frontend breaks in one visible request |
 | `APIM_GATEWAY_SECRET` | Key Vault reference to `gateway-secret`. Empty is the off switch — the API ignores the gateway headers |
+| `EDGE_SECRET` | Key Vault reference to `edge-secret`. Empty is the off switch — the API ignores `X-Edge-Secret` and keys the anonymous bulk quota on whatever address APIM asserts instead |
 | `SUMMARY_ENABLED`, `FOUNDRY_*` | the summariser, on in test |
 | `AUDIT_WORKSPACE_CUSTOMER_ID`, `APP_LOGS_WORKSPACE_CUSTOMER_ID` | `demi-audit-test`, `demi-logs-test` workspace ids. Back `/admin/audit`, `/admin/analytics`; empty answers 503 |
 | `COST_SCOPE`, `BUDGET_NAME` | `c4b0a8-test-rg` resource id, `demi-budget-test`. Back `/admin/cost`; empty `COST_SCOPE` answers 503, empty `BUDGET_NAME` drops `budget` from the response |
@@ -109,6 +110,34 @@ push into DEMI (`api/helpers/demiPush.js`) also bypasses the gateway: it calls `
 directly with its own `X-Api-Key` header, not an APIM subscription key. `DEMI_API_BASE` is the
 Flex app in both environments — `https://demi-api-fc-prod.azurewebsites.net` in prod,
 `https://demi-api-fc-test.azurewebsites.net` in test.
+
+### Front Door edge secret
+
+Front Door (`eagle-edge`, profile `eagle-edge-<env>`) terminates every connection one hop outside
+APIM, so without a check the address APIM asserts is Front Door's own egress address, shared by
+every visitor. Rule sets `rulesbackend` (the `/demi-search/*`, `/demi-projects/*` passthrough) and
+`rulesapi` (the DEMI frontend and admin `/api/*` routes) each carry a rule named `stampedgesecret`
+that overwrites the request header `X-Edge-Secret` with a shared value before forwarding, dropping
+whatever a client sent. `demi-api` trusts the header only when it matches app setting `EDGE_SECRET`
+(constant-time compare, same helper as the gateway secret above); a match lets it read
+`X-Azure-SocketIP` — the peer Front Door itself accepted the connection from — as the caller's
+address. `X-Azure-ClientIP` is never read: Front Door derives it from the caller's own
+`X-Forwarded-For`, so any browser can pick it.
+
+The value is one shared secret per environment, in OpenShift secret `demi-app-secrets` key
+`EDGE_SECRET` (`6cdc9e-test`, `6cdc9e-prod`). Only eagle-demi has a Key Vault: its
+`scripts/deploy-infra.sh` reads the secret and writes Key Vault secret `edge-secret`, which the
+Function App reads by reference. eagle-edge has no Key Vault — its `scripts/deploy-infra.sh` reads
+`EDGE_SECRET` straight from the environment (falling back to the OpenShift secret on test only;
+prod requires it exported) and passes the value directly into the Front Door rule. Its GitHub
+Actions deploy reads the same key from GitHub environment secrets `EDGE_SECRET` (test, prod). Rotate
+both sides together, since a mismatch just falls back to the APIM path below. An empty value is the
+off switch: `demi-api` ignores the header, and on eagle-edge an empty value leaves an
+already-deployed `stampedgesecret` rule in place with its old value, because the deploy is
+Incremental — removing the header takes an explicit `az afd rule delete`.
+
+`TRUSTED_PROXY_IPS` is still empty in prod, so this path changes nothing there yet: see
+[[Bulk-Download]] Access rules for the full derivation.
 
 ### Caller IP always reads from the right, never the left
 
