@@ -186,8 +186,10 @@ Measured 2026-09-05, staging runs:
 
 - API deploy: about 213 s end to end. `az functionapp deployment source config-zip` against Flex
   Consumption accounts for 190–193 s of that — Azure-side OneDeploy (upload, validate, extract,
-  restart); the call is not passed `--no-wait`. `yarn install --immutable` takes about 8 s. Deploy
-  step time after pruning: to be measured. The zip `package-api.py` produces, measured 2026-09-05:
+  restart); the call is not passed `--no-wait`. `yarn install --immutable` takes about 8 s.
+  Measured 2026-09-05 after pruning: the deploy step took 188 s (run 33955143467), against 190 to
+  193 s before. Zip size does not move the Flex deploy time; the floor is Azure-side provisioning.
+  The zip `package-api.py` produces, measured 2026-09-05:
   12,728 files / 21.7 MB, pruned from 23,368 files / 33.4 MB before `yarn workspaces focus
   --production` and the extra exclusions (`.yarn`, `*.d.ts`, `LICENSE*`, `CHANGELOG*`,
   `local.settings.json`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `.npmrc`).
