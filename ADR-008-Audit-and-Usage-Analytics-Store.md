@@ -7,6 +7,14 @@ in test and prod (verified 2026-08-26): `demi-audit-<env>` workspaces hold `Demi
 `DemiEvents_CL` and `DemiEventsHourly_CL`, and `demi-api-<env>` carries `AUDIT_DCR_ENDPOINT` and
 `AUDIT_DCR_IMMUTABLE_ID`.
 
+Since the eagle-analytics repoint (2026-09), `auditEvent()` writes to `EagleAudit_CL` in
+`analytics-logs-<env>` instead — the EPIC-wide audit table owned by eagle-analytics, with
+`SourceApp: eagle-demi` on every row. `DemiAudit_CL` is read-only from that date: nothing writes to
+it, its existing rows keep their 2556-day retention, and `GET /admin/audit` unions both tables until
+the old rows age out. `DemiEvents_CL` and its hourly rollup are unchanged; only the audit writer
+moved. No rows were migrated: the Logs Ingestion API overwrites a `TimeGenerated` older than two days with
+the time of ingest, which would have dated every historical row to the migration itself.
+
 ## Context
 
 DEMI had no audit trail: no record of who published a document, deleted a project or was issued an
