@@ -80,6 +80,8 @@ Each ADR page owns its own status detail.
 | [[ADR-007-Service-to-Service-Credentials]] | Accepted |
 | [[ADR-008-Audit-and-Usage-Analytics-Store]] | Accepted |
 | [[ADR-009-Track-Feed]] | Proposed |
+| [[ADR-010-Attribute-Level-Access-Control]] | Accepted |
+| [[ADR-011-Public-Read-Surface]] | Accepted |
 
 ## History
 

@@ -35,9 +35,38 @@ any 4xx, and logs the failure. It makes no call at all unless both `DEMI_API_BAS
 
 Document pushes also carry `labels`: the resolved `List` names for the record's `type`,
 `milestone`, `projectPhase` and `documentAuthorType` ObjectId references, so DEMI stores each label
-beside its id and needs no mirror of the `List` collection. The proponent has no equivalent —
-Cosmos keeps `proponentName` and no organisation id, so `and[proponent]=<ObjectId>` has no column
-to compare against and that facet cannot be expressed.
+beside its id and needs no mirror of the `List` collection.
+
+A project push also resolves fields Mongo cannot serve on its own: each legislation block's
+`applicableRegulation` becomes `{_id, name, item}`, its `proponent` reference becomes `proponentId`
+and `proponentName`, `pins` becomes `[{_id, name, province}]`, and `featuredDocuments` becomes a
+plain id list. DEMI's project merge flattens these onto the top-level record — see
+`EAGLE_ONLY_FIELDS` and `PUSH_ONLY_FIELDS` in `src/merge/project.js`. `proponentId` is also what
+lets `and[proponent]=<ObjectId>` be expressed as a filter — see [[Search-Index-Reference]].
+
+## Other mirrored kinds
+
+`demiPush.js` also pushes four more kinds, one call each, all fire-and-forget and all gated the same
+way. Each takes the raw Eagle record; DEMI stores it under `sources.eagle` and derives the mirror
+row's `read[]`/`isPublished` from it, the same as project and document:
+
+| Kind | Eagle model | DEMI route | Cosmos container | Partition key |
+|---|---|---|---|---|
+| `commentPeriod` | `CommentPeriod` | `PUT /api/eagle/commentperiods/{eagleId}` | `commentPeriods` | `/projectId` (the DEMI project id) |
+| `comment` | `Comment` | `PUT /api/eagle/comments/{eagleId}` | `comments` | `/periodId` |
+| `organization` | `Organization` | `PUT /api/eagle/organizations/{eagleId}` | `lists` (`kind: 'Organization'`) | `/kind` |
+| `projectNotification` | `ProjectNotification` | `PUT /api/eagle/notifications/{eagleId}` | `notifications` | `/id` |
+
+A comment period's `read[]` is `constrainToProject`-ed against its parent project's, the same
+formula documents use, so a period can never out-rank its project. A comment period whose parent
+project is not yet in DEMI is refused with a 404, same as a document push with no parent.
+
+`List` has no write controller in eagle-api — list items change only by migration — so it has no
+push and no `PUT /eagle/lists/*` route. `lists` (the `kind: 'List'` rows) is filled and kept current
+only by the backfill; see [[Search-Index-Reference]] and `eagle-demi/docs/public-read-backfill.md`.
+
+Wire contract, request/response shapes and the credential this push authenticates with:
+[[Connecting-an-Application-to-DEMI]].
 
 ## Why not a change-stream worker
 
@@ -61,6 +90,13 @@ in DEMI and stays searchable.
 The only thing that can catch that is an id-set reconciliation between eagle-api and Cosmos. A
 Functions timer (`reconcileEagle`, prod only) runs one nightly; the seed's `--reconcile` mode does
 the same thing by hand.
+
+`src/scripts/reconcile-eagle.js` covers `projects`, `documents`, `commentPeriods`, both `lists`
+kinds, `notifications` and `updates` on every run. It reports drift and deletes nothing. `comments`
+is swept only with its `--comments` flag — one eagle-api round trip per comment period — so the
+nightly timer, which calls it with no flags, does not sweep comments. A comment period or comment
+whose parent is unpublished or gone is reported separately under `unresolvedParent`, not counted as
+drift, because the backfill and the seed both drop those rows too.
 
 ## What DEMI does NOT cascade
 

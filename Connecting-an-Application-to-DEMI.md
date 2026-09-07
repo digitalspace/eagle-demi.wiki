@@ -121,6 +121,11 @@ secret `demi-push-secret` in `6cdc9e-prod`.
 |---|---|
 | `PUT /api/eagle/projects/{eagleId}` | Mirror one project |
 | `PUT /api/eagle/documents/{eagleId}` | Mirror one document |
+| `PUT /api/eagle/commentperiods/{eagleId}` | Mirror one comment period |
+| `PUT /api/eagle/comments/{eagleId}` | Mirror one comment |
+| `PUT /api/eagle/organizations/{eagleId}` | Mirror one organization |
+| `PUT /api/eagle/notifications/{eagleId}` | Mirror one project notification |
+| `PUT /api/eagle/updates/{eagleId}` | Mirror one recent-activity item |
 
 `eagleId` is the Eagle `_id` of the record. The body is:
 
@@ -137,8 +142,14 @@ the path; a mismatch is a 400. `labels` applies to documents only: it carries th
 names for the record's `type`, `milestone`, `projectPhase` and `documentAuthorType` ObjectId
 references, and DEMI stores each label beside its id.
 
-Both routes answer `200 {"id": "...", "projectId": "...", "action": "upsert"}` — `projectId` on
-documents only. Pushing the same `eagleId` again replaces the record, so a retry is safe.
+Every route except the two above answers `200 {"id": "...", "action": "upsert"}`; project and
+document also return `projectId` — on documents, the parent project's DEMI id, on projects, its own.
+Pushing the same `eagleId` again replaces the record, so a retry is safe.
+
+A comment period, comment, organization or notification push whose required parent is not yet in
+DEMI (a comment period's project, a comment's period) is refused with a **404**: push the parent
+first. `List` has no push and no route — Eagle has no write controller for it, so DEMI's only writer
+of `List` rows is the backfill (`eagle-demi/docs/public-read-backfill.md`).
 
 What DEMI decides, not the push:
 

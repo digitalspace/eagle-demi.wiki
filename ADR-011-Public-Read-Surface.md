@@ -1,0 +1,77 @@
+# ADR-011: eagle-public reads move onto DEMI's public read surface
+
+## Status
+
+Accepted.
+
+## Context
+
+eagle-public (the `react` line) reads most models from eagle-api. Only `Project`/`Document`/
+`DocumentChunk` search, the assessment-rail project point read, and document download via
+bulk-downloads ride DEMI. `List`, `Organization`, `CommentPeriod`, `Comment`, `RecentActivity` and
+`ProjectNotification` have no Cosmos container and no `/search` branch: eagle-public reads them from
+eagle-api's own `/api/search` and a handful of bespoke routes, and always will unless DEMI can serve
+them.
+
+eagle-api already has one dataset it does not serve at all: `/api/search?dataset=Comment` throws
+(`Search missing match aggregation`), because it has no match-aggregation case for `Comment` and
+never needed one — `GET /api/public/comment?period=` is comment's only route. Any read DEMI cannot
+answer for that dataset therefore has no eagle-api fallback either.
+
+## Decision
+
+Serve the rest of eagle-public's reads from DEMI's existing `/search` endpoint, behind the
+`SEARCH_API_PATH` switch it already has. No new public URL, no new nginx location, no new config
+field: `List`, `Organization`, `CommentPeriod`, `Comment`, `RecentActivity` and `ProjectNotification`
+become datasets `GET /search` recognizes, served from four new Cosmos containers
+(`commentPeriods`, `comments`, `notifications`, and `lists` holding both `List` and `Organization`
+rows). Field-level redaction runs the same way as every other dataset, at the response boundary,
+never inside a point-read handler.
+
+**Writes stay on eagle-api.** Comment submission, attachment upload, CAC sign-up and removal, and
+the gate password are unchanged. DEMI's four new containers are mirror targets only, kept current by
+`demiPush.js` on every eagle-api write (see [[Sync-Architecture]]) and by a backfill for what
+predates the push (`eagle-demi/docs/public-read-backfill.md`).
+
+**A model DEMI is missing reaches it through eagle-api's push, never a direct write from ENGAGE or
+any other source.** eagle-api is the one writer of Eagle Mongo and the one pusher into DEMI; a
+second writer into the mirror containers would let DEMI and Eagle disagree with no way to tell which
+is right.
+
+**`/api/config` stays on eagle-api and stays the kill switch.** Moving configuration itself onto
+DEMI was considered and set aside: it would make the switch that turns DEMI reads off depend on the
+system those reads are switching to.
+
+**Document download stays presigned through DEMI's bulk-downloads path**
+(`createBulkDownload([id])`), which already existed for the project reads DEMI serves today; comment
+attachments move onto the same path instead of eagle-api's direct download route.
+
+**Notifications get their own container rather than folding into `projects`.** A notification has no
+project of its own; storing it on the `projects` container would surface it in the project list, the
+map and the projects search index, none of which is correct for it.
+
+## Consequences
+
+- Reads and writes for these six datasets sit on different systems: a write lands in Eagle Mongo
+  and pushes into DEMI Cosmos on the same request, and a read served by DEMI can be briefly behind a
+  write eagle-api has already returned 200 for.
+- Every read this ADR moves is reversible independently: blanking `SEARCH_API_PATH` returns
+  eagle-public to eagle-api for all of them in one step, because the switch is per-request, not
+  per-dataset.
+- `Comment` has no eagle-api equivalent for the shape eagle-public needs (paged, filtered by
+  period, with `x-total-count`), so once eagle-public's comment table depends on the DEMI branch,
+  a DEMI outage has no fallback for that one dataset — the kill switch as it exists today for
+  `Project`/`Document` does not degrade `Comment`, it removes it.
+- Comment author is PII gated on `isAnonymous`. A catalog or predicate error on the `comments`
+  container publishes a name that should be withheld; nothing else in this design would catch it
+  before it reached a browser.
+- The reconciliation that already exists for projects and documents
+  (`src/scripts/reconcile-eagle.js`) extends to the new containers, so drift between eagle-api and
+  DEMI is visible for all of them the same way.
+
+## See also
+
+- [[Sync-Architecture]] — how these containers are kept current
+- [[Search-Index-Reference]] — the Cosmos-served datasets and their query parameters
+- [[Connecting-an-Application-to-DEMI]] — the mirror routes and their wire contract
+- `eagle-demi/docs/public-read-backfill.md` — filling the containers from before the push existed

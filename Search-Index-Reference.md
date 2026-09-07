@@ -56,7 +56,7 @@ retrievable.
 
 | Index | Searchable fields | Notes |
 |---|---|---|
-| `projects` | `name`, `displayName`, `description`, `proponent`, `nameTokens` | `nameTokens` uses the `filename` analyzer and is `retrievable: false`; the rest `en.microsoft` |
+| `projects` | `name`, `displayName`, `description`, `proponent`, `nameTokens` | `nameTokens` uses the `filename` analyzer and is `retrievable: false`; the rest `en.microsoft`. `proponentId` is filterable, not searchable — see Proponent filter below |
 | `documents` | `displayName`, `documentFileName`, `description`, `fileNameTokens` | `fileNameTokens` uses the `filename` analyzer and is `retrievable: false` |
 | `documents` sort key | `displayNameSort` | not searchable, `sortable: true`. Zero-padded copy of `displayName` (`src/helpers/natural-sort.js`); `sortBy=displayName` on `GET /api/documents` redirects to it (`SORT_KEYS` in `src/search/eagle-query.js`) because `$orderby` on a plain string field is codepoint order and puts "Item 10" ahead of "Item 2" |
 | `chunks` | `content` | seven fields in total; every field is `sortable: false` |
@@ -89,15 +89,23 @@ missing value: `p.status` is undefined there, so a `|| 'Active'` default fires o
 registry asserts every project is Active. `address` is the one column the index cannot emit at all,
 so the Cosmos branch alone returns `location`.
 
+### Proponent filter
+
+`projects` carries two proponent columns: `proponent`, the NAME the list renders and sorts on
+(aliased from Cosmos `proponentName`), and `proponentId`, the Organization ObjectId, filterable but
+not sortable. `and[proponent]=<ObjectId>` maps onto `proponentId` (`ALIASES.Project` in
+`src/search/eagle-query.js`); a bare sort on `proponent` falls back to the name column, since
+`proponentId` cannot be sorted.
+
+`pcp` is a `ProjectNotification` filter, not a `projects` index field, and that dataset is
+Cosmos-served, not index-served — see below.
+
 ### What DEMI's indexes cannot express
 
-A `proponent` filter cannot be expressed. The `projects` field of that name holds a proponent *name*
-(aliased from Cosmos `proponentName`) while a caller sends an org ObjectId, and DEMI stores no org
-id. `pcp` has no column at all. An index change alone fixes neither — the data is not in DEMI.
-
-`proponent` is listed in `UNMAPPED_KEYS` because it resolves to a real, filterable field of the
-right type, so every other gate passes it and it would emit `proponent eq '<ObjectId>'`, matching 0
-rows under a 200. Only an explicit deny list catches that.
+No wire key today resolves to a real, wrong-value-space field the way `proponent` used to (the
+gate for that case, `UNMAPPED_KEYS` in `src/search/eagle-query.js`, is empty). A filter key that
+names no field, or an unfilterable one, is dropped and reported under `meta.dropped` rather than
+sent to the service — see [[Search-Query-Construction]].
 
 ### Project type spellings
 
@@ -106,6 +114,32 @@ while eagle-public's option list is Eagle's. Three spellings differ. `VALUE_ALIA
 spellings rather than swapping one for the other, because both are stored: the index holds more
 projects than the 382-record Track export accounts for, and the surplus are Eagle-only. An unlisted
 value is matched as sent; Track can add a type without asking us.
+
+## Cosmos-served datasets
+
+`GET /search` also answers six datasets straight out of Cosmos NoSQL, with no index, indexer or
+data source behind them. Redaction runs the same way as the indexed datasets
+(`redactAllForAccess`), but paging, filtering and sorting are Cosmos SQL, not OData, and none of the
+rules above (Edm type gates, analyzers, `UNMAPPED_KEYS`) apply to them.
+
+| Dataset | Container | Partition key | Params |
+|---|---|---|---|
+| `List` | `lists` (`kind: 'List'`) | `/kind` | no filter; caller pages the whole set and resolves ids client-side |
+| `Organization` | `lists` (`kind: 'Organization'`) | `/kind` | `companyType` |
+| `CommentPeriod` | `commentPeriods` | `/projectId` | `_id`, or `and[project]=<Eagle project id>` (translated to the DEMI project id first) |
+| `Comment` | `comments` | `/periodId` | `_id`, or `and[period]=<id>` — required; a bare list with neither is refused, not answered empty |
+| `RecentActivity` | `updates` | `/id` | `top=true` (the home strip: at most 4 rows, pinned first, no paging), or `and[project]=<Eagle project id>` plus `keywords`/`q` |
+| `ProjectNotification` | `notifications` | `/id` | `_id`, or `and[type]`, `and[region]`, `and[pcp]`, `and[decision]` |
+
+`List` and `Organization` share one container, told apart by `kind`; `List` has no eagle-api push —
+see [[Sync-Architecture]]. A `CommentPeriod` row's `project` field and a `RecentActivity` row's
+`projectId` are the Eagle project id, resolved from the stored DEMI id under the caller's own
+access, because eagle-public's models read the Eagle id. A `ProjectNotification` row's `proponent`
+is resolved from an Organization id to its name when one matches; sent through unchanged otherwise.
+
+Every dataset here is subject to the same `pageSize` ceiling as the indexed ones: a request that
+carries a filter or a keyword is capped at 500 (`aiSearch.MAX_PAGE_ROWS`), refused with a 400 above
+it rather than truncated.
 
 ## See also
 
