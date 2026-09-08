@@ -63,7 +63,7 @@ project is not yet in DEMI is refused with a 404, same as a document push with n
 
 `List` has no write controller in eagle-api — list items change only by migration — so it has no
 push and no `PUT /eagle/lists/*` route. `lists` (the `kind: 'List'` rows) is filled and kept current
-only by the backfill; see [[Search-Index-Reference]] and `eagle-demi/docs/public-read-backfill.md`.
+only by the backfill; see [[Search-Index-Reference]] and [[Public-Read-Backfill]].
 
 Wire contract, request/response shapes and the credential this push authenticates with:
 [[Connecting-an-Application-to-DEMI]].
@@ -172,4 +172,5 @@ regenerable from public endpoints plus two checked-in files. `chunks` is not —
 - [[Identity-Model]] — which id means what, and the Eagle-only project rule
 - [[Sources-and-Status]] — every source and surface, each in one state
 - [[Architecture]] — containers, the merge, the ACL model
+- [[Public-Read-Backfill]] — filling the four containers, and the `misfiledParent` repair
 - [[ADR-002-Async-Processing-MongoDB-Queue]] — why there is no queue

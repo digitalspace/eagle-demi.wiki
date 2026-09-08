@@ -59,6 +59,7 @@ with its own database, which other EPIC frontends consume.
 | [[Extraction-Quality]] | Corpus coverage, word-joining, tiling, and what the quality metrics miss |
 | [[Identity-Model]] | Which id means what, across Track, Eagle and DEMI |
 | [[Sync-Architecture]] | How records get into DEMI, and what happens on delete |
+| [[Public-Read-Backfill]] | Filling and repairing the comment period, comment, notification and list containers |
 | [[Connecting-an-Application-to-DEMI]] | How another application gets a credential |
 | [[User-Data]] | Saved map areas and preferences, `/me` routes, the `userdata` container |
 | [[Azure-Environments]] | Subscriptions, estates, Bicep, and what it costs |

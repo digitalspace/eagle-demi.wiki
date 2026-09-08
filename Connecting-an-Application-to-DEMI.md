@@ -149,7 +149,7 @@ Pushing the same `eagleId` again replaces the record, so a retry is safe.
 A comment period, comment, organization or notification push whose required parent is not yet in
 DEMI (a comment period's project, a comment's period) is refused with a **404**: push the parent
 first. `List` has no push and no route — Eagle has no write controller for it, so DEMI's only writer
-of `List` rows is the backfill (`eagle-demi/docs/public-read-backfill.md`).
+of `List` rows is the backfill — see [[Public-Read-Backfill]].
 
 What DEMI decides, not the push:
 

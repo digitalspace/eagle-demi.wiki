@@ -31,7 +31,7 @@ never inside a point-read handler.
 **Writes stay on eagle-api.** Comment submission, attachment upload, CAC sign-up and removal, and
 the gate password are unchanged. DEMI's four new containers are mirror targets only, kept current by
 `demiPush.js` on every eagle-api write (see [[Sync-Architecture]]) and by a backfill for what
-predates the push (`eagle-demi/docs/public-read-backfill.md`).
+predates the push (see [[Public-Read-Backfill]]).
 
 **A model DEMI is missing reaches it through eagle-api's push, never a direct write from ENGAGE or
 any other source.** eagle-api is the one writer of Eagle Mongo and the one pusher into DEMI; a
@@ -74,4 +74,5 @@ map and the projects search index, none of which is correct for it.
 - [[Sync-Architecture]] — how these containers are kept current
 - [[Search-Index-Reference]] — the Cosmos-served datasets and their query parameters
 - [[Connecting-an-Application-to-DEMI]] — the mirror routes and their wire contract
-- `eagle-demi/docs/public-read-backfill.md` — filling the containers from before the push existed
+- [[Public-Read-Backfill]] — filling the containers from before the push existed, and the
+  `misfiledParent` repair
