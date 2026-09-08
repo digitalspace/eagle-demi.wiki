@@ -115,35 +115,29 @@ trades one safety for the other; a second, uncapped workspace keeps both.
 ### Diagnostic settings: the authenticated changes the app cannot see
 
 Two changes are authenticated, consequential, and invisible to the app's own trail because they
-never pass through it, plus a third that records per-call gateway traffic instead:
+never pass through it:
 
 | Signal | Resource | Destination | Answers |
 |---|---|---|---|
 | `AppServiceAuditLogs` | `demi-api-<env>` | `demi-audit-<env>` | who signed in to Kudu/SCM and deployed |
 | `ControlPlaneRequests` | `demi-cosmos-<env>` | `demi-audit-<env>` | who changed containers, throughput, firewall or RBAC |
-| `GatewayLogs` | `demi-apim-<env>` | `demi-logs-<env>` | caller IP, subscription, backend status and latency per API call |
 
-The first two land in `demi-audit-<env>`, for the reason above: a record a daily cap can drop is not
+Both land in `demi-audit-<env>`, for the reason above: a record a daily cap can drop is not
 an audit record. Cosmos needs `logAnalyticsDestinationType: 'Dedicated'`, or the rows disappear into
 the shared `AzureDiagnostics` column soup and `CDBControlPlaneRequests` never appears as a table at
 all. Name the settings distinctly from the landing zone's own `setByPolicy-*`; a colliding name has
 the two overwrite each other on every deploy.
 
-`demi-gateway-logs` is the same idea applied to APIM: the landing zone's own `setByPolicy-LogAnalytics`
-setting on the APIM instance forwards only audit categories to `bcgov-managed-lz-live-la`, so without
-a second, distinctly named setting `GatewayLogs` never reaches any workspace at all. It goes to
-`demi-logs-<env>` rather than `demi-audit-<env>`: gateway traffic is operational, not a compliance
-record, and belongs with the rest of the environment's observability data. No metrics are collected,
-only the `GatewayLogs` category, landing in `ApiManagementGatewayLogs` under
-`logAnalyticsDestinationType: 'Dedicated'` (the only mode APIM supports for this category). Declared
-in `azure/modules/apim.bicep` (param `logsWorkspaceId`), wired from the observability module's
-workspace in `azure/main.bicep`. Live on test and prod.
-
-Deliberately off, both the "switch on for the length of an incident" kind:
+Deliberately off, all three of the "switch on for the length of an incident" kind:
 `AppServiceHTTPLogs` (`middleware/http-logger.js` already ships method, path, status, duration, IP
 and `principal` per request, and the platform version carries no principal — more cost, less
-information) and Cosmos `DataPlaneRequests` (one row per operation). Storage data-plane logs are also
-off: the `document.download` audit row names the *person*, which a storage log cannot.
+information), Cosmos `DataPlaneRequests` (one row per operation), and APIM gateway request logs
+(`GatewayLogs` / `ApiManagementGatewayLogs`) — not available at all on the Consumption tier
+(verified 2026-09-08; Microsoft Learn lists Azure Monitor/Log Analytics request logs as unsupported
+on Consumption). The supported path on Consumption is an Application Insights logger on the APIM
+instance (`Microsoft.ApiManagement/service/loggers` + `service/diagnostics`), not adopted yet.
+Storage data-plane logs are also off: the `document.download` audit row names the *person*, which a
+storage log cannot.
 
 ### Why anonymous identity expires instead of being deleted
 
