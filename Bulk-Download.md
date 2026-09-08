@@ -146,6 +146,8 @@ Cosmos TTL (`defaultTtl: -1`, per-item `ttl`) deletes the job row itself after `
 | `BULK_MAX_BYTES` | 2147483648 (2 GiB) | Ceiling per zip PART. A job over it is split into numbered parts, not refused. A single file over the cap becomes its own part. |
 | `BULK_MAX_TOTAL_BYTES` | 21474836480 (20 GiB) | Ceiling for the whole job. The one limit that refuses (400) rather than splits. |
 | `BULK_FETCH_AHEAD` | 3 | Objects the worker opens ahead of the entry it is writing. Higher overlaps more round trips and holds more sockets and buffers open on one instance at a time. |
+| `BULK_FETCH_CONCURRENCY` | 1 | Parked objects fetched in parallel. 1 leaves the feature off. |
+| `BULK_FETCH_BUFFER_BYTES` | 268435456 (256 MiB) | Total bytes held in memory for parked objects. |
 | `BULK_MAX_PENDING` | 3 | Concurrent jobs (`queued` or `running`) per requester. No app rate limiter exists and APIM Consumption cannot key-limit an anonymous caller, so this is the abuse boundary for the feature. |
 | `BULK_MAX_PER_DAY` | 20 | Jobs one requester may start in a rolling 24 hours. `BULK_MAX_PENDING` alone bounds concurrency only — a caller who waits for each job to finish before starting the next could otherwise start an unlimited number. |
 | `BULK_MAX_JOB_AGE_MS` | 7200000 (2 hours) | How long a job may sit on the queue before the worker refuses it outright, marking it `failed` without running. The job's access snapshot is a copy of the caller's roles at submit time, and this is the ceiling on how stale that copy may be when it is acted on. |

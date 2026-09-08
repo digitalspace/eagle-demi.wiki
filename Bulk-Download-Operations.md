@@ -91,6 +91,10 @@ Measured 2026-09-01 against the test corpus, ahead of shipping the caps in [[Bul
   docs, 6.74 GiB), 159 (1,261 docs, 5.62 GiB), 272 (2,158 docs, 5.14 GiB) — each packs into 5 parts
   or fewer and stays under the 20 GiB total-job cap, so the caps needed no adjustment.
 
+Measured 2026-09-08 on test: raising `BULK_FETCH_CONCURRENCY` from 1 to 4 made no difference to
+worker throughput, about 6 MB/s either way. The serial multipart zip upload sets the ceiling, not
+the object fetches. Details in the repo file `docs/bulk-download-performance.md`.
+
 ## Backfill missing objects on test
 
 The test bucket holds a copy of the prod bucket taken before ~2020-05, so documents posted after
