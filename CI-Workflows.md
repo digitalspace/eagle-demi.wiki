@@ -17,6 +17,7 @@ at the Azure end is [[Operating-DEMI-in-Azure]]. How a version number gets cut a
 | CodeQL Advanced | `codeql.yml` | `pull_request` → `main`, weekly (`25 1 * * 0` UTC) | `codeql-<ref>`, cancels in progress |
 | PR checks (eagle-demi-admin) | `pr.yaml` | `pull_request` → `main` | `pr-<PR number>`, cancels in progress |
 | Deploy to Azure test (eagle-demi-admin) | `deploy-test.yaml` | push to `main` under app source paths, or `workflow_dispatch` | `deploy-azure-test`, queues |
+| Deploy to Azure production (eagle-demi-admin) | `deploy-prod.yaml` | `workflow_dispatch` with a `vX.Y.Z` tag | `deploy-azure-prod`, queues |
 
 The two staging deploys and CodeQL share a repository but not a workflow: an Angular-only change
 under `frontend/**` never touches the Flex app, and an API change never re-publishes the bundle.
@@ -155,11 +156,14 @@ rather than a sha). Node 24.
 `index.html`, `package.json`, `yarn.lock`, `vite.config.*`, `tsconfig*.json` and
 `scripts/deploy-azure.sh`, or `workflow_dispatch`.
 
-1. Rewrite `public/env.js` before the build: Keycloak host to `test.loginproxy.gov.bc.ca`,
-   `ENVIRONMENT` to `'test'`, `APPINSIGHTS_CONNECTION_STRING` from
-   `secrets.APPINSIGHTS_CONNECTION_STRING_TEST` — an environment secret on the `test` GitHub
-   environment, not a repository variable. Each rewrite is asserted with `grep`, same reasoning as
-   the DEMI frontend workflow.
+1. Rewrite `public/env.js` before the build, via `scripts/point-env-js.sh test` — the same script
+   the production workflow calls, not inline `sed`. It matches each line by key name rather than by
+   its committed value, sets Keycloak host to `test.loginproxy.gov.bc.ca`, `ENVIRONMENT` to
+   `'test'`, `APPINSIGHTS_CONNECTION_STRING` from `secrets.APPINSIGHTS_CONNECTION_STRING_TEST` (an
+   environment secret on the `test` GitHub environment, not a repository variable),
+   `ANALYTICS_API_URL` from the repository variable of the same name, and `configEndpoint` (forced
+   `true`). Each rewrite is followed by a `grep` that fails the job if it did not take — the script
+   errors first if `APPINSIGHTS_CONNECTION_STRING` is empty, before even calling `point-env-js.sh`.
 2. `yarn test` before `yarn build` — a broken classifier stops the deploy instead of shipping and
    being found later on the Uptime screen.
 3. `VITE_BUILD_ID` set to the first 8 characters of `GITHUB_SHA`, read at build time by Vite.
@@ -170,6 +174,37 @@ rather than a sha). Node 24.
 Identity: UAMI `demi-admin-cicd-test`, federated subject
 `repo:digitalspace/eagle-demi-admin:environment:test`. Holds Storage Blob Data Contributor and
 Storage Account Contributor on that one storage account, nothing wider.
+
+## Deploy to Azure production (eagle-demi-admin)
+
+`workflow_dispatch` only, taking a `tag` input shaped `vX.Y.Z`. The job checks out `refs/tags/<tag>`
+before anything else runs, so a branch of the same name cannot slip in, and stamps the tag itself
+into `VITE_BUILD_ID` — the build carries the release it came from, not a sha.
+
+1. Rewrite `public/env.js` at the checked-out tag with `scripts/point-env-js.sh prod` — the same
+   script the test workflow calls. Sets Keycloak host to `loginproxy.gov.bc.ca`, `ENVIRONMENT` to
+   `'prod'`, `APPINSIGHTS_CONNECTION_STRING` from `secrets.APPINSIGHTS_CONNECTION_STRING_PROD`,
+   `ANALYTICS_API_URL` from the repository variable, and `configEndpoint` (forced `true`). There is
+   no `notify-api-prod` yet, so `NOTIFY_API_LOCATION` stays unset and the eagle-notify screen in
+   production reads "Not configured".
+2. `yarn test` before `yarn build`, same reasoning as test.
+3. `./scripts/deploy-azure.sh`, then the same Front Door smoke test as the test workflow.
+
+Identity: UAMI `demi-admin-cicd-prod` in `rg-demi-prod` (subscription `c4b0a8-prod`), federated
+subject `repo:digitalspace/eagle-demi-admin:environment:prod`. Holds Storage Blob Data Contributor
+and Storage Account Contributor on the production storage account, granted by
+`azure/main.prod.bicepparam` via `uploaderPrincipalId` — the two role assignments are skipped while
+that value is empty, and the first publish then fails with 403.
+
+Secrets on the `prod` GitHub environment: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
+`APPINSIGHTS_CONNECTION_STRING_PROD`. Variables: `AZURE_SUBSCRIPTION_ID`,
+`AZURE_FRONTEND_STORAGE_ACCOUNT`, `AZURE_FRONTDOOR_ENDPOINT`, `ANALYTICS_API_URL`. The
+`AZURE_FRONTDOOR_ENDPOINT` host comes from the `sites[]` entry this app gets added as in
+`digitalspace/eagle-edge`.
+
+As of 2026-09-08 the production estate is not deployed: the storage account, its role assignments,
+and the `eagle-edge` `sites[]` entry all still need the one-time setup in the repository's README
+before this workflow can run.
 
 ## Why infrastructure has no CI path
 
