@@ -98,33 +98,55 @@ hand once):
   `AZURE_SUBSCRIPTION_ID` / `AZURE_RESOURCE_GROUP` (`rg-demi-prod`), and a deployment tag policy
   restricting dispatches to the pattern `v*` — see [[CI-Workflows]] for the live settings.
 
-Three jobs run in this order:
+Checklist before dispatching:
 
-1. **deploy-extractor** — checks out `refs/tags/<version>`, deploys the extractor if
-   `eagle-extractor-prod` exists, otherwise skips.
-2. **deploy-api** (waits on deploy-extractor) — checks out the same tag, `config-zip`s
-   `demi-api-fc-prod`.
-3. **publish-release** (waits on both) — flips the tag's release to published and `--latest`.
+- Run `scripts/demi-devbox.sh drift --env prod`; apply if it reports drift
+  ([[Runbook-Search-Outage]]). The workflow's own `verify-search-schema` job checks the same thing
+  against the tag being deployed and stops the release on a 503, but that gate only compares the
+  tag to whatever is already live — running it by hand first is what catches drift before a human
+  is waiting on a dispatch.
+- Two alerts, `demi-search-failures-prod` and `demi-search-5xx-ratio-prod`, page on the two log
+  shapes a search outage takes; a third, `demi-search-availability-prod`, checks the public endpoint
+  every five minutes. Confirm the action group they mail is being read before shipping — the alert
+  firing does not help if nobody sees it.
 
-The two deploy jobs are serial, not concurrent, even though both sit behind the same `prod`
-approval and could otherwise start together the instant it is granted. Ordering means the API — the
-thing that would be serving live traffic — deploys only once the extractor feeding it is up, and a
-failure in either stops the release rather than leaving half of it shipped.
+Five jobs run in this order:
 
-Publishing is the **last** step, gated by `needs: [deploy-extractor, deploy-api]` on both deploy
-jobs. `needs` runs a job only when every dependency succeeded, so a failed, cancelled, or skipped
-deploy leaves the draft exactly where it was — nothing publishes a release for code that is not
-actually in production.
+1. **verify-search-schema** — probes the live index with the incoming tag's index definitions
+   (`/health/search-schema`) and stops the release on a 503; see [[CI-Workflows]] and
+   [[Runbook-Search-Outage]].
+2. **deploy-extractor** (waits on verify-search-schema) — checks out `refs/tags/<version>`,
+   deploys the extractor if `eagle-extractor-prod` exists, otherwise skips.
+3. **deploy-api** (waits on deploy-extractor) — checks out the same tag, `config-zip`s
+   `demi-api-fc-prod`, then runs the post-deploy smoke test against it.
+4. **rollback** (waits on deploy-api, runs only if its smoke test failed) — redeploys the newest
+   published release, re-smokes it, and leaves the run red.
+5. **publish-release** (waits on deploy-api, skipped if rollback ran) — flips the tag's release to
+   published and `--latest`.
+
+The deploy jobs are serial, not concurrent, even though they sit behind the same `prod` approval
+and could otherwise start together the instant it is granted. Ordering means the API — the thing
+that would be serving live traffic — deploys only once the extractor feeding it is up, and a
+failure anywhere in the chain stops the release rather than leaving half of it shipped.
+
+Publishing is the **last** step, gated on `deploy-api`'s smoke test passing and skipped entirely if
+`rollback` ran. Nothing publishes a release for code that is not actually serving in production.
 
 ## Rollback
 
-Dispatch `azure-deploy-prod.yaml` again with an older tag. The `publish-release` job moves GitHub's
-"latest release" pointer to whichever tag was just deployed, including backwards, because the
-pointer answers "what is in production", not "what is the highest version number". If that older
-tag's own draft has already been deleted by a later `draft-release.yaml` run (the normal case — a
-run keeps only one draft, for the current candidate), `publish-release` creates a fresh published
-release for it with `--generate-notes` instead, so a rollback still leaves a release record behind
-rather than a gap in the history of what has been in production.
+Two paths exist. The automatic one: `deploy-api`'s post-deploy smoke test fails, and the
+`rollback` job redeploys the newest published release, re-runs the smoke test against it, and
+leaves the workflow run red with the just-deployed tag unpublished — no human action needed.
+[[Runbook-Search-Outage]] covers the manual trigger for the same recovery, for the case where the
+break is found later than the deploy that caused it.
+
+The manual one: dispatch `azure-deploy-prod.yaml` again with an older tag. The `publish-release`
+job moves GitHub's "latest release" pointer to whichever tag was just deployed, including
+backwards, because the pointer answers "what is in production", not "what is the highest version
+number". If that older tag's own draft has already been deleted by a later `draft-release.yaml` run
+(the normal case — a run keeps only one draft, for the current candidate), `publish-release`
+creates a fresh published release for it with `--generate-notes` instead, so a rollback still
+leaves a release record behind rather than a gap in the history of what has been in production.
 
 ## See also
 

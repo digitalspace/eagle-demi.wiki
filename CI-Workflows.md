@@ -34,6 +34,12 @@ from a maintainer):
   3,000 generated inputs. Node 22 (the Flex host's runtime), Python 3.11, `requests==2.34.2` pinned
   for the extractor test dependency.
 - **Test & Build Frontend** — `yarn --cwd frontend lint`, `test --no-watch`, `build`. Node 24.
+- **search-schema-change** — fires only when the diff touches `azure/search/**` or a `*_SELECT`
+  line in `src/search/ai-search.js`. Probes the test API (`scripts/search-schema-probe.sh`) with
+  the branch's index definitions, and requires the PR description to carry the line
+  `Search-Schema: applied test` — the author's statement that they already ran
+  `scripts/demi-devbox.sh apply --env test`. Production is still widened by hand at release time;
+  this gate exists so forgetting it on test is visible before the PR merges.
 - **Validate Bicep Template** — `az bicep build` on `main.bicep` and `modules/extractor.bicep`
   (no Azure login: compiles locally, and login is deliberately absent so this job cannot deploy
   anything even by mistake), then `az bicep build-params` on both `main.test.bicepparam` and
@@ -65,6 +71,10 @@ Consumption app `demi-api-fc-test`. Node 22.
 7. Smoke test: `curl -fsS --retry 3 --retry-delay 5` against `https://<default hostname>/health`.
    `/health` needs no auth and sits outside `/api` (`host.json` sets `routePrefix: ""`); registered
    is not the same fact as serving.
+8. `scripts/search-smoke.sh` against the same host: three real queries (Document, Project, Document
+   filtered by a project). The two unfiltered ones must answer 200 with `searchResultsTotal > 0`;
+   the filtered one only needs 200. No rollback here — staging is where a bad build is supposed to
+   stop. [[Runbook-Search-Outage]] covers what to do when this or the live index disagree.
 
 Identity: UAMI `demi-cicd-test`, federated subject `repo:digitalspace/eagle-demi:environment:test`
 (the GitHub `environment: test` block is what produces that subject — renaming the environment
@@ -102,19 +112,34 @@ on static website hosting, a service-properties write Blob Data Contributor does
 `workflow_dispatch` only, taking a `version` input shaped `vX.Y.Z`. No `push:` trigger, and there
 must never be one — a prod deploy is dispatched deliberately, not a side effect of a merge.
 
-Three jobs, in order:
+Five jobs, in order:
 
-1. **deploy-extractor** — checks out `refs/tags/<version>`, probes whether
+1. **verify-search-schema** — checks out the tag being deployed, builds a probe body from that
+   tag's `azure/search/indexes/*.json`, and POSTs it to `/health/search-schema` on the API
+   serving production at dispatch time (`scripts/search-schema-probe.sh`), which runs each select and
+   orderby against the live index with `top: 0`. A 503 — the live index is narrower than the tag
+   about to ship — stops the release before `deploy-api` runs. A 404 (the running app predates the
+   endpoint) warns and passes, so the rollout that adds the endpoint is not blocked by its own
+   absence. This is the pre-deploy half of the guard added after the 2026-09-08 outage;
+   [[Runbook-Search-Outage]] covers the response when it fires or when drift reaches production
+   anyway.
+2. **deploy-extractor** — checks out `refs/tags/<version>`, probes whether
    `eagle-extractor-prod` exists (measured 2026-09-05: it does not, so the job is a no-op that
    skips its own steps rather than failing), packages `extractor/` and `config-zip`s it, then
    `scripts/wait-for-function.sh` for the `extract_document` trigger.
-2. **deploy-api** (`needs: deploy-extractor`) — same tag checkout, `yarn workspaces focus
-   --production`, `config-zip`s `demi-api-fc-prod`, then `scripts/wait-for-function.sh` for the
-   `api` route. Ordered behind the extractor deliberately: both jobs sit behind the same `prod`
-   approval, so without `needs:` they would start together, and the API would be serving traffic
-   while the extractor feeding it is still coming up.
-3. **publish-release** (`needs: [deploy-extractor, deploy-api]`) — flips the tag's draft release to
-   published and marks it `--latest`, only once both deploy jobs are green. See
+3. **deploy-api** (`needs: [verify-search-schema, deploy-extractor]`) — same tag checkout, `yarn
+   workspaces focus --production`, `config-zip`s `demi-api-fc-prod`, then
+   `scripts/wait-for-function.sh` for the `api` route, then `scripts/search-smoke.sh` (three real
+   queries: Document, Project, Document filtered by a project). Ordered behind the extractor
+   deliberately: both jobs sit behind the same `prod` approval, so without `needs:` they would
+   start together, and the API would be serving traffic while the extractor feeding it is still
+   coming up.
+4. **rollback** (`needs: deploy-api`, runs only if the smoke test in `deploy-api` failed) —
+   redeploys the newest published release that is not the one just deployed, through the same
+   composite action the forward deploy uses (`.github/actions/deploy-api-flex`), re-runs the smoke
+   test, and leaves the workflow run red with the new release left unpublished.
+5. **publish-release** (`needs: deploy-api`, skipped if `rollback` ran) — flips the tag's draft
+   release to published and marks it `--latest`, only once `deploy-api`'s smoke test is green. See
    [[Release-Process]] for why publishing is the last step, not the first.
 
 Identity: UAMI `demi-cicd-prod`, federated subject

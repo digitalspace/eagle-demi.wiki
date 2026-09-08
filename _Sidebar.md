@@ -30,6 +30,7 @@
 - [Operating DEMI in Azure](Operating-DEMI-in-Azure) — deploy, verify, probe
 - [CI Workflows](CI-Workflows) — every GitHub Actions workflow, trigger, identity, roles
 - [Release Process](Release-Process) — cutting, tagging, shipping and rolling back a version
+- [Runbook: Search Outage](Runbook-Search-Outage) — index/app schema drift, diagnose, fix, roll back
 - [BC Gov Landing Zone](BC-Gov-Azure-Landing-Zone)
 
 ### Domain
