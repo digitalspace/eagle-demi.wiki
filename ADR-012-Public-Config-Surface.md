@@ -13,20 +13,25 @@ are DEMI's own settings, not eagle-public's.
 
 eagle-public boots from eagle-api's `GET /api/config`, backed by eagle-api's own MongoDB `Config`
 document. eagle-api has no Config write controller — that document is edited in Mongo by hand — so
-there is nothing to push from eagle-api into DEMI the way projects and documents push. Adding a
-write controller to eagle-api for this would be a bigger surface than the problem: one document,
-edited a handful of times a year.
+there is no write to hang a push handler off the way projects and documents push on their own
+controllers.
 
 ## Decision
 
-Seed a second item, `id: 'public'`, into the same `config` container, from a devbox script that
-reads eagle-api's live `/api/config` and writes the allowlisted keys. `GET /config/public` serves
-it. No push, no admin UI, no write-back into eagle-api's Mongo.
+Seed a second item, `id: 'public'`, into the same `config` container. `GET /config/public` serves
+it, unauthenticated like `/config`. `PUT /eagle/config/public` writes it, on the authenticated write
+chain like every other eagle-api push. eagle-api keeps it current: `GET /api/config` compares the
+payload it is about to serve against the last one it sent, and calls `PUT /eagle/config/public` when
+the two differ (including on the first read after the pod starts). The push is fire-and-forget and retried on a later read if DEMI
+rejects it. The read path is the only hook available, since Config has no write controller of its
+own. A devbox script, `src/scripts/seed-public-config.js`, reads eagle-api's live `/api/config` and
+writes the allowlisted keys directly — this is the bootstrap, run before the first push exists to
+create the document, and the manual override, run to force the copy back to eagle-api's live
+payload. It is not how the copy stays current day to day.
 
 eagle-api's Mongo `Config` document stays the source of truth and the kill switch for both
-`ACCESS_GATE` and the search backend. This document is a seeded copy, current as of the last run of
-`src/scripts/seed-public-config.js` (see [[Seeding]]). Editing the Mongo document does not update
-this copy; `epic_config_check` reports the resulting drift, it does not fix it.
+`ACCESS_GATE` and the search backend. This copy follows it automatically; see [[Seeding]] for the
+bootstrap command.
 
 **`/config/public` fails closed, the opposite of `/config`.** A missing or unreadable document
 answers `503` with `Cache-Control: no-store` rather than defaulting, because a defaulted payload
@@ -50,8 +55,9 @@ admin console become public because the lists were merged.
 
 - eagle-public gains a second config source (`CONFIG_PATH`, see eagle-public's `Configuration
   Management` wiki page) that it tries before falling back to `/api/config`, never in place of it.
-- A hand edit to eagle-api's Mongo `Config` document is invisible here until the seed script runs
-  again. `epic_config_check` is the only thing watching for that drift.
+- The push rides `GET /api/config`, so this copy only follows changes a request actually
+  surfaces. A pod that never receives a read after a Mongo edit holds a stale hash until one
+  arrives; in practice every environment gets frequent reads from the frontends themselves.
 - The `config` container holds two items with different failure behaviour on the same read path; a
   third audience needs its own item and its own allowlist, not a branch on either existing one.
 - No bicep change: the container already partitions by `/id`, and a second item under an existing
@@ -59,7 +65,7 @@ admin console become public because the lists were merged.
 
 ## See also
 
-- [[Seeding]] — the `db:seed-public-config` command and the re-seed rule
+- [[Seeding]] — the `db:seed-public-config` bootstrap command
 - [[Connecting-an-Application-to-DEMI]] — reading `/config/public` with no credential
 - [ADR-004: Read ACL Authorization Model](ADR-004-Read-ACL-Authorization-Model) — why this route
   composes neither `visibilityFor()` nor `systemAccess()`

@@ -38,7 +38,18 @@ are not this script's: run `db:seed-nosql` first.
 comments all wrote, so a run killed part way through resumes at the period it stopped on. A stage
 that logged any error is not marked complete, so a partial stage is retried in full next time.
 `--only` overrides the state file: naming a stage runs it whether or not it is marked done, which is
-how a repair is asked for.
+how a repair is asked for. `--only comments` also ignores the per-period checkpoint, so it re-walks
+every period rather than only the ones the plain run had not yet reached.
+
+A stage that skipped rows because their parent was not yet in DEMI is not checkpointed complete
+either — those rows are still owed, not permanently absent, and a plain rerun retries them once the
+parent lands. The log line and the state file count this as `dropped`, apart from `skipped`: a row
+outside `--since` was never wanted, a dropped row still is.
+
+Fetching a comment page treats a missing `x-total-count` header, or a body shaped as
+`[{total_items, results}]` instead of a bare comment array, as an error rather than a page of zero
+comments. Either shape means eagle-api broke the `count=true` contract this stage depends on; before
+this was a silent zero that still checkpointed the period as done.
 
 **Parent admission.** A comment period's parent is a project or a `ProjectNotification` — Eagle's
 `project` reference holds either id, and a notification wins when both exist for the same id

@@ -42,9 +42,11 @@ from reading its live answer, not from a hand-kept key list.
 
 Runs on the devbox, same as every other Cosmos script: `demi-cosmos-*` is private-endpoint-only.
 
-**Re-run this after any edit to eagle-api's Mongo `Config` document.** Nothing pushes that edit
-here automatically — see [[ADR-012-Public-Config-Surface]]. `epic_config_check` reports the drift
-between eagle-api's live config and this copy; it does not close it.
+**This is the bootstrap, not the sync.** eagle-api pushes every `/api/config` payload change to
+`PUT /eagle/config/public` on its own, so a hand edit to eagle-api's Mongo `Config` document reaches
+this document on the next read of `/api/config` — see [[ADR-012-Public-Config-Surface]]. Run this
+script to create the `public` item before the first push, or to force it back to eagle-api's live
+payload.
 
 ## Reconciling upstream deletes
 

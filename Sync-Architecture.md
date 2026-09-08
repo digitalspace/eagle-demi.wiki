@@ -46,9 +46,9 @@ lets `and[proponent]=<ObjectId>` be expressed as a filter — see [[Search-Index
 
 ## Other mirrored kinds
 
-`demiPush.js` also pushes four more kinds, one call each, all fire-and-forget and all gated the same
-way. Each takes the raw Eagle record; DEMI stores it under `sources.eagle` and derives the mirror
-row's `read[]`/`isPublished` from it, the same as project and document:
+`demiPush.js` also pushes four more record kinds, one call each, all fire-and-forget and all gated
+the same way. Each takes the raw Eagle record; DEMI stores it under `sources.eagle` and derives the
+mirror row's `read[]`/`isPublished` from it, the same as project and document:
 
 | Kind | Eagle model | DEMI route | Cosmos container | Partition key |
 |---|---|---|---|---|
@@ -60,6 +60,12 @@ row's `read[]`/`isPublished` from it, the same as project and document:
 A comment period's `read[]` is `constrainToProject`-ed against its parent project's, the same
 formula documents use, so a period can never out-rank its project. A comment period whose parent
 project is not yet in DEMI is refused with a 404, same as a document push with no parent.
+
+A fifth kind, `config`, mirrors eagle-api's public config instead of a record. It differs from the
+four above: there is no Eagle `_id` to key it by, so the route takes a fixed id
+(`PUT /eagle/config/public`, `config` container, item `public`) and the body is the payload itself,
+not a `{ doc }` envelope. It fires from `GET /api/config` on a change, not from a write controller —
+Config has no write path in eagle-api. See [[ADR-012-Public-Config-Surface]].
 
 `List` has no write controller in eagle-api — list items change only by migration — so it has no
 push and no `PUT /eagle/lists/*` route. `lists` (the `kind: 'List'` rows) is filled and kept current
