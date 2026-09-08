@@ -96,6 +96,14 @@ Revocation is **immediate on the instance that processed it and takes up to 60 s
 because verified lookups are cached. If a key is believed compromised, revoke it and treat that
 minute as real.
 
+## Reading the public config (no credential)
+
+`GET /config/public` needs no credential — it is the one read on this list that is meant to be
+called anonymously, by eagle-public at boot. It serves a seeded copy of eagle-api's `/api/config`,
+filtered to an allowlist of keys that are already public, and answers `503` rather than a default
+payload when that copy is missing. See [[ADR-012-Public-Config-Surface]] and [[Seeding]] for how the
+copy gets there.
+
 ## Checking it works
 
 Do not accept a probe that cannot fail. `GET /api/projects` returns data anonymously, so a 200

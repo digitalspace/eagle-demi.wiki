@@ -83,6 +83,7 @@ Each ADR page owns its own status detail.
 | [[ADR-009-Track-Feed]] | Proposed |
 | [[ADR-010-Attribute-Level-Access-Control]] | Accepted |
 | [[ADR-011-Public-Read-Surface]] | Accepted |
+| [[ADR-012-Public-Config-Surface]] | Accepted |
 
 ## History
 

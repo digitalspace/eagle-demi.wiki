@@ -24,6 +24,28 @@ Cosmos is behind a private endpoint, so a full seed runs on the devbox VM
 (`demi-devbox.sh run '<command>'`), detached with a log file, since a 60k-document run outlasts a
 single run-command invocation.
 
+## Seeding the public config document
+
+`GET /config/public` serves eagle-public's runtime configuration from a second item, `id: 'public'`,
+in the `config` container. It is filled by its own script, separate from `seed-nosql.js`:
+
+```
+npm run db:seed-public-config             # dry run, prints what would be written
+npm run db:seed-public-config -- --live   # write it
+npm run db:seed-public-config -- --live --force   # overwrite an existing document
+```
+
+It reads eagle-api's live `GET /api/config` (the URL defaults per `ENVIRONMENT`, overridable with
+`EAGLE_CONFIG_URL`), keeps only the keys `PUBLIC_KEYS` allowlists
+(`src/controllers/config.js`), and upserts them as the `public` item. Parity with eagle-api comes
+from reading its live answer, not from a hand-kept key list.
+
+Runs on the devbox, same as every other Cosmos script: `demi-cosmos-*` is private-endpoint-only.
+
+**Re-run this after any edit to eagle-api's Mongo `Config` document.** Nothing pushes that edit
+here automatically — see [[ADR-012-Public-Config-Surface]]. `epic_config_check` reports the drift
+between eagle-api's live config and this copy; it does not close it.
+
 ## Reconciling upstream deletes
 
 `--reconcile` also deletes the rows the fetch did not produce, through the same helpers the DELETE
