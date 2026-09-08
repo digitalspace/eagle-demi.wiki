@@ -34,9 +34,9 @@ The eagle-search migration and teardown are recorded in the eagle-dev-guides wik
 
 ### Prod estate
 
-`rg-demi-prod` in `c4b0a8-prod` holds the full DEMI backend. No frontend or static site is deployed
-there — the demo frontend is test-only. `eagle-public` reaches DEMI through `demi-apim-prod`, the
-same shape as test.
+`rg-demi-prod` in `c4b0a8-prod` holds the full DEMI backend. The DEMI demo frontend (the Angular
+app deployed from this repo) is test-only; the `eagle-demi-admin` panel does deploy a static site
+into this group. `eagle-public` reaches DEMI through `demi-apim-prod`, the same shape as test.
 
 | Resource | Name | Note |
 |---|---|---|
@@ -50,6 +50,7 @@ same shape as test.
 | Logging | `demi-logs-prod`, `demi-insights-prod`, `demi-audit-prod`, `demi-audit-dcr-prod` | Log Analytics, App Insights, audit workspace and its data collection rule |
 | Alerts / budget | `demi-alerts-prod`, `demi-budget-prod` | Action group; monthly budget 400 CAD. Alert `demi-reconcile-drift-prod` and webtest `demi-search-availability-prod` fire into the action group |
 | Storage | `demistgproduvtikwlcqtpga` | The Flex app's own storage account. No `$web` |
+| Admin frontend | `demiadmproduvtikwlcqtpga` | Static website for `eagle-demi-admin`; origin `demiadmproduvtikwlcqtpga.z9.web.core.windows.net`, published behind Front Door endpoint `demi-admin-prod-hfgebphjbucqd5bt.a01.azurefd.net`. CI, roles and identity are [[CI-Workflows]] |
 
 Both namespaces carry a `demi-app-secrets` (`ADMIN_API_KEY`, `DOCLING_API_KEY`,
 `TRACK_CLIENT_SECRET`, `ROLE_SYNC_CLIENT_SECRET`, `NOTIFY_API_KEY`, `DEVBOX_SSH_PUBLIC_KEY`,

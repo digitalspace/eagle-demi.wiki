@@ -198,13 +198,20 @@ that value is empty, and the first publish then fails with 403.
 
 Secrets on the `prod` GitHub environment: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
 `APPINSIGHTS_CONNECTION_STRING_PROD`. Variables: `AZURE_SUBSCRIPTION_ID`,
-`AZURE_FRONTEND_STORAGE_ACCOUNT`, `AZURE_FRONTDOOR_ENDPOINT`, `ANALYTICS_API_URL`. The
+`AZURE_FRONTEND_STORAGE_ACCOUNT` (`demiadmproduvtikwlcqtpga`), `AZURE_FRONTDOOR_ENDPOINT`
+(`demi-admin-prod-hfgebphjbucqd5bt.a01.azurefd.net`), `ANALYTICS_API_URL`. The
 `AZURE_FRONTDOOR_ENDPOINT` host comes from the `sites[]` entry this app gets added as in
-`digitalspace/eagle-edge`.
+`digitalspace/eagle-edge` (PR #27, param `demiAdminFrontendWebHostName` plus
+`demiApimDeployed = true`, routes `default` and `api`).
 
-As of 2026-09-08 the production estate is not deployed: the storage account, its role assignments,
-and the `eagle-edge` `sites[]` entry all still need the one-time setup in the repository's README
-before this workflow can run.
+The production estate is live: storage account `demiadmproduvtikwlcqtpga` in `rg-demi-prod`
+(subscription `be5924ac-1083-4a1b-be92-7b444882cfd9`), Front Door endpoint above on profile
+`eagle-edge-prod`. `demi-api-fc-prod`'s `CORS_ORIGIN` holds that Front Door host (eagle-demi PR
+#344, `frontendHostNames`), and Keycloak prod client `eagle-admin-console` has a redirect URI for
+it, added with `scripts/keycloak-add-redirect.sh` (`ENV=prod`). First live tag `v1.0.1`.
+`deploy-infra.sh prod` needs `APIM_SHARED_HEADER_VALUE` and `AUDIT_SHARED_HEADER_VALUE` exported by
+hand before a rerun; both are readable from app settings on `analytics-api-fc-prod`
+(`rg-eagle-public-prod`).
 
 ## Why infrastructure has no CI path
 
