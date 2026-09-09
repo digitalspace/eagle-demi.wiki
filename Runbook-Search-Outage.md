@@ -121,8 +121,7 @@ gh release list -R digitalspace/eagle-demi --limit 5
 gh workflow run "Deploy DEMI to Azure production" -R digitalspace/eagle-demi -f version=v0.77.1
 ```
 
-A failing post-deploy smoke test triggers this automatically in production: see the `rollback` job
-in [[CI-Workflows]].
+In production, the `rollback` job runs automatically when `deploy-api` fails after publishing—either the post-deploy smoke test fails or the app never comes up. A warm-up curl before the smoke prevents false rollbacks from Flex cold starts. See [[CI-Workflows]].
 
 Rolling back the app does not roll back an index that has already been widened, and it does not have
 to: a wider index serves a narrower `$select` perfectly well.

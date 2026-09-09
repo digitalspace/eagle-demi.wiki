@@ -134,7 +134,7 @@ Five jobs, in order:
    deliberately: both jobs sit behind the same `prod` approval, so without `needs:` they would
    start together, and the API would be serving traffic while the extractor feeding it is still
    coming up.
-4. **rollback** (`needs: deploy-api`, runs only if the smoke test in `deploy-api` failed) —
+4. **rollback** (`needs: deploy-api`, runs when `deploy-api` fails after the app was published (smoke failed or the app never came up); pre-publish failures leave the old release in place and skip rollback) —
    redeploys the newest published release that is not the one just deployed, through the same
    composite action the forward deploy uses (`.github/actions/deploy-api-flex`), re-runs the smoke
    test, and leaves the workflow run red with the new release left unpublished.
