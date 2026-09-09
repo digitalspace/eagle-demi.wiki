@@ -35,6 +35,7 @@ API keys).
 | Index Search | `/search` (redirects `/index`) | Discover | `GET /api/search`, `Project` + `Document` datasets |
 | Document Content Search | `/search?dataset=DocumentChunk` (`/content`) | Discover | `GET /api/search`, `DocumentChunk` dataset, Azure AI Search |
 | AI Summary | `/search/summary` (`/summary`) | Discover | `GET /api/search/summary` |
+| Project summary | `/projects/:id` | Discover | project record `GET /api/projects/:id`, document counts `GET /api/search`, stored summary `GET /api/projects/:id/summary` — see [[ADR-013-Stored-Project-Summaries]] |
 | eagle-notify | `/notify` | Operate | eagle-notify API; only wired when `NOTIFY_API_LOCATION` is set |
 | Short URLs | `/links` | Operate | `/api/links`, grouped into My links and Shared links by `personal` — see [[Short-Links]] |
 | Access model | `/rbac` | Reference | client-side explainer of the RBAC ladder; calls `GET /api/me` |

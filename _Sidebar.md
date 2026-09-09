@@ -52,6 +52,7 @@
 - [010: Attribute-Level Access Control](ADR-010-Attribute-Level-Access-Control)
 - [011: Public Read Surface](ADR-011-Public-Read-Surface)
 - [012: Public Config Surface](ADR-012-Public-Config-Surface)
+- [013: Stored Project Summaries](ADR-013-Stored-Project-Summaries) — proposed
 
 ### History
 
