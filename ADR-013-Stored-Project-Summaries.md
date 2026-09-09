@@ -33,7 +33,10 @@ stored record and never calls a model.
    (document counts, dates) come from `GET /projects/:id` and the document index, read live.
 3. A section with no matching source document gets no model call and stores `null`. A model asked
    to summarize nothing answers from its own knowledge, and on a regulatory registry that is the
-   failure mode that matters most.
+   failure mode that matters most. Sections are generated only from documents whose text has
+   already been extracted; a section with no usable source is stored as `null` with a reason
+   (`no_document`, `no_chunks`, `no_source`, `empty`, `not_json`, `truncated`, `context_overflow`)
+   recorded in `sectionErrors`.
 
 This is why the page is instant, cost is bounded per generation rather than per view, and the
 prototype needs no new infrastructure beyond one container.
@@ -66,9 +69,10 @@ the footer's source list mean the same source.
 
 ### First Nations names: extraction and a deterministic join
 
-No Eagle or DEMI field says which nations a project consulted. The source is the project's own
-documents (an Order, the certificate, an Assessment Report). The model returns names and citations
-only, `[{name, citation}]`. Code then joins each name to a DEMI `lists` container Organization row
+No Eagle or DEMI field says which nations a project consulted. The generator runs a keyword search
+for "First Nation" over the project's chunks in the search index, reads the matching public
+documents' passages, and extracts names from those, capped at 40 passages. The model returns names
+and citations only, `[{name, citation}]`. Code then joins each name to a DEMI `lists` container Organization row
 (kind `Organization`, `companyType` "Indigenous Group", 246 rows on test), by normalised name with
 generic words ("First Nation", "Band", "Tribal Council") stripped. Address and website come from
 the matched Organization row, never from the model — a wrong postal address on a government page
