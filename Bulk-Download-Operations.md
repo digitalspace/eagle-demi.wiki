@@ -55,13 +55,167 @@ the field into an environment that predates it takes four steps, in order:
    started computing it. Cosmos is private-endpoint-only and keyless, so a live run executes on the
    devbox (`demi-devbox-<env>`) via `demi-run` — see the root `README.md` "Running anything against
    the database".
+
+   The walk covers every partition the document rows name, plus one bucket for the rows whose
+   `projectId` is JSON null or absent. Those address no partition key and cannot be enumerated with
+   the rest, so they are read cross-partition and patched on their own null key. They are counted in
+   `expected` too: `scanned` short of `expected` prints INCOMPLETE and exits 1, so a run that stops
+   reading the bucket cannot pass by measuring itself against a smaller corpus.
 4. **Indexer catch-up.** No manual indexer run is needed: a Patch operation moves a document row's
    `_ts`, so the `documents-indexer`'s `PT5M` schedule re-pulls every patched row on its own.
 
 Doing this out of order leaves `sortBy=displayName` ordering on a null field for whichever rows
 have not yet passed through the step already done — the app never errors, it just orders wrong.
 
+## Chunk parent-field rollout
+
+`typeId`, `milestoneId`, `projectPhaseId` and `documentAuthorTypeId` on the `chunks` index are a
+copy of the same-named columns on each chunk's parent document, alongside a fifth field,
+`parentFieldsVersion`, that is not a copy but a stamp of the writer's `CHUNK_PARENT_FIELDS_VERSION`
+constant (`CHUNK_PARENT_FIELDS` and `CHUNK_PARENT_FIELDS_VERSION` in `src/repositories/chunks.js` —
+see [[Search-Index-Reference]] "Chunk filters carry a copy of their parent document's fields").
+Rolling them into an environment that predates them takes the same four steps as the natural-sort
+rollout above, in the same order, and the order matters more here:
+
+0. **`src/scripts/backfill-document-list-ids.js --live` must already have run to completion.** The
+   chunk backfill copies what the document row holds. A row seeded before that script kept only the
+   List *label* and its four ids are null, so a chunk backfill started first stamps nulls, reports
+   success, and checkpoints the partitions it did it to. Check that the List-id backfill's summary
+   reads `planned: 0` before starting step 1. That script now also re-stamps the chunks of every
+   document whose ids it moves, so on a fresh corpus most of step 3 is already done by the time it
+   finishes; step 3 is still the sweep that proves it.
+
+1. **Index PUT.** Apply the `chunks` index definition carrying the four copied fields plus
+   `parentFieldsVersion` (`azure/search/indexes/chunks.json`) with
+   `src/scripts/apply-search-definitions.js --live --only chunks`. Widens the live index in place;
+   existing chunks keep their other values and read `null` on the new fields until backfilled.
+2. **Data source PUT.** Run `src/scripts/put-search-datasources.js` so `demi-chunks-ds`'s `SELECT`
+   projects the four new Cosmos columns and `parentFieldsVersion`. This step must land **before**
+   the backfill, not after — skipping it does not error anywhere. The indexer still re-pulls every
+   row the backfill patches, under the old `SELECT` with no such column, and its `_ts` high-water
+   mark advances past them anyway. The values are then stranded in Cosmos, reachable only by
+   resetting the indexer over the full ~1.1M chunk rows, and every PUT and indexer run in between
+   answered 200/green.
+
+   **Both PUTs also have to land before the merge to `main`,** because the merge deploys the app and
+   the app starts writing the new fields on every chunk it touches. Those chunks are then right in
+   Cosmos and null in the index, and the ordinary backfill will never repair them: it skips a chunk
+   whose Cosmos copy already matches its document, so no `_ts` ever moves again. If the app did go
+   first, run step 3 once with `--force`, which re-patches every chunk regardless of whether it
+   already agrees.
+3. **Backfill.** Run `npm run db:backfill-chunk-parent-fields` (dry run by default; add `--live` to
+   write) to stamp the four fields and `parentFieldsVersion` onto every chunk whose stamped version
+   is below the current `CHUNK_PARENT_FIELDS_VERSION`, including chunks that were stamped before
+   this field existed. `src/scripts/backfill-chunk-parent-fields.js`'s header carries the full flag
+   set (`--project`, `--pending`, `--force`, `--concurrency`, `--state`).
+
+   The walk covers every partition the document rows name, plus one bucket for the documents whose
+   `projectId` is JSON null. Those address no partition key, and left out of the walk their chunks
+   stay unstamped for good — which holds the unstamped count above zero and keeps the facets
+   withheld on every unscoped search. The bucket is read cross-partition, counted in `expected` and
+   checkpointed like any other partition.
+
+   A live run also deletes index rows whose Cosmos chunk is gone. Removing a chunk from Cosmos
+   leaves its index row behind — the indexer detects no deletions — and no stamp can ever reach
+   that row, which is the same permanent withhold one project at a time. Every candidate is
+   confirmed by a point read against Cosmos before it is deleted, and the scan is capped per
+   partition: immediately after a patch the whole partition still reads as unstamped in the index,
+   so a partition reporting more unstamped rows than the run examined is finished by the next pass
+   once `chunks-indexer` has caught up. A dry run counts the orphans and deletes none. Because of
+   this step a live run needs the search grant as well as the Cosmos one.
+
+   The run is resumable: each finished partition is checkpointed to the state file, and the first
+   run also records the corpus total as it stood then. A resume is measured against that recorded
+   total, not against a fresh count, so documents ingested while the backfill was running — which
+   are stamped at ingest anyway — do not make a complete run report INCOMPLETE. When the two totals
+   differ the run logs both. A state file carrying no such total is compared against a fresh count.
+
+   The summary line counts `nullProject` documents in the null bucket; `pendingCleared`,
+   `pendingConflicts` and `pendingMissed` pending flags; and `orphansFound`, `orphansPurged`,
+   `orphansFailed` and `orphansSkipped` index rows. `orphansFailed` above zero means those rows are
+   still searchable and still unstamped. `orphansSkipped` counts partitions whose orphan scan could
+   not run at all — search unconfigured, or an index with no `parentFieldsVersion` column — and the
+   line carries the reason; those rows are unknown, not absent.
+
+   Every stamp is guarded on an instant — the document's own `parentFieldsPendingAt` where it
+   carries one, the walk's start instant otherwise — so `skippedNewer` counts chunk operations a
+   newer walk had already stamped and this run deliberately left alone, while `pendingLeftRaised`
+   counts flagged documents a `--pending` run never reached because their row moved partition
+   between the flag listing and the walk; the run names those ids and exits 1.
+
+   A live run exits 1 on any of: a rejected chunk write, a partition the walk never reached, a
+   pending flag whose row the clear could not find (`pendingMissed`), a flagged document the run
+   never reached (`pendingLeftRaised`), or an orphan purge that did
+   not finish (`orphansSkipped` or `orphansFailed` above zero). A dry run is not held to the purge,
+   since it was never going to delete anything. `pendingConflicts` is not a failure: the write that
+   moved the row owns that flag now.
+
+   Cosmos is private-endpoint-only and keyless, so a live run executes on the devbox
+   (`demi-devbox-<env>`) via `demi-run`, as in the object-store backfill below.
+4. **Indexer catch-up.** No manual run needed: the backfill's Cosmos PATCH moves each chunk's `_ts`,
+   so `chunks-indexer`'s `PT5M` schedule re-pulls every patched row within one cycle.
+5. **Queue the ongoing re-stamp.** Set `chunkRestampQueue` in the environment's `.bicepparam` and
+   deploy the infrastructure, which creates the queue, its `-poison` pair and the
+   `CHUNK_RESTAMP_QUEUE` app setting. Infrastructure before code: with the setting present but no
+   queue behind it, the send fails and the re-stamp is lost with only a log line. Code before the
+   setting does not patch inline. The write logs one warning, flags the document row
+   `parentFieldsPending: true`, skips the patch and returns, so a misconfigured environment cannot
+   hold up an eagle-api push; the repair for that window is
+   `npm run db:backfill-chunk-parent-fields -- --live --pending`, which walks exactly the flagged
+   documents. A `seed-nosql --live` or `backfill-document-list-ids --live` run can raise the same
+   flag when its own re-stamp fails; it prints the affected document ids, and the same
+   `backfill-chunk-parent-fields.js --live --pending` run clears them. EVERY live run clears the flag, not only that one: a `--live --project <id>` repair
+   and a full-corpus run compare the same chunks against the same document row, so they hold the
+   same proof, and each clears the flag on the documents it verified — patched or already agreeing.
+   A document whose chunks the run could not write keeps its flag; that is decided per document, so
+   one lost chunk no longer holds up the clear for the rest of its partition. The clear is
+   conditional on `parentFieldsPendingAt`, the token the flag was raised with, rather than on the
+   row's `_etag`: an unrelated write — an extraction patch, a display-name push — moves the etag and
+   would make the clear lose forever, while the token only moves when the flag is raised again. A
+   document flagged again while the repair walked it keeps its flag for that newer write to clear
+   and is counted as `pendingConflicts`; a flag whose row the clear cannot find at all is counted as
+   `pendingMissed` and exits 1. The same flag is set when the enqueue itself
+   fails, and the nightly reconcile reports the count as `parentFieldsPending=N` on the line
+   `demi-reconcile-drift-<env>` alerts on — so a lost re-stamp is a number somebody sees rather than
+   a log line nobody reads. Set
+   `CHUNK_RESTAMP_INLINE=1` to get the inline walk back — that is the `func start` path on a box
+   with no storage account, not something to set on a deployed app. `az deployment group create`
+   does both halves of the setting in one template, so the order that needs watching is
+   deploy-infra then deploy-api.
+
+Shipping the app out of order is survivable in both directions, and the response says which one you
+are in. Before step 1, the API reads the live index rather than the packaged definition, finds no
+`typeId` to filter on, and names the key in `meta[0].dropped.filter` — it never emits a clause the
+service would 400. Between step 1 and the end of step 3, the filter IS emitted and matches only the
+chunks stamped so far, so the response carries
+`meta[0].degraded.reasons: ['chunk-parent-fields-unstamped']`, which lets a UI say "filter partially
+applied" instead of showing a short answer as a complete one. That count is taken under the
+caller's own ACL clause and the request's project scope, so running the backfill project by project
+marks the projects still behind rather than every page in the corpus. The completeness count behind that signal reads `parentFieldsVersion`, not whether the copied
+List refs are null: a document can legitimately carry four null List refs and still be fully
+stamped, so counting nulls can never reach zero and would leave the degraded banner permanently on.
+Counting chunks whose `parentFieldsVersion` is below `CHUNK_PARENT_FIELDS_VERSION` or absent is what
+lets the count reach zero once the backfill finishes. Both signals clear on their own; the
+live-schema answer is cached for ten minutes, so nothing needs restarting after the index PUT.
+
 ## Poison-queue runbook
+
+Two queues run on this storage account — `bulk-downloads` below, and `chunk-restamp`, whose
+messages are JSON (`{"documentId","projectId"}`) rather than a bare id. A message in
+`chunk-restamp-poison` means one document's chunks still carry their old
+`typeId`/`milestoneId`/`projectPhaseId`/`documentAuthorTypeId`; the repair is
+`npm run db:backfill-chunk-parent-fields -- --live --project <projectId>`, which re-stamps that
+project, clears the pending flag on the documents it verified, and needs no queue. Re-sending the message works too, since the handler re-reads the
+document row.
+
+Both get three deliveries, but they wait for them differently. `visibilityTimeout` in `host.json`
+is one hour, sized for a zip that can run for half an hour, and it applies to every queue in the
+app. A chunk re-stamp that hits a transient Cosmos error does not wait that long: the handler
+re-sends the message itself with a 30-second delay, doubling per attempt, carries the attempt
+number in the body, and returns so the original message completes. Only the last delivery throws,
+which is what moves it to `chunk-restamp-poison`, and only that delivery logs
+`[chunk restamp] job failed` with the document id — the line `demi-chunk-restamp-failed-<env>`
+matches. Earlier attempts log at warn and raise nothing.
 
 A job's worker retries up to `maxDequeueCount` (3) times before the storage queue moves the message
 to `bulk-downloads-poison`. Each retry re-runs the job from `queued` state, so most transient

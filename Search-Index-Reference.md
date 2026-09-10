@@ -59,7 +59,7 @@ retrievable.
 | `projects` | `name`, `displayName`, `description`, `proponent`, `nameTokens` | `nameTokens` uses the `filename` analyzer and is `retrievable: false`; the rest `en.microsoft`. `proponentId` is filterable, not searchable — see Proponent filter below |
 | `documents` | `displayName`, `documentFileName`, `description`, `fileNameTokens` | `fileNameTokens` uses the `filename` analyzer and is `retrievable: false` |
 | `documents` sort key | `displayNameSort` | not searchable, `sortable: true`. Zero-padded copy of `displayName` (`src/helpers/natural-sort.js`); `sortBy=displayName` on `GET /api/documents` redirects to it (`SORT_KEYS` in `src/search/eagle-query.js`) because `$orderby` on a plain string field is codepoint order and puts "Item 10" ahead of "Item 2" |
-| `chunks` | `content` | seven fields in total; every field is `sortable: false` |
+| `chunks` | `content` | twelve fields in total; every field is `sortable: false` |
 
 Every name in a `searchFields` or `select` list must exist in the index. A stray one is a 400 on
 every query, not a missing field on one row.
@@ -99,6 +99,161 @@ not sortable. `and[proponent]=<ObjectId>` maps onto `proponentId` (`ALIASES.Proj
 
 `pcp` is a `ProjectNotification` filter, not a `projects` index field, and that dataset is
 Cosmos-served, not index-served — see below.
+
+### Chunk filters carry a copy of their parent document's fields
+
+`chunks` holds `typeId`, `milestoneId`, `projectPhaseId` and `documentAuthorTypeId`, filterable and
+facetable, `Edm.String`, plus `projectId`, which is filterable but not facetable. Each is a straight
+copy of the same-named column on the field's parent document row — the Azure AI Search parent-child pattern, where a child index repeats the parent's
+filter columns instead of the query joining across indexes. `CHUNK_PARENT_FIELDS` in
+`src/repositories/chunks.js` is the one list every writer reads; `DOCUMENT_FACETS` in
+`src/search/eagle-query.js` maps the wire keys `and[type]`, `and[milestone]`, `and[projectPhase]`
+and `and[documentAuthorType]` onto them for both `dataset=Document` and `dataset=DocumentChunk`, so
+the same filter key means the same field on either dataset.
+
+`projectId` is on that list for a second reason. It is the field every chunk read scopes access on,
+and chunks are partitioned by `documentId`, so they do not move when a document is pushed under a
+new project: without the re-stamp the chunks of a moved document keep answering the old project's
+scope. It needed no index or data-source change, and no version bump — every ingest path has always
+written it, so a chunk holding an old project fails the ordinary value comparison and is re-stamped
+without putting the whole corpus back in scope. `DOCUMENT_FACETS` maps no wire key onto it;
+`CHUNK_PARENT_LIST_REFS` is the facet subset.
+
+`parentFieldsVersion` (`Edm.Int32`, filterable, retrievable, not facetable, not sortable) rides
+alongside the copies but
+is not itself a copy. `chunks.parentFieldsOf()` stamps it on every write — the ingest chunk build,
+the propagation patch
+(`setParentFieldsForDocument`), the seed re-stamp, and both backfill scripts — set from the exported
+constant `CHUNK_PARENT_FIELDS_VERSION` in `src/repositories/chunks.js`. It exists because the four
+copied List refs cannot tell "stamped, and the parent legitimately has no List refs" apart from "never
+stamped": a document with no List refs at all stamps four honest nulls, and prod holds many such
+documents, so a completeness check reading "no chunk has all four fields null" can never reach zero
+even on a fully rolled-out corpus. `chunkMatchesParent()` treats a chunk whose
+`parentFieldsVersion` is absent or below `CHUNK_PARENT_FIELDS_VERSION` as a mismatch regardless of
+what the copied values hold, and the search-side completeness probe counts
+`parentFieldsVersion lt CHUNK_PARENT_FIELDS_VERSION or parentFieldsVersion eq null` for the same
+reason.
+
+The copy is a snapshot, not a live join, so it goes stale unless something re-stamps it:
+
+- New chunks get it at ingest, read straight off the document being chunked.
+- An ingest re-reads the document at the end and compares it against the snapshot the chunks were
+  stamped from. A long stream is minutes of batches — the NDJSON path refreshes the values it
+  stamps every 25 batches (5,000 chunks), which narrows the window but does not close it — and a
+  re-type landing halfway through is a write whose own re-stamp walks only the chunks that exist
+  when it runs, and then clears the flag. So whatever moved while the stream ran is raised again at
+  ingest end, with a token later than the mid-stream write's, and a re-stamp is enqueued that walks
+  the complete set. The stream latches every change its refresh sees, so a value that moves and
+  moves back is raised too: the two ends agree by then, while the batches in between carry the
+  middle value. It is best-effort: the chunks are written by then, so a failure is a log line,
+  not a 500 that would have the extraction host re-ingest a document that landed.
+- An existing document's chunks get re-stamped whenever a write moves one of the four values — an
+  eagle-api push or a staff edit in the DEMI admin panel — the same bulk PATCH `setAclForDocument`
+  uses for `read[]`, riding the indexer's ordinary `_ts` high-water mark rather than a search-service
+  write.
+- That re-stamp runs on a storage queue (`CHUNK_RESTAMP_QUEUE`, producer and handler in
+  `src/jobs/restamp-chunks.js`), not on the write that caused it. The walk is one bulk PATCH per 100
+  chunks plus 429 backoff, so a 6,000-chunk document takes minutes, while eagle-api's push client
+  aborts at 10 seconds and pushes again — the inline version bought a duplicate push doing the same
+  work twice. The `read[]` propagation beside it stays on the request, because that one is a
+  visibility boundary and a queue would leave a window where the index disagrees with Cosmos.
+- The message carries the document and project ids only, never the field values: the handler
+  re-reads the document row, so a message redelivered after a later edit stamps the later state.
+  That makes redelivery safe, which is why the handler throws on a failed patch and lets the queue
+  retry it rather than swallowing it as the inline version had to.
+- With no `CHUNK_RESTAMP_QUEUE` set the write logs one warning and skips the re-stamp, so a
+  misconfigured environment slows nothing down. `CHUNK_RESTAMP_INLINE=1` asks for the inline walk
+  back, for `func start` on a box with no storage account.
+- The flag that makes a lost re-stamp visible is written as an outbox, in this order. Every write
+  that moves one of the values — a staff `PUT /documents/:id`, an eagle-api push, any other caller
+  of `propagateParentFields` — puts `parentFieldsPending: true` and `parentFieldsPendingAt` on the
+  **same upsert that changes the fields**, before anything is enqueued. The re-stamp is dispatched
+  after that write has landed, and a landed patch is the only thing that clears the flag. So a
+  document owes a re-stamp from the moment the change is durable, and stays on the reconcile line
+  until the walk actually happens.
+
+  The order is what matters. Raising the flag only when the enqueue failed or was skipped covered
+  the loss anyone would notice and missed the quiet one: a message that was accepted and then failed
+  every attempt into the poison queue never came back to raise anything, so the reconcile and
+  `--pending` were blind to exactly the documents that needed them. An enqueue that fails now only
+  logs, because the row already carries the flag.
+
+  Without the flag a lost re-stamp is invisible: the request answers 200, the document row is right,
+  and the only symptom is a chunk filter matching fewer rows than it should. The nightly reconcile
+  counts the flagged rows and puts `parentFieldsPending=N` on the line `demi-reconcile-drift-<env>`
+  alerts on, and `backfill-chunk-parent-fields.js --pending --live` walks exactly those documents,
+  re-stamps them and clears the flag. The flag is carried across an eagle-api push, which otherwise
+  replaces the whole row.
+- `setParentFieldsPending()` (`src/repositories/documents.js`) is how the flag is cleared, and how
+  the backfill repairs a row: it patches the document row directly, so it needs the row's partition
+  key, `projectId`. A document not linked to any project holds a JSON-null `projectId`, and
+  `String(null)` is the string `'null'` — a partition no document lives in, so a patch addressed
+  that way 404s, which left those rows flagged forever. The writer now resolves the partition key rather
+  than stringifying it: given a project id it addresses that partition directly (an empty string is
+  a real partition and is used as-is); given none, it reads the row cross-partition first and hands
+  Cosmos the row's own `projectId`, null included. A row purged between that read and the write is
+  left unpatched. The queue side had the mirror fault — `restamp-chunks.js` read
+  `body.projectId || undefined`, which turned a genuine empty-string partition into "no project" and
+  forced a cross-partition read; it reads `body.projectId ?? undefined` now, so only a real null or
+  undefined falls back.
+- Clearing is one function, `clearPending()` in `src/jobs/restamp-chunks.js`, called by the queue
+  handler after its walk and by the inline path after its own. It is guarded on the **token**, not
+  on the row revision. `parentFieldsPendingAt` is that token: the flag and the timestamp go on the
+  same upsert, the timestamp is minted strictly later than whatever the row already carried
+  (`documents.freshPendingAt()`, so two raises in the same millisecond cannot share one), and the
+  clear patches under the condition that the row still holds the value the walk read. Unconditional
+  clearing could lose a write — a newer edit lands after the handler's read and raises its own flag,
+  and the handler then clears a flag it never satisfied, leaving that edit's chunks stale with no
+  reconcile signal.
+
+  The token replaced an `IfMatch` on `_etag`, which asked the wrong question. An etag answers "has
+  anything written this row at all", so an extraction patch or a display-name push landing during
+  the walk refused the clear, and the flag then stood until an operator ran `--pending` — a repair
+  run for a document whose chunks were already correct. The token asks only whether the raised flag
+  is still the one this walk was for. A refused clear comes back as `conflict` rather than as a
+  thrown 412: a newer parent-field change owns the flag, its own re-stamp will clear it, and the
+  handler logs one info line and completes the message. A row that vanished comes back as `missing`,
+  logged at warn, and also completes. A row raised before the token existed carries none and clears
+  unconditionally.
+
+- A write that moves one of these values is an etag-guarded upsert. Both paths — the staff
+  `PUT /documents/:id` and the eagle-api push, in `src/controllers/nosql/document.js` — rebuild the
+  whole row from the row they read, and a Cosmos upsert replaces the item, so the write carries
+  `IfMatch` on the `_etag` that read returned. A 412 means another writer landed first: the write
+  re-reads the row, rebuilds the change on top of what is stored, mints the pending token off the
+  stored one and sends it again, up to three times. That is what keeps a pending flag another walk
+  cleared from being written back, and what keeps a value another writer moved from being reverted
+  with no flag raised — a revert to the snapshot's own value looks like no change at all to the
+  comparison that decides whether to raise. Past three tries the staff route answers 409, and the
+  push answers 503, the only class of answer eagle-api's push client sends again.
+- Chunks carry an ordering token of their own, `parentStampedAt`. An ingest stamps it on every chunk
+  it writes — the row's `parentFieldsPendingAt` where the row already owes a re-stamp, the ingest's
+  start instant otherwise — and a walk patches under the condition that the chunk's token is older
+  than the walk's. A chunk stamped by a newer walk keeps what it has and is counted as
+  `skippedNewer`, an outcome rather than a shortfall. An unstamped chunk is older than every walk,
+  so the token is what stops a re-stamp that set out before an ingest from overwriting the chunks
+  that ingest just wrote with the values it started with. The field orders writers and answers no
+  query: `azure/search/indexes/chunks.json` does not declare it and `demi-chunks-ds` does not
+  project it, so it costs neither an index PUT nor an indexer pass.
+
+Rolling these fields into an environment that predates them, and the deploy order that matters:
+[[Bulk-Download-Operations]] "Chunk parent-field rollout".
+
+Adding another field to the copy later touches five places: `CHUNK_PARENT_FIELDS` in
+`src/repositories/chunks.js`, the field definition in `azure/search/indexes/chunks.json`, the
+`SELECT` in `azure/search/datasources/demi-chunks-ds.json`, the vis catalog entry in
+`src/vis/catalog/chunks.js`, and bumping `CHUNK_PARENT_FIELDS_VERSION` — unless, like `projectId`,
+the field is one every ingest path already writes, in which case a wrong value is caught by the
+value comparison and the bump would only buy a corpus-wide re-stamp. `test/azure/search-datasource-columns.test.js`
+pins the list against the two committed JSON files, so leaving one of the first four out fails the
+test rather than shipping a field that reads `null`. The version bump is what makes the backfill do
+anything: `backfill-chunk-parent-fields.js` re-stamps a chunk only when its stamped version is below
+the current one, so bumping the constant is what puts every already-stamped chunk back in scope for
+the next backfill run. Skip the bump and the backfill still runs, still exits, and still reports
+success — it just walks the whole corpus finding that the old four fields already agree with the
+parent and re-stamping nothing, a green run that silently skips the new field on every row.
+`parentFieldsOf()` is the only place stamping happens, so a version bump with no accompanying code
+change to what gets stamped has nothing to backfill.
 
 ### What DEMI's indexes cannot express
 
@@ -146,5 +301,5 @@ it rather than truncated.
 - [[Search-Query-Construction]] — what the query layer does with these fields
 - [[Architecture]] — containers and the ACL model
 - [[Environment-Reality-and-Operational-Gotchas]] — indexer and data source gotchas in the estates
-- [[Bulk-Download-Operations]] — rolling `displayNameSort` into an environment: index PUT, data
-  source PUT, backfill, indexer catch-up
+- [[Bulk-Download-Operations]] — rolling a new field into an environment: index PUT, data source
+  PUT, backfill, indexer catch-up, for both `displayNameSort` and the chunk parent fields

@@ -175,13 +175,118 @@ can page this dataset. The trade: list metadata is stale by up to the indexer's 
 Visibility is not — `setDocumentPublished` and the project cascade write ACLs straight into the
 index.
 
-### Chunk filters resolved through documents
+### Chunk filters answer on the chunk's own copy
 
-The chunk index carries seven fields, so it can express none of the document-metadata filters
-`/search/content` offers. `recoverChunkFilters` resolves the matching documents first and scopes the
-chunk query to their ids — no denormalisation onto 1.1M chunk rows, and none of eagle-search's
-`stamp`/`resync`/`awaitParents` machinery. Above `DOCUMENT_SCOPE_CAP` (249) the key stays in
-`dropped`: a truncated scope would look like data.
+`and[type]`, `and[milestone]`, `and[projectPhase]` and `and[documentAuthorType]` filter
+`dataset=DocumentChunk` directly: `buildFilter` maps each wire key onto a field the `chunks` index
+already carries (`typeId`, `milestoneId`, `projectPhaseId`, `documentAuthorTypeId` — `DOCUMENT_FACETS`
+in `src/search/eagle-query.js`), and emits one clause, same as any other chunk filter. No
+document-index lookup runs first. Field reference and how the copy stays current:
+[[Search-Index-Reference]] "Chunk filters carry a copy of their parent document's fields".
+
+Three things are not answered on the chunk row, and all three take the same path out.
+
+The first is a facet the **live** index turns out not to carry. Expressibility is read from the
+service, not from the `chunks.json` in the deployed package — nothing on the deploy path applies
+that file, so between an app release and the index PUT the two disagree, and emitting `typeId eq …`
+against an index without the field is a 400 the route answers as a 502 over the whole tab. The
+answer is cached for ten minutes, so widening the index starts working without a restart; an answer
+of "the probe could not run" is held for 30 seconds instead, because that is a hiccup and not a
+fact about the index.
+
+Only a field the probe vouched for is sent. A field it could not reach is treated as inexpressible
+and takes the same path out as one the index does not carry, because the two possible mistakes do
+not cost the same: guessing that the field is there is a 400 that answers the whole tab as 502,
+while dropping it costs one filter that the documents index usually answers anyway. The probe asks
+one question per field and asks them all at once, so a field whose question failed is the only one
+left undecided — one field's hiccup drops one filter, not all four.
+
+The second is a column the live index carries but this request's own rows do not all hold a value
+for yet. The schema probe only answers "does the column exist" — it says nothing about whether the
+rows behind this scope have been written. A chunk `backfill-chunk-parent-fields.js` has not reached
+holds `null` in all four parent columns, so `typeId eq '<id>'` over it is not a narrower answer, it
+is a non-match, and a 200 built that way reads as "this project has no documents of that type"
+rather than as a backfill still running. `liveChunkFacets` in `src/controllers/search.js` measures
+this directly, with a stale-chunk count taken over the caller's own ACL and project scope, and
+withholds all four facets together the moment that count comes back nonzero: one facet answering
+zero poisons the whole conjunction, so applying the carried columns and dropping the rest would be
+the same wrong answer at a smaller blast radius. This is the common case during a backfill run, not
+the exception the schema miss above is — most facets withheld while a backfill is behind take this
+path.
+
+The third is a **document-only** key: `datePostedStart`, `datePostedEnd`, `isFeatured`,
+`legislation`, `documentSource`. A chunk carries no copy of those.
+
+All three are resolved through the documents index — ask which documents match, scope the chunk
+query to their ids — under **that index's own ACL**, not the chunk query's. A document-scoped
+credential compares `documentId` on chunks and `id` on documents, so reusing the chunk clause here
+is a 400 naming a field the documents index does not carry, which the route answers as a 502. The
+list of ids is capped at 249, one service request's worth. Over the cap the key stays
+in `dropped` rather than being applied to an arbitrary prefix. Project-scoped, which is how
+eagle-public sends these, the set is a handful of documents and the filter applies; corpus-wide, a
+date range does not. So during a deploy or a backfill window a facet degrades to the behaviour it
+had before the chunk copy existed — capped, but applied — rather than to no filter at all. A key
+**neither** index can express, `documentAuthor` for one, is dropped and named in
+`meta.dropped.filter`.
+
+### Deep Search can be degraded three ways
+
+`meta[0].degraded` on `dataset=DocumentChunk` carries any of these, and more than one at a time:
+
+- `missing: [field]` — the live index could not answer a column the app selected, so the search
+  layer dropped it and retried once. The page is narrower than asked for.
+- `reasons: ['chunk-parent-fields-unstamped']` — the facet filter was WITHHELD, not applied: this
+  request's own scope is mid-backfill, and the documents-index recovery that should have answered
+  it in the chunk filter's place was over the 249-document scope cap, so there is nowhere left to
+  go and the page really is short. This is rarer than a plain schema miss: when the recovery lands
+  under the cap, the filter is answered in full through the documents index and nothing is marked
+  at all — most requests, since eagle-public sends these project-scoped.
+
+- `reasons: ['chunk-parent-fields-unknown']` — the same withheld filter, for a question nobody
+  could answer rather than for an answer. A live-index probe that could not run, or a stale-chunk
+  count the service could not give, withholds the facet exactly as a positive count does, and when
+  the documents-index recovery is over the cap as well the page is just as short. It is reported
+  separately because it clears differently: the unstamped mark clears when the backfill finishes,
+  this one clears as soon as the service answers again. A column the probe reported **absent** is
+  not one of these — that is a settled fact about the index, it clears when someone applies the
+  index definition. Any two of these reasons can appear together — a probe that died while the
+  count that did answer came back positive, for one.
+
+- `reasons: ['chunk-parent-fields-missing']` — the same withheld filter, because the live chunks
+  index does not carry the column at all. That is what a deploy looks like before someone applies
+  `azure/search/indexes/chunks.json`: the app knows the facet, the service does not. Like the other
+  two it is only raised when the documents-index recovery was over the cap as well, since that is
+  the only case where the page is actually short. It is named separately because it clears
+  differently again — nobody waits it out, an operator applies the index definition — and because
+  without it the wire shape of this case is a key in `dropped.filter` with no reason beside it,
+  which is exactly what an ordinary over-cap drop looks like.
+
+The mark is raised over **the rows the caller asked for**, not over the corpus. The count behind it
+is taken under the same `filterFor` clause the page was selected with, plus the request's project
+scope when it carries one, so a backfill running in one project does not banner every other
+project's page for its duration. The index-wide number is kept only as the free short-circuit it
+can answer: it is a superset of any scope, so zero there is zero everywhere, and `null` there still
+means "cannot say" and marks nothing. Counts are cached per access-and-project scope for the same
+ten minutes the schema answer is, in a map bounded at 32 scopes. A count of "cannot say" — the
+service failed, or the index carries no stamp column — is held for 30 seconds instead, the same
+window an unanswered schema probe gets, so an unanswerable scope is not pinned for ten minutes.
+
+Unknown is not zero in either direction. A per-scope count of `null` withholds the facet exactly as
+a positive count does — the facet is dropped and routed to the documents-index recovery either way
+— but only a **measured** backlog raises `chunk-parent-fields-unstamped`: it is true only when the
+count came back positive, never when it came back `null`. An unanswered count is not evidence the
+backfill is behind, so it is reported as `chunk-parent-fields-unknown` instead, which is a claim
+about the question rather than about the corpus.
+
+The reason carries **no count**. This route answers anonymous callers and a backfill statistic is
+not something a caller can act on; the named reason is the whole of it.
+
+The state is read off the stamp — `parentFieldsVersion` below `CHUNK_PARENT_FIELDS_VERSION`, or
+absent — never off the four values. A document with no List refs at all legitimately stamps four
+nulls, and prod has many, so "all four are null" is permanently true of correctly stamped chunks: a
+probe counting those never reaches zero and the mark it gates never clears. A live index that
+carries the four fields but not the stamp column answers "unknown", which leaves the page unmarked
+rather than claiming the backfill is done.
 
 ### Chunk paging is a window
 
