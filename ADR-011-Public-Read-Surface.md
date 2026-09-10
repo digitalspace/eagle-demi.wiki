@@ -18,6 +18,16 @@ eagle-api already has one dataset it does not serve at all: `/api/search?dataset
 never needed one — `GET /api/public/comment?period=` is comment's only route. Any read DEMI cannot
 answer for that dataset therefore has no eagle-api fallback either.
 
+Two more routes complete the public surface. `POST /demi-search/gate` (DEMI `POST /api/gate`) checks
+the access gate password: 204 on match, 401 on mismatch, 503 when no password is configured. The
+password comes from Key Vault secret `access-gate-password`, set by `scripts/deploy-infra.sh test`
+from the OpenShift secret `demi-app-secrets`; nobody writes the value by hand. `GET
+/demi-search/documents/<id>/download?redirect=1` serves document download through DEMI, routed by
+eao-nginx v2.7.37 and the eagle-edge `/demi-search/documents/*` pattern.
+
+Since eagle-public `v3.0.0-beta.30` the `react` line reads nothing from eagle-api at runtime except
+`/api/usage/events`, which is the analytics ingest path, not an eagle-api route.
+
 ## Decision
 
 Serve the rest of eagle-public's reads from DEMI's existing `/search` endpoint, behind the
