@@ -35,8 +35,10 @@ stored record and never calls a model.
    to summarize nothing answers from its own knowledge, and on a regulatory registry that is the
    failure mode that matters most. Sections are generated only from documents whose text has
    already been extracted; a section with no usable source is stored as `null` with a reason
-   (`no_document`, `no_chunks`, `no_source`, `empty`, `not_json`, `truncated`, `context_overflow`)
-   recorded in `sectionErrors`.
+   recorded in `sectionErrors`: `no_document` (nothing to pick from), `not_extracted` (a document
+   was picked but has no chunks yet — `sectionSources.<name>` then carries `{documentId,
+   displayName}` so the page can link the file), `no_chunks`, `no_source`, `empty`, `not_json`,
+   `truncated`, `context_overflow`, plus the federal-only reasons below.
 
 This is why the page is instant, cost is bounded per generation rather than per view, and the
 prototype needs no new infrastructure beyond one container.
@@ -61,11 +63,49 @@ Every model reply passes three checks, each dropping rather than repairing:
 2. **Citation range.** A citation number outside the numbered source list is dropped, not
    renumbered onto a real source.
 3. **Number and date grounding.** A bullet carrying a figure or date that does not appear in the
-   chunk it cites is dropped whole. A hallucinated condition reads exactly like a real one until its
-   numbers are checked against the source.
+   document it cites is dropped whole. The check runs against every chunk of the cited document,
+   not only the ones shown to the model for that call — a model can see a window of a long document
+   and cite a figure that is printed again on a page outside that window. A hallucinated condition
+   reads exactly like a real one until its numbers are checked against the source.
 
 Citations are numbered once, record-wide, across every section, so a section's citation list and
 the footer's source list mean the same source.
+
+Key-document links (`facts.keyDocuments`) prefer an English title where the registry filed both; a
+role filled only by a French document carries `languageFlag: 'fr'` so the page can say which
+language it is linking.
+
+`timelineEvents` reads the whole source document in batches sized to the model's context window,
+rather than only its first chunks, because a project's chronology can put its last events on the
+document's last page; the batches are merged back into one timeline, newest first, with duplicate
+events collapsed.
+
+### The federal section: DEMI first, the IAAC registry as fallback
+
+DEMI holds five Decision Statements in its whole corpus, but every project that had a federal
+assessment has one on the public Impact Assessment Agency of Canada registry
+(`iaac-aeic.gc.ca/050/evaluations`, HTML only, no API). When DEMI has no extracted federal document
+for a project, the generator (`src/ai/federal-source.js`) reads the registry instead: it resolves
+the project's CEAR id from the project's `CEAALink` field, or by a title-matched search when that
+field is blank; reads the project's key-document list and the full document list as a fallback;
+picks the newest Decision Statement (an "Updated" one wins only when it is at least as new as the
+plain one); and converts that document's PDF to text with `pdftotext -layout`, one chunk per PDF
+page so a citation carries the page number the registry itself printed. `FEDERAL_SOURCE=off` turns
+this off entirely, DEMI-only. The whole path is capped at 5 requests per project, 5 seconds apart
+per the registry's `robots.txt` `Crawl-delay`, and results are cached for the run so a `--section
+federal` rerun refetches nothing.
+
+Citations drawn from the registry carry `source: 'iaac'` and the PDF's `url`, instead of the
+`documentId` a DEMI citation carries. `pdftotext` is a runtime prerequisite for this path; a host
+without it answers `no_pdf_extractor` and the section is not generated.
+
+Section reasons specific to `federal`: `no_federal_decision` (the registry lists the project but no
+Decision Statement at all); `federal_decision_unreadable` (a Decision Statement row exists but its
+PDF gave no text — logged at warn with which of `no_pdf_link`, `pdf_fetch_failed:<status>`,
+`request_budget_spent`, `no_pdf_extractor`, `pdf_extract_failed`, or `no_text` caused it); and
+`federal_source_unavailable` (the registry could not be reached or its page could not be parsed).
+When the registry has no matching project either, the section reports the same absence DEMI would
+have reported (`no_document` or `not_extracted`).
 
 ### First Nations names: extraction and a deterministic join
 
@@ -73,12 +113,14 @@ No Eagle or DEMI field says which nations a project consulted. The generator run
 for "First Nation" over the project's chunks in the search index, reads the matching public
 documents' passages, and extracts names from those, capped at 40 passages. The model returns names
 and citations only, `[{name, citation}]`. Code then joins each name to a DEMI `lists` container Organization row
-(kind `Organization`, `companyType` "Indigenous Group", 246 rows on test), by normalised name with
-generic words ("First Nation", "Band", "Tribal Council") stripped. Address and website come from
-the matched Organization row, never from the model — a wrong postal address on a government page
-about a First Nation is a different class of error from a wrong summary sentence, and the join
-makes it structurally impossible. An unmatched name renders with its citation and no contact card;
-the generator logs it as input to an alias table.
+(kind `Organization`, `companyType` "Indigenous Group", 246 rows on test), by a normalised name:
+diacritics stripped, apostrophes and colons removed, a leading "the" and trailing generic words
+("First Nation", "Band", "Tribal Council") dropped, then resolved through a small alias table for
+pairs no normalisation rule reduces to each other (e.g. "Beecher Bay" / "Scia'new", "Sooke" /
+"T'Sou-ke"). Address and website come from the matched Organization row, never from the model — a
+wrong postal address on a government page about a First Nation is a different class of error from a
+wrong summary sentence, and the join makes it structurally impossible. An unmatched name renders
+with its citation and no contact card; the generator logs it as input to the alias table.
 
 ### Provider: Foundry or Ollama, priced the same
 
@@ -178,3 +220,4 @@ Ordered by dependency. The prototype above is stage 0.
   this reuses
 - [[ADR-009-Track-Feed]] — why a Track nations feed is not the answer to First Nations consulted
 - [[Frontend]] — the Project summary screen
+- `src/ai/federal-source.js` — the IAAC registry reader for the `federal` section's fallback
