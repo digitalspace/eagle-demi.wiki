@@ -58,7 +58,7 @@ and let policy wire DNS. See [[BC-Gov-Azure-Landing-Zone]].
 | `AZURE_CLIENT_ID` | the client id of `demi-identity-test`, which selects the identity |
 | `SEARCH_ENDPOINT`, `SEARCH_INDEX` | `https://demi-search-test.search.windows.net`, **`chunks`**. `SEARCH_INDEX_PROJECTS` / `SEARCH_INDEX_DOCUMENTS` are **`projects`** / **`documents`** |
 | `STORAGE_BACKEND` | `minio`, set explicitly rather than left to the default in `src/config.js` |
-| `MINIO_*` | seven settings: host, access key, secret key, bucket name, key prefix, port, SSL |
+| `MINIO_*` | seven settings: host, bucket name, key prefix, port and SSL are plain values; `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY` are Key Vault references, resolved from `demi-kv-test` — see [[Secret-Sync]] |
 | `WEBSITE_VNET_ROUTE_ALL` | `1`. Flex already routes all outbound traffic through its integrated subnet, so this is inert — kept because it costs nothing and a wrong guess would be a total outage |
 | `WEBSITE_DNS_SERVER` | `10.53.244.4`, the hub resolver. Without it a VNet-integrated app resolves private-endpoint names to public addresses and every call is rejected |
 | `CORS_ORIGIN` | the Front Door endpoint hostname. Empty fails closed, so the frontend breaks in one visible request |
@@ -74,8 +74,11 @@ No `ENABLE_ORYX_BUILD` or `WEBSITE_RUN_FROM_PACKAGE`: Flex takes its runtime fro
 `demi-api-fc-prod` carries the same names with prod values. Three differ by design: `CORS_ORIGIN` and
 `ENRICHMENT_SOURCES` are empty, and `SUMMARY_ENABLED` is `false`.
 
-`appSettings` is a whole-collection PUT, so a template run that omits a secret deletes it from the
-running app. `scripts/deploy-infra.sh` reads the secrets out of OpenShift for that reason.
+`appSettings` is a whole-collection PUT, so a template run that omits a setting deletes it from the
+running app. Every credential setting is now a Key Vault reference the Bicep composes from a secret
+*name* (`@Microsoft.KeyVault(SecretUri=...)`), never a value, so a template run cannot blank one by
+omission. `scripts/deploy-infra.sh` checks, before deploying, that `demi-kv-<env>` holds every name
+the app will resolve — see [[Secret-Sync]].
 
 ## API gateway
 
@@ -124,15 +127,16 @@ whatever a client sent. `demi-api` trusts the header only when it matches app se
 address. `X-Azure-ClientIP` is never read: Front Door derives it from the caller's own
 `X-Forwarded-For`, so any browser can pick it.
 
-The value is one shared secret per environment, in OpenShift secret `demi-app-secrets` key
-`EDGE_SECRET` (`6cdc9e-test`, `6cdc9e-prod`). Only eagle-demi has a Key Vault: its
-`scripts/deploy-infra.sh` reads the secret and writes Key Vault secret `edge-secret`, which the
-Function App reads by reference. eagle-edge has no Key Vault — its `scripts/deploy-infra.sh` reads
-`EDGE_SECRET` straight from the environment (falling back to the OpenShift secret on test only;
-prod requires it exported) and passes the value directly into the Front Door rule. Its GitHub
-Actions deploy reads the same key from GitHub environment secrets `EDGE_SECRET` (test, prod). Rotate
-both sides together, since a mismatch just falls back to the APIM path below. An empty value is the
-off switch: `demi-api` ignores the header, and on eagle-edge an empty value leaves an
+The value is one shared secret per environment. On the DEMI side it is Key Vault secret
+`edge-secret`, set by hand from the environment's devbox and read by `demi-api-fc-<env>` as a
+reference — see [[Secret-Sync]]. Test names `edge-secret` in `optionalSecretNames`; prod does not
+yet, so prod Front Door callers still share the anonymous rate-limit key rather than resolving
+`X-Azure-SocketIP`. eagle-edge has no Key Vault — its `scripts/deploy-infra.sh` reads `EDGE_SECRET`
+straight from the environment (falling back to the OpenShift secret `demi-app-secrets` in
+`6cdc9e-test` only; prod requires it exported) and passes the value directly into the Front Door
+rule. Its GitHub Actions deploy reads the same key from GitHub environment secrets `EDGE_SECRET`
+(test, prod). Rotate both sides together, since a mismatch just falls back to the APIM path below. An empty value
+is the off switch: `demi-api` ignores the header, and on eagle-edge an empty value leaves an
 already-deployed `stampedgesecret` rule in place with its old value, because the deploy is
 Incremental — removing the header takes an explicit `az afd rule delete`.
 

@@ -12,6 +12,7 @@ at the Azure end is [[Operating-DEMI-in-Azure]]. How a version number gets cut a
 | PR Validation | `pr.yaml` | `pull_request` → `main` | `pr-<PR number>`, cancels in progress |
 | Deploy DEMI API to Azure staging | `azure-deploy-staging-api.yaml` | push to `main` under API paths, or `workflow_dispatch` | `deploy-azure-staging-api`, queues |
 | Deploy DEMI Frontend to Azure staging | `azure-deploy-staging-frontend.yaml` | push to `main` under `frontend/**`, or `workflow_dispatch` | `deploy-azure-staging-frontend`, queues |
+| Deploy DEMI secret sync to Azure staging | `azure-deploy-staging-secret-sync.yaml` | push to `main` under `src/secret-sync/**` (plus the shared logger/config paths), or `workflow_dispatch` | `deploy-azure-staging-secret-sync`, queues |
 | Deploy DEMI to Azure production | `azure-deploy-prod.yaml` | `workflow_dispatch` with a `vX.Y.Z` tag | `deploy-azure-prod`, queues |
 | Tag and draft release | `draft-release.yaml` | push to `main`, or `workflow_dispatch` | `draft-release`, queues |
 | CodeQL Advanced | `codeql.yml` | `pull_request` → `main`, weekly (`25 1 * * 0` UTC) | `codeql-<ref>`, cancels in progress |
@@ -43,12 +44,14 @@ from a maintainer):
 - **Validate Bicep Template** — `az bicep build` on `main.bicep` and `modules/extractor.bicep`
   (no Azure login: compiles locally, and login is deliberately absent so this job cannot deploy
   anything even by mistake), then `az bicep build-params` on both `main.test.bicepparam` and
-  `main.prod.bicepparam` with seven placeholder secrets (`MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`,
-  `ADMIN_API_KEY`, `DOCLING_API_KEY`, `TRACK_CLIENT_SECRET`, `ROLE_SYNC_CLIENT_SECRET`,
-  `DEVBOX_SSH_PUBLIC_KEY`). Those seven params call `readEnvironmentVariable` with no default, so
-  an unset one fails compilation (`BCP427`) rather than silently resolving to an empty string — see
-  the what-if gotcha in [[Operating-DEMI-in-Azure]]. CI supplies obviously-fake values only to prove
-  the rest of the param file still resolves; this job has no Azure login and reaches nothing.
+  `main.prod.bicepparam` with one placeholder, `DEVBOX_SSH_PUBLIC_KEY`. Every credential the app
+  reads (`admin-api-key`, `docling-api-key`, `minio-access-key`, `minio-secret-key`,
+  `track-client-secret`, `role-sync-client-secret` and the rest) lives in `demi-kv-<env>` — see
+  [[Secret-Sync]] — and the Bicep carries no parameter for any of them, so there is nothing left to
+  placeholder for those. `DEVBOX_SSH_PUBLIC_KEY` is not a credential; it still calls
+  `readEnvironmentVariable` with no default, so an unset export fails compilation (`BCP427`) rather
+  than silently resolving to an empty string. CI supplies an obviously-fake value only to prove the
+  rest of the param file still resolves; this job has no Azure login and reaches nothing.
 
 ## Deploy DEMI API to Azure staging
 
@@ -107,12 +110,31 @@ Identity: same UAMI, `demi-cicd-test`. Holds Website Contributor on `demi-api-fc
 on static website hosting, a service-properties write Blob Data Contributor does not carry) on the
 `$web` storage account, and nothing wider.
 
+## Deploy DEMI secret sync to Azure staging
+
+Deploys `src/secret-sync/**` (plus `src/utils/**` and `src/config.js`, which the sync packages
+alongside its own code for the shared logger and its config) to the Flex Consumption app
+`demi-secret-sync-test`. What that app does with the secrets it copies is [[Secret-Sync]]; this
+workflow only ships its code.
+
+1. `azure/login@v3` as `demi-cicd-test`.
+2. `scripts/package-secret-sync.sh . /tmp/secret-sync.zip`, then
+   `az functionapp deployment source config-zip`.
+3. `scripts/wait-for-function.sh` for both triggers by name: `secretSyncVaultEvent` (the Event Grid
+   subscription that fires on `SecretNewVersionCreated`) and `secretSyncDaily`. The Event Grid
+   subscription points at this function by name, so a deploy that registers neither trigger leaves
+   rotations silently undelivered with no other signal.
+
+Identity: same UAMI, `demi-cicd-test`.
+
 ## Deploy DEMI to Azure production
 
 `workflow_dispatch` only, taking a `version` input shaped `vX.Y.Z`. No `push:` trigger, and there
 must never be one — a prod deploy is dispatched deliberately, not a side effect of a merge.
 
-Five jobs, in order:
+Six jobs. **deploy-secret-sync** carries no `needs:` and runs independently of the rest — it writes
+secrets into `6cdc9e-prod` and reads nothing the API serves, so it neither blocks nor is blocked by
+the API deploy. The other five run in order:
 
 1. **verify-search-schema** — checks out the tag being deployed, builds a probe body from that
    tag's `azure/search/indexes/*.json`, and POSTs it to `/health/search-schema` on the API
@@ -127,6 +149,11 @@ Five jobs, in order:
    `eagle-extractor-prod` exists (measured 2026-09-05: it does not, so the job is a no-op that
    skips its own steps rather than failing), packages `extractor/` and `config-zip`s it, then
    `scripts/wait-for-function.sh` for the `extract_document` trigger.
+
+   Alongside it, **deploy-secret-sync** checks out the same tag, packages `src/secret-sync/**` with
+   `scripts/package-secret-sync.sh`, `config-zip`s it to `demi-secret-sync-prod`, and waits for both
+   `secretSyncVaultEvent` and `secretSyncDaily` to register. See [[Secret-Sync]] for what the app
+   does once deployed.
 3. **deploy-api** (`needs: [verify-search-schema, deploy-extractor]`) — same tag checkout, `yarn
    workspaces focus --production`, `config-zip`s `demi-api-fc-prod`, then
    `scripts/wait-for-function.sh` for the `api` route, then `scripts/search-smoke.sh` (three real
@@ -143,8 +170,11 @@ Five jobs, in order:
    [[Release-Process]] for why publishing is the last step, not the first.
 
 Identity: UAMI `demi-cicd-prod`, federated subject
-`repo:digitalspace/eagle-demi:environment:prod`. Holds **Website Contributor** on
-`demi-api-fc-prod` only (the extractor gets the same grant once it is stood up). Kept off any
+`repo:digitalspace/eagle-demi:environment:prod`, used by every job above including
+`deploy-secret-sync`. Holds **Website Contributor** on `demi-api-fc-prod` only (the extractor and
+the secret sync app get the same grant once each is stood up); `deploy-secret-sync` probes whether
+`demi-secret-sync-prod` exists first and skips its own steps rather than failing when it does not,
+the same pattern `deploy-extractor` uses. Kept off any
 runtime identity on purpose: eagle-demi is a public repository, and a federated credential hung off
 the runtime UAMI would let any workflow in it mint a token with Cosmos and AI Search data access.
 
@@ -275,10 +305,12 @@ paper:
 - **2026-08-13** — an infra `what-if` run with an unset secret param resolved to an empty string
   and overwrote `ADMIN_API_KEY` and `DOCLING_API_KEY` on the live app; `what-if` masks
   `@secure()` values as `*******` in both the before and after, so nothing in the output showed
-  it. Only MinIO's credential survived, because OpenShift held an authoritative copy elsewhere.
-  This is why `pr.yaml`'s Bicep validation job passes seven params with no default and fails the
-  build (`BCP427`) rather than a quoted empty string, and why `scripts/deploy-infra.sh` requires
-  `CONFIRM_PROD=yes` before an apply.
+  it. Only MinIO's credential survived, because OpenShift held an authoritative copy elsewhere. The
+  Bicep no longer carries a parameter for any of those values — every credential the app reads
+  comes from `demi-kv-<env>` by reference instead, so a template run cannot blank one this way
+  again. See [[Secret-Sync]]. `pr.yaml`'s Bicep validation job still fails the build (`BCP427`)
+  rather than a quoted empty string on the one parameter that remains, `DEVBOX_SSH_PUBLIC_KEY`, and
+  `scripts/deploy-infra.sh` still requires `CONFIRM_PROD=yes` before an apply.
 - **Kudu status stuck at 1 for 30+ minutes against a healthy 30 s** — an oversized deploy package
   (a reconvergent symlink walk enumerating the same directory through every path to it, or a
   `.claude/worktrees/*` checkout caught by a naive `dist` prune) produced a 202 MB zip that hung
