@@ -34,7 +34,9 @@ The identity holds Key Vault Secrets User on the vault; nothing else reads secre
 
 Both triggers run the same reconcile: read each mapped vault secret, compare it against the live
 OpenShift `Secret`, write and restart only what changed. A run that finds nothing changed writes
-nothing and restarts nothing.
+nothing and restarts nothing. A write overwrites the mapped keys of a Secret and leaves every
+other key as it is, so a key set by hand or by a Helm release is neither deleted nor treated as
+drift.
 
 ## Mapping file
 
