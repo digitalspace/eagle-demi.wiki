@@ -49,6 +49,25 @@ Private DNS is attached by Azure Policy, not by this repo. Each endpoint carries
 even list — and would create a second zone competing with the platform's. Create the endpoint only,
 and let policy wire DNS. See [[BC-Gov-Azure-Landing-Zone]].
 
+**Hub BGP routes swallow the OpenShift API's public range.** The spoke VNet learns routes from the
+landing-zone hub over BGP, and the hub advertises all of BC Gov's public range, `142.34.0.0/16`. Any
+subnet with no route table sends that whole range to the hub, so traffic to
+`api.silver.devops.gov.bc.ca` (`142.34.194.119`) gets dropped instead of going out to the internet.
+Policy forbids creating route tables, so the fix is the platform-provided one,
+`openshift-public-endpoint` (in the networking resource group): it disables BGP route propagation
+and adds two `/32` routes to Internet for the OpenShift API. Attach it to a subnet that needs to
+reach OpenShift's API:
+
+```
+az network vnet subnet update -g c4b0a8-<env>-networking --vnet-name c4b0a8-<env>-vwan-spoke \
+  -n <subnet> --route-table openshift-public-endpoint
+```
+
+`snet-servers` (the devbox) already carries it. `snet-demi-func-fc1-test` got it 2026-09-11 for
+`demi-secret-sync-test`; prod needs the same attach on its Flex subnet before the prod sync app
+runs. `demi-api-fc-<env>` and `analytics-api-fc-<env>` share the subnet; disabling BGP propagation
+there has had no observed effect on them.
+
 ## App settings on `demi-api-fc-test`
 
 | Setting | State |

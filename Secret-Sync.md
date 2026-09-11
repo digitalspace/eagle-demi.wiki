@@ -23,7 +23,9 @@ mapping file so one vault can hold both namespaces' values without a name clash.
 
 Both Function apps run Flex Consumption, scale to zero, on the same VNet integration subnet as
 `demi-api-fc-<env>`, under the environment's existing user-assigned identity `demi-identity-<env>`.
-The identity holds Key Vault Secrets User on the vault; nothing else reads secret values.
+The identity holds Key Vault Secrets User on the vault; nothing else reads secret values. Reaching
+the OpenShift API from that subnet needs a route table attach, not just `outboundVnetRouting`; see
+the hub BGP gotcha in [[Environment-Reality-and-Operational-Gotchas]].
 
 ## Triggers
 
