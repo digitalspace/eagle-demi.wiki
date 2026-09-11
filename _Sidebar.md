@@ -19,6 +19,7 @@
 - [Sync Architecture](Sync-Architecture) — how records get in
 - [Public-Read Backfill](Public-Read-Backfill) — filling and repairing the mirror containers
 - [Short Links](Short-Links) — `/s/{code}` redirect and `/api/links`
+- [Recent Uploads](Recent-Uploads) — `/api/documents/recent-uploads`, eagle-public homepage panel
 - [User Data](User-Data) — saved map areas, preferences, `/me` routes
 - [Bulk Download](Bulk-Download) — `/api/bulk-downloads`, zip jobs
 - [Bulk Download: Operations](Bulk-Download-Operations) — enable, poison-queue runbook

@@ -61,6 +61,7 @@ with its own database, which other EPIC frontends consume.
 | [[Sync-Architecture]] | How records get into DEMI, and what happens on delete |
 | [[Public-Read-Backfill]] | Filling and repairing the comment period, comment, notification and list containers |
 | [[Connecting-an-Application-to-DEMI]] | How another application gets a credential |
+| [[Recent-Uploads]] | `GET /api/documents/recent-uploads` — the eagle-public homepage panel |
 | [[User-Data]] | Saved map areas and preferences, `/me` routes, the `userdata` container |
 | [[Azure-Environments]] | Subscriptions, estates, Bicep, and what it costs |
 | [[Secret-Sync]] | Key Vault, the secret-sync Function app, required secret names |
