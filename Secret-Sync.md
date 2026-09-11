@@ -7,25 +7,35 @@ second Function app, `demi-secret-sync-<env>`, copies mapped secrets out and kee
 [Secrets Management](https://github.com/bcgov/eagle-dev-guides/wiki/Secrets-Management) in the dev
 guides wiki; this page is the DEMI-specific wiring.
 
+## Scope
+
+The sync Function runs in test only, covering namespaces `6cdc9e-dev` and `6cdc9e-test`. Prod
+OpenShift secrets stay in OpenShift and are managed by hand; prod `demi-kv-prod` serves only its
+Azure-native consumers (`demi-api-fc-prod` Key Vault references, analytics headers). Reason: the
+prod spoke `c4b0a8-prod-vwan-spoke` has no route table, landing-zone policy blocks creating one,
+and hub BGP routes swallow `142.34.0.0/16`, so nothing on that subnet can reach the OpenShift API —
+see the hub BGP entry in [[Environment-Reality-and-Operational-Gotchas]]. Bicep parameter
+`deploySecretSync` (default `true`, `false` for prod) skips the sync module in prod.
+
 ## Resources per environment
 
 | Resource | `demi-kv-test` env | `demi-kv-prod` env |
 |---|---|---|
 | Vault | `demi-kv-test`, `c4b0a8-test-rg` | `demi-kv-prod`, `rg-demi-prod` |
 | Private endpoint | `pe-demi-kv-test` | `pe-demi-kv-prod`, `c4b0a8-prod-cond-ext-pe-subnet` |
-| Sync Function app | `demi-secret-sync-test` | `demi-secret-sync-prod` |
-| Sync identity | `demi-identity-test` | `demi-identity-prod` |
-| Namespaces synced | `6cdc9e-dev`, `6cdc9e-test` | `6cdc9e-prod` |
+| Sync Function app | `demi-secret-sync-test` | none |
+| Sync identity | `demi-identity-test` | n/a |
+| Namespaces synced | `6cdc9e-dev`, `6cdc9e-test` | none |
 
 There is no dev vault or dev Function app: `demi-kv-test` is the nonprod vault and serves
 `6cdc9e-dev` as well as `6cdc9e-test`. Entries meant for `6cdc9e-dev` carry a `dev-` prefix in the
 mapping file so one vault can hold both namespaces' values without a name clash.
 
-Both Function apps run Flex Consumption, scale to zero, on the same VNet integration subnet as
-`demi-api-fc-<env>`, under the environment's existing user-assigned identity `demi-identity-<env>`.
-The identity holds Key Vault Secrets User on the vault; nothing else reads secret values. Reaching
-the OpenShift API from that subnet needs a route table attach, not just `outboundVnetRouting`; see
-the hub BGP gotcha in [[Environment-Reality-and-Operational-Gotchas]].
+The Function app runs Flex Consumption, scale to zero, on the same VNet integration subnet as
+`demi-api-fc-test`, under `demi-identity-test`. The identity holds Key Vault Secrets User on the
+vault; nothing else reads secret values. Reaching the OpenShift API from that subnet needs a route
+table attach, not just `outboundVnetRouting`; see the hub BGP gotcha in
+[[Environment-Reality-and-Operational-Gotchas]].
 
 ## Triggers
 

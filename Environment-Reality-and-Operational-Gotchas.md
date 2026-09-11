@@ -64,9 +64,10 @@ az network vnet subnet update -g c4b0a8-<env>-networking --vnet-name c4b0a8-<env
 ```
 
 `snet-servers` (the devbox) already carries it. `snet-demi-func-fc1-test` got it 2026-09-11 for
-`demi-secret-sync-test`; prod needs the same attach on its Flex subnet before the prod sync app
-runs. `demi-api-fc-<env>` and `analytics-api-fc-<env>` share the subnet; disabling BGP propagation
-there has had no observed effect on them.
+`demi-secret-sync-test`; prod has no route table and policy blocks creating one, so there is no
+prod sync app — prod OpenShift secrets stay in OpenShift. `demi-api-fc-<env>` and
+`analytics-api-fc-<env>` share the subnet; disabling BGP propagation there has had no observed
+effect on them.
 
 ## App settings on `demi-api-fc-test`
 
