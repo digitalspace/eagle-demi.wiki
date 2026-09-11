@@ -63,6 +63,7 @@ with its own database, which other EPIC frontends consume.
 | [[Connecting-an-Application-to-DEMI]] | How another application gets a credential |
 | [[User-Data]] | Saved map areas and preferences, `/me` routes, the `userdata` container |
 | [[Azure-Environments]] | Subscriptions, estates, Bicep, and what it costs |
+| [[Secret-Sync]] | Key Vault, the secret-sync Function app, required secret names |
 | [[BC-Gov-Azure-Landing-Zone]] | The platform rules that block deploys |
 | [[Business-Rules]] | BR-01…BR-09 — hold states, sensitivity ladder, ORCS mapping |
 

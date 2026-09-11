@@ -27,6 +27,7 @@
 ### Azure
 
 - [Azure Environments](Azure-Environments)
+- [Secret Sync](Secret-Sync) — Key Vault, secret-sync Function app, required names
 - [Operating DEMI in Azure](Operating-DEMI-in-Azure) — deploy, verify, probe
 - [CI Workflows](CI-Workflows) — every GitHub Actions workflow, trigger, identity, roles
 - [Release Process](Release-Process) — cutting, tagging, shipping and rolling back a version
