@@ -319,6 +319,47 @@ load-bearing — the AI Search ACL filter, `chunksRepo.getById` re-applying the 
 and the parent-document check the chunk search path also applies. The model is never called when
 retrieval returns nothing; that is the grounding guarantee.
 
+### GET /search/counts answers one number per tab
+
+`GET /search/counts?keywords=&prefix=&datasets=Project,Document,RecentActivity,ProjectNotification`
+gives eagle-public's unified search page a match count per record-type tab in one request instead of
+one full result page per tab. Same guards as `/search` (`passiveAuthMiddleware` then
+`credentialsMiddleware`): the counts are ACL-scoped, so credentials load before any filter is built.
+
+The response is a one-element array:
+
+```json
+[{
+  "counts": { "Project": 4, "Document": 206, "RecentActivity": 13, "ProjectNotification": null },
+  "meta": [{ "unavailable": ["ProjectNotification"], "degraded": [], "cached": false }]
+}]
+```
+
+A count of `null` means unknown, never zero. A leg that fails answers `null` and names itself in
+`meta[0].unavailable`; the request still answers 200, because one dead tab must not take the other
+three with it. `meta[0].degraded` names a leg answered from the Cosmos container count instead of
+the index — `RecentActivity` falls back this way when its index is unset or missing; a fallback
+answer is a different question (`CONTAINS` on the container, not BM25 on the index) so the caller is
+told. `ProjectNotification` has no fallback: unreachable there means `null`, not a container count.
+
+`keywords` (or `q`) and `prefix` take the same defaults as `/search` — `prefix=false` turns off
+prefix matching, on by default. `datasets` narrows which counts the response carries; all four are
+always computed, because the page asks for all four on every keystroke pause and a narrower request
+would otherwise split one cache entry into several that each pay full price.
+
+This endpoint takes no filters. Every `/search` filter parameter — `and[...]`, `dataset`, `pageSize`,
+`sortBy`, `pageNum`, `fuzzy`, `project`, `top`, `docIds`, `period` — is refused with a 400: a badge is
+one number for all four record types at once, so there is no filter it could apply, and accepting one
+that is silently ignored would answer a wrong count with nothing to say so. The 400 covers `/search`
+parameters too, not just unknown keys — `keywords`, `q`, `prefix` and `datasets` are the whole
+allow-list.
+
+Counts are cached 45 seconds, keyed on keywords, prefix and an access fingerprint (tier, level,
+roles, teams, project scope, compartment, credentials), with the promise cached rather than the
+value so concurrent identical requests share one fan-out instead of one each. The document count
+reuses `searchDocuments`'s own two-leg total (see "Document search fans out through projects" above),
+so it equals `searchResultsTotal` for the same query on `/search`.
+
 ### Unsupported parameters 400, inexpressible filter keys drop
 
 A parameter this endpoint does not read is refused. `page=2` for `pageNum=1`, or an unparsed filter

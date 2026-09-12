@@ -262,6 +262,19 @@ gate for that case, `UNMAPPED_KEYS` in `src/search/eagle-query.js`, is empty). A
 names no field, or an unfilterable one, is dropped and reported under `meta.dropped` rather than
 sent to the service — see [[Search-Query-Construction]].
 
+### dateUpdated and documentUrl
+
+`projects` carries `dateUpdated` (`Edm.DateTimeOffset`, filterable, sortable, retrievable) — the
+search page's "Last updated" column and default project sort. `activities` carries `documentUrl`
+(`Edm.String`, filterable, not searchable, not retrievable) — the "has an attachment" filter on the
+activities list; the row itself is still read back from Cosmos.
+
+Both are widenings, so they need no rebuild, but each needs its own index PUT and its own data
+source PUT (`demi-projects-ds`, `demi-updates-ds`) plus an indexer reset before the app can use them
+— see "Widening an index is three separate writes" in `azure/search/README.md`. Until that lands,
+`sortBy=-dateUpdated` and `and[documentUrl]=true` are dropped and named in `meta[0].dropped`, same as
+any other field the live index does not yet carry.
+
 ### Project type spellings
 
 DEMI stores Track's `type_name` for a Track-backed project and Eagle's `type` for an Eagle-only one,
