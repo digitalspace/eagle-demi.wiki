@@ -319,6 +319,26 @@ load-bearing — the AI Search ACL filter, `chunksRepo.getById` re-applying the 
 and the parent-document check the chunk search path also applies. The model is never called when
 retrieval returns nothing; that is the grounding guarantee.
 
+### `and[nameContains]` matches a fragment of the name
+
+`and[nameContains]` renders as `search.ismatch(..., 'full', 'any')` against `name` on
+`dataset=Project` or `displayName` on `dataset=Document`. It is a substring filter, not the `field eq
+value` exact match `and[name]` and `and[displayName]` already give. Sending it on any other dataset,
+or with a value over 200 characters, is a 400.
+
+The value is split into words on whitespace and on punctuation — commas, brackets, hyphens and the
+rest — so `Kitimat LNG, Phase 2` splits into four words, not one string with a comma in it; commas
+are not a list separator here. The apostrophe is the one character that stays inside a word, so
+`dam's` does not split. Each word of two or more characters is matched as a prefix, so `Kitimat LNG,
+Phase 2` asks the index for `Kitimat*`, `LNG*`, `Phase*` and `2` in the name. A word the query
+analyzer drops as a stopword (`of`, `and`, `the`, and the rest of the `en.microsoft` list) matches
+whole instead of as a prefix, because a starred stopword demands a literal the index does not hold
+and would zero the whole match under the AND join. Every word has to match. A value that is empty,
+or holds no letters or digits at all, adds no filter — the same answer an empty cell gets.
+
+`GET /search/counts` refuses `and[nameContains]` the same as every other `/search` filter — see
+"GET /search/counts answers one number per tab" below.
+
 ### GET /search/counts answers one number per tab
 
 `GET /search/counts?keywords=&prefix=&datasets=Project,Document,RecentActivity,ProjectNotification`
