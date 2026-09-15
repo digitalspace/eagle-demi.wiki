@@ -140,7 +140,8 @@ secret `demi-push-secret` in `6cdc9e-prod`.
 ```json
 {
   "doc": { "_id": "588511d0aaecd9001b825604", "name": "...", "read": ["public"] },
-  "labels": { "type": "Application", "milestone": "Application Review" }
+  "labels": { "type": "Application", "milestone": "Application Review" },
+  "pushedAt": 1757894400000
 }
 ```
 
@@ -150,9 +151,29 @@ the path; a mismatch is a 400. `labels` applies to documents only: it carries th
 names for the record's `type`, `milestone`, `projectPhase` and `documentAuthorType` ObjectId
 references, and DEMI stores each label beside its id.
 
-Every route except the two above answers `200 {"id": "...", "action": "upsert"}`; project and
-document also return `projectId` — on documents, the parent project's DEMI id, on projects, its own.
-Pushing the same `eagleId` again replaces the record, so a retry is safe.
+`pushedAt` is when eagle-api sent the push, in milliseconds since the epoch. DEMI stores it as
+`eaglePushedAt` on the row and uses it to order pushes for the same record across eagle-api pods.
+A push whose `pushedAt` is strictly older than the stored `eaglePushedAt` is refused: nothing is
+written, nothing cascades, and the answer is `200 {"ok": true, "ignored": "stale", "eaglePushedAt": ...}`.
+An equal stamp writes — two pushes sharing a millisecond came from one pod, which ordered them
+itself. `pushedAt` is optional; a push with none writes too and leaves the stored stamp as it was,
+so an older client can still update a row a newer client had stamped. A staff caller writing
+through the ordinary record routes can never set or clear `eaglePushedAt` (or the
+`cascadePendingAt` marker below) — both are carried off the stored row on every write that is not
+an eagle-api push.
+
+A push that lands writes the row under the same etag guard as every other whole-item write in
+DEMI: up to three tries, each rebuilt against whatever Cosmos actually has after the last one lost
+its race. A push that loses all three gets `503 {"error": "The record is being written by another
+request. Push it again."}` — push the same body again. Every `/api/eagle/*` route answers with
+this shape on a lost race, and every route except `projects` and `documents` answers a landed push
+with `200 {"id": "...", "action": "upsert"}`; `projects` and `documents` also return `projectId` —
+on documents, the parent project's DEMI id, on projects, its own. Pushing the same `eagleId` again
+replaces the record, so a retry after any answer other than a lost etag race is safe.
+
+A project push that lands but whose visibility cascade onto its documents fails answers `500`, and
+DEMI marks the project `cascadePendingAt` so the cascade is not lost. The next push for that
+project that lands runs the cascade again and clears the marker.
 
 A comment period, comment, organization or notification push whose required parent is not yet in
 DEMI (a comment period's project, a comment's period) is refused with a **404**: push the parent
