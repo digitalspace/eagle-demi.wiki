@@ -154,14 +154,33 @@ blocks of ~5 MB, each emitting well over a thousand chunks per call, so a per-bl
 memory follow block size. `STREAM_BATCH_CHUNKS` is 200, roughly half a megabyte in flight regardless of
 document size.
 
-## Known limits
+## Page numbers
 
-`pageNumber` is a sequence number, not a page. Docling returns a single markdown string with no page
-boundaries on the OCR path; on the text path `extract_text` iterates pages explicitly and joins them
-with `\n\n`, discarding the page index at the moment it holds it. So search results cannot cite a page,
-and a summariser built on these chunks cannot produce a verifiable citation. The field is in the schema,
-selected by `searchChunks` and returned to callers, carrying a meaningless number. Nothing cites a page:
-the UI says "Passage N", and there is no PDF viewer and no `#page=` link.
+The extractor writes a form feed (`\f`) between consecutive pages — never leading, never trailing — and
+still marks an empty page, so later pages keep their number. Both the text path (`extract.py`,
+`join_pages` in `ocr.py`) and the OCR path emit it. The extraction host mirrors this for its docling
+routes: `worker.py` calls `export_to_markdown(page_no=N)` per page and joins with the marker. Formats
+with no page map — office files, images — fall back to one whole-document export with no marker.
+
+`src/chunker.js` splits on the marker before buffering: a chunk never spans a page, and `pageNumber` is
+the real 1-based PDF page. Overlap does not cross a page boundary. The minimum chunk size applies per
+page, so a short cover or signature page is still indexed.
+
+Ingest stamps `pageNumbered: true` and `pageCount` on the document, and `pageNumbered: true` on each
+chunk, only when the source markdown carried markers. Without markers neither field is written, and a
+chunk's `pageNumber` is a sequence number, not a page. A document re-extracted after markers went into
+production gets the flag and real page numbers; one not yet re-extracted keeps the sequence number until
+it is. `contentPageCount` still counts chunks; `pageCount` counts pages.
+
+The `chunks` search index carries `pageNumbered` (`Edm.Boolean`, filterable, retrievable) and the
+`demi-chunks-ds` data source selects it; deploy order is in `azure/search/README.md`. `/api/search`
+exposes `pageNumbered` on each row, and eagle-public labels a result "Page N" with a `#page=N` link when
+it is true, "Passage N" otherwise.
+
+Two gaps remain. A grouped search row carries only its lead chunk's page, so per-passage page labels
+need a passages array — not built yet. The project summary prompt and
+`GET /api/documents/{id}/chunks` still return `pageNumber` without the flag, so a citation drawn from
+either is only verifiable once its source document has been re-extracted.
 
 Re-ingest does not need the GPU. Extracted markdown is retained on the host under `sent/`, and the
 ingest path moves tens of thousands of chunks per hour. Verify retention across the full corpus before
