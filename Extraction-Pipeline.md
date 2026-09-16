@@ -167,10 +167,13 @@ the real 1-based PDF page. Overlap does not cross a page boundary. The minimum c
 page, so a short cover or signature page is still indexed.
 
 Ingest stamps `pageNumbered: true` and `pageCount` on the document, and `pageNumbered: true` on each
-chunk, only when the source markdown carried markers. Without markers neither field is written, and a
-chunk's `pageNumber` is a sequence number, not a page. A document re-extracted after markers went into
-production gets the flag and real page numbers; one not yet re-extracted keeps the sequence number until
-it is. `contentPageCount` still counts chunks; `pageCount` counts pages.
+chunk, only when the source markdown carried at least one marker. Without a marker neither field is
+written, and a chunk's `pageNumber` is a sequence number, not a page. A single-page document never
+carries one, since there is no second page to break before, so it stays null the same as a document
+extracted before markers existed. A multi-page document re-extracted after markers went into
+production gets the flag and real page numbers; one not yet re-extracted keeps the sequence number
+until it is. `contentPageCount` still counts chunks; `pageCount` counts pages. The test corpus
+re-extraction to backfill markers on already-extracted documents started 2026-09-16.
 
 The `chunks` search index carries `pageNumbered` (`Edm.Boolean`, filterable, retrievable) and the
 `demi-chunks-ds` data source selects it; deploy order is in `azure/search/README.md`. `/api/search`
