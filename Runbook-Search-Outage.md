@@ -96,11 +96,28 @@ with nulls:
 3. **Reset and run that indexer**, and wait for the run to finish. A schema-only change re-pulls
    nothing on its own — the high-water mark is `_ts` — so the reset is what fills the new column.
    The script refuses to reset while an execution is in progress: a `PT5M` tick that finishes after
-   the reset writes its old high-water mark back and silently undoes it.
+   the reset writes its old high-water mark back and silently undoes it. The wait also tolerates a
+   `409` on the run POST (already running from the reset) and follows that run to a terminal status,
+   checking `initialTrackingState` to confirm the reset actually took.
 
 Then re-run step 1's curl. `documents-indexer` reports around 61,500 rows processed when it has done
 its job; `projects-indexer` around 393. `chunks-indexer` is hours and about 1.1M rows — do not reset
 it to fix a metadata index.
+
+**Timeout behaviour.** The wait is bounded (`INDEXER_TIMEOUT`, default 1800 s). If the deadline
+passes and the indexer is still running, the script prints `DEMI_WARN … still running` and exits 0
+— the run was posted and is working, not failed; re-check with `watch` below. A `Failure` status on
+the run itself exits non-zero. `chunks-indexer` needs the longer `INDEXER_TIMEOUT_LONG` (default
+4800 s) because `run-command` itself is cut off at 90 minutes, which is why a chunks reset always
+goes through `--no-wait` rather than the default wait:
+
+```bash
+scripts/demi-devbox.sh apply --env prod --only chunks --datasources demi-chunks-ds --no-wait
+scripts/demi-devbox.sh watch --env prod --datasources demi-chunks-ds
+```
+
+`--no-wait` returns as soon as the reset and run are posted; `watch` picks the wait back up later,
+against the same indexer, without re-running the reset.
 
 Prerequisites, if the script stops early:
 

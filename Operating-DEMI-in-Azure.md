@@ -154,6 +154,19 @@ same thing over HTTP, unauthenticated, without touching the devbox: 200 means ev
 answer what the app asks; 503 names the index and the missing field. Outage response, the fix
 (`demi-devbox.sh apply`) and rollback: [[Runbook-Search-Outage]].
 
+`drift` is one `az vm run-command invoke`; `apply` is three or four, one per phase (dry run; index
+and data source PUTs in one call; indexer reset, run and wait; plus one pre-create call only when
+`--datasources` names a data source that does not exist yet), because each invoke is a 20-45 s ARM round trip
+and the per-index writes loop inside one payload instead of one call each. The wait for the
+indexer reset runs on the devbox itself (`src/scripts/reset-and-run-indexers.js`), not as a poll
+per tick from the workstation — that script also waits out any execution that was already running
+before asking for the reset, so a run started right after the reset does not report `items=0`.
+
+**Run-command output is still capped at 4 KB**, the same limit the README's "Running anything
+against the database" describes for `demi-run`. A long indexer wait would fill that with poll
+lines before the result ever printed, so `reset-and-run-indexers.js` logs one `DEMI_POLL` line
+every 4th tick rather than every tick.
+
 ## Probe a change
 
 - **Take the baseline before the change.** "Answers in seconds" is not a result if the old build also
