@@ -18,7 +18,11 @@ URL cannot bypass it. There is no per-route guard.
 ## Shell
 
 Header: environment pill, "How this is built" info modal, account menu (My account, Active
-sessions, Sign out).
+sessions, Sign out). The header's menu button only appears below 900px wide, where it opens the
+sidebar as a drawer. At 900px and above the sidebar is a rail with its own collapse toggle;
+collapsed, the rail is a 48px strip. Sign out sends `client_id` and `post_logout_redirect_uri` to
+Keycloak, plus `id_token_hint` when a token is on hand; this Keycloak realm ignores
+`redirect_uri`, so a stray copy of that parameter would leave the user on the Keycloak page.
 
 Sidebar: grouped links from the screen registry, `frontend/src/app/shell/screens.ts`. Groups:
 Discover (Map Explorer, Search, AI Summary), Account (Overview,
@@ -29,7 +33,7 @@ API keys).
 
 | Screen | Route | Group | Backend |
 |---|---|---|---|
-| Overview | `/workspace` (`/profile` redirects here) | Account | identity from Keycloak token claims, preferences and saved areas through `GET /me/data`, `PUT /me/prefs`, `/me/lassos` — see [[User-Data]] |
+| Overview | `/workspace` (`/profile` redirects here) | Account | identity from Keycloak token claims, preferences, saved areas and saved queries through `GET /me/data`, `PUT /me/prefs`, `/me/lassos`, `/me/queries` — see [[User-Data]] |
 | Active sessions | `/sessions` | Account | current session only; not wired to a revoke endpoint |
 | Map Explorer | `/map`, `/boundaries` | Discover | `GET /api/search`, boundary GeoJSON containers, saved areas through `/me/lassos` — see [[User-Data]] |
 | Search | `/search` (`/index` and `/content` redirect here) | Discover | `GET /api/search`, record-type tabs (Projects, Documents, Activities, Notifications); documents tab scoped "Names & details" or "Inside documents" against Azure AI Search; row click opens a record detail dialog; "Save this query" stores the URL through `PUT /me/queries` — see [[User-Data]] |
@@ -56,6 +60,9 @@ holds:
 - **Saved map areas** — a selector list of the caller's saved lassos next to a live Leaflet
   mini-map. Picking one previews it on the mini-map; "Apply on map" carries it into Map Explorer's
   own lasso filter; each row can be deleted.
+- **Saved search queries** — listed below the saved areas: name, a summary (record type, keywords,
+  filter count, date), "Open in search" and "Delete". Backed by the same `queries` data the Search
+  screen's "Save this query" writes; see [[User-Data]].
 - **Short links** — the links this account created, the same rows Short URLs lists under "My
   links".
 
@@ -72,7 +79,11 @@ Four doors reach the one deselect: the detail card's close button, Escape, a cli
 background, and re-clicking the selected rail row (a toggle). Clicking the selected marker itself
 also deselects.
 
-A saved lasso's filter chip shows the lasso's name instead of a generic "Lasso area" label.
+A saved lasso's filter chip shows the lasso's name instead of a generic "Lasso area" label. A
+saved area applied from the Overview screen draws on the map through the same effects that redraw
+on selection and filter changes; those effects rerun whenever the map becomes ready (the
+component's `mapReady` signal), so an area applied before the map has finished loading still
+lands.
 
 ## Styling
 

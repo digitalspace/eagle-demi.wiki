@@ -56,7 +56,9 @@ slug is new.
 
 Nothing here validates that the parameters still name a real record type or filter. A saved query
 is replayed by the frontend against the search routes, and a stale one simply returns whatever the
-current search engine makes of it.
+current search engine makes of it. Both the Search screen's "Save this query" and the Overview
+screen's saved-query list build the same search URL from one helper,
+`frontend/src/app/search/saved-query.ts`.
 
 ### Preferences
 
