@@ -20,9 +20,9 @@ Order is forced. Projects go first because every other container partitions by a
 that only the merged registry can supply. `--only` still builds the registry even when projects are
 not written, since a stale index would misfile documents into the wrong partition.
 
-Cosmos is behind a private endpoint, so a full seed runs on the devbox VM
-(`demi-devbox.sh run '<command>'`), detached with a log file, since a 60k-document run outlasts a
-single run-command invocation.
+Cosmos is behind a private endpoint, so a full seed runs on the devbox VM, detached with a log
+file, since a 60k-document run outlasts a single run-command invocation. Reaching the devbox:
+[[Operating-DEMI-in-Azure#reach-the-data-plane]].
 
 ## Seeding the public config document
 
