@@ -82,5 +82,5 @@ Reads are unaudited. Every write leaves one row through `auditEvent`:
 ## See also
 
 - [[Architecture]] — the `userdata` container alongside the other seven
-- [[Frontend]] — Map Explorer and the Overview screen, the two clients of these routes
+- [[Frontend]] — Map Explorer, the Search screen and the Overview screen, the clients of these routes
 - [[Short-Links]] — the other per-user distinction in DEMI, the `personal` flag on a short link

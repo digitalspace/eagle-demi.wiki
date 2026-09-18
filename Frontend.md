@@ -21,7 +21,7 @@ Header: environment pill, "How this is built" info modal, account menu (My accou
 sessions, Sign out).
 
 Sidebar: grouped links from the screen registry, `frontend/src/app/shell/screens.ts`. Groups:
-Discover (Map Explorer, Index Search, Document Content Search, AI Summary), Account (Overview,
+Discover (Map Explorer, Search, AI Summary), Account (Overview,
 Active sessions), Operate (eagle-notify, Short URLs), Reference (Access model, API documentation,
 API keys).
 
@@ -32,8 +32,7 @@ API keys).
 | Overview | `/workspace` (`/profile` redirects here) | Account | identity from Keycloak token claims, preferences and saved areas through `GET /me/data`, `PUT /me/prefs`, `/me/lassos` — see [[User-Data]] |
 | Active sessions | `/sessions` | Account | current session only; not wired to a revoke endpoint |
 | Map Explorer | `/map`, `/boundaries` | Discover | `GET /api/search`, boundary GeoJSON containers, saved areas through `/me/lassos` — see [[User-Data]] |
-| Index Search | `/search` (redirects `/index`) | Discover | `GET /api/search`, `Project` + `Document` datasets |
-| Document Content Search | `/search?dataset=DocumentChunk` (`/content`) | Discover | `GET /api/search`, `DocumentChunk` dataset, Azure AI Search |
+| Search | `/search` (`/index` and `/content` redirect here) | Discover | `GET /api/search`, record-type tabs (Projects, Documents, Activities, Notifications); documents tab scoped "Names & details" or "Inside documents" against Azure AI Search; row click opens a record detail dialog; "Save this query" stores the URL through `PUT /me/queries` — see [[User-Data]] |
 | AI Summary | `/search/summary` (`/summary`) | Discover | `GET /api/search/summary` |
 | Project summary | `/projects/:id` | Discover | project record `GET /api/projects/:id`, document counts `GET /api/search`, stored summary `GET /api/projects/:id/summary` — see [[ADR-013-Stored-Project-Summaries]] |
 | eagle-notify | `/notify` | Operate | eagle-notify API; only wired when `NOTIFY_API_LOCATION` is set |
