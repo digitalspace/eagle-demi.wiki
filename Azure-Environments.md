@@ -136,6 +136,9 @@ default and needs `CONFIRM_PROD=yes` with `--live` to apply. It sets `deploySear
 `deployEnrichment=false`, `deployFoundry=false`, `deployStaticSite=false` and `deployApim=true`. App
 code is not part of this pipeline — see [[Operating-DEMI-in-Azure]].
 
+`scripts/deploy-infra.sh` splits a run into a foundation layer and an application layer, applied by
+separate flags; see "Deploy infrastructure" in [[Operating-DEMI-in-Azure]].
+
 `demi-search-prod` itself is deployed separately from `azure/ai-search.prod.bicepparam`, which pins
 `semanticSearch: 'disabled'` — the free tier latches off after a 402 and silently drops that worker
 to BM25.

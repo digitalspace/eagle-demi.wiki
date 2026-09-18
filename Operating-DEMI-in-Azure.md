@@ -37,6 +37,47 @@ Traps:
   conflating them breaks the admin sync endpoints with an ENOENT only visible in Azure.
 - **Never ship `.env`** in the package.
 
+## Deploy infrastructure
+
+`scripts/deploy-infra.sh <env>` runs a what-if of the application layer. Flags go after `<env>`, in
+any order:
+
+- `--live` deploys instead of what-if.
+- `--foundation` (with or without `--live`) includes the foundation layer too.
+- Prod additionally needs `CONFIRM_PROD=yes` exported before `--live` is honoured.
+
+Two layers, two module lists:
+
+- **Foundation** — deployed only with `--foundation`: `identity`, `key-vault`, `cosmos-nosql`,
+  `observability`, `audit-logs`, `foundry`, `ai-search`, `search-existing`, `apim`, `static-site`,
+  `document-storage`, `cost-budget`.
+- **Application** — deployed on every run: `api-function-flex`, `devbox`, `secret-sync`,
+  `availability`, and the cost-reader role assignment.
+
+**A change to any foundation module needs a `--foundation` run.** The script compares the commit
+the newest successful `infra-fnd-*` deployment ran from against the working tree. When a foundation
+module changed since then, or no `infra-fnd-*` deployment is on record, it refuses a `--live`
+application run and warns on a what-if instead. A change to `azure/main.bicep` or a `.bicepparam`
+file only warns either way, because those files change for application work too and the script
+cannot tell which half an edit touched.
+
+Deployment names carry the layer and the commit: `infra-fnd-<sha>-<hhmmss>` for a foundation run,
+`infra-app-<sha>-<hhmmss>` for an application run.
+
+An application-mode what-if lists the foundation's resources under "ignore", not as deletions —
+that is expected, since the application template does not manage them. If a foundation resource is
+actually missing, the application run fails instead, with `ResourceNotFound` on the `existing`
+lookup for it.
+
+**A new environment needs `--foundation --live` first**, then application runs after.
+
+Measured 2026-09-17/18, ARM deployment duration (`az deployment group show --query
+properties.duration`): a foundation run takes about 3 min 54 s on both test and prod; an
+application run takes about 20 s on both. The script's wall-clock time is dominated by its first
+step, which starts the devbox VM and lists Key Vault secret names through a run-command — about
+2 min on test, and about 33 min on prod on 2026-09-18 (16 min for the VM to start, 16 min for the
+run-command).
+
 ## Restart the API
 
 1. `az functionapp restart` does not recycle the Node worker. Use `stop`, then `start`.
@@ -199,7 +240,7 @@ inside it dies with the restart; a devbox job does not, because it runs on a sep
 killed in-container job from its checkpoint; do not rerun from scratch.
 
 Infrastructure has no CI path and is not meant to get one. `scripts/deploy-infra.sh` is hand-run —
-see [[Azure-Environments]].
+see "Deploy infrastructure" above.
 
 ## Read audit, analytics and cost
 
