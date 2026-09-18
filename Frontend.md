@@ -33,7 +33,7 @@ API keys).
 | Active sessions | `/sessions` | Account | current session only; not wired to a revoke endpoint |
 | Map Explorer | `/map`, `/boundaries` | Discover | `GET /api/search`, boundary GeoJSON containers, saved areas through `/me/lassos` — see [[User-Data]] |
 | Search | `/search` (`/index` and `/content` redirect here) | Discover | `GET /api/search`, record-type tabs (Projects, Documents, Activities, Notifications); documents tab scoped "Names & details" or "Inside documents" against Azure AI Search; row click opens a record detail dialog; "Save this query" stores the URL through `PUT /me/queries` — see [[User-Data]] |
-| AI Summary | `/search/summary` (`/summary`) | Discover | `GET /api/search/summary` |
+| AI Summary | `/summary` | Discover | `GET /api/search/summary` |
 | Project summary | `/projects/:id` | Discover | project record `GET /api/projects/:id`, document counts `GET /api/search`, stored summary `GET /api/projects/:id/summary` — see [[ADR-013-Stored-Project-Summaries]] |
 | eagle-notify | `/notify` | Operate | eagle-notify API; only wired when `NOTIFY_API_LOCATION` is set |
 | Short URLs | `/links` | Operate | `/api/links`, grouped into My links and Shared links by `personal` — see [[Short-Links]] |
