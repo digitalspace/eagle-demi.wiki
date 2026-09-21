@@ -48,7 +48,7 @@ into this group. `eagle-public` reaches DEMI through `demi-apim-prod`, the same 
 | Identity | `demi-identity-prod` | UAMI; holds Search Index Data Contributor on `demi-search-prod`, Log Analytics Reader on `demi-audit-prod` and `demi-logs-prod`, Cost Management Reader on `rg-demi-prod`, and its client id is the API's `AZURE_CLIENT_ID`. Same grants on `demi-identity-test`, scoped to `c4b0a8-test-rg` |
 | Private endpoints | `pe-cosmos-nosql-prod`, `pe-demi-search-prod`, `pe-demi-kv-prod` | All in `c4b0a8-prod-cond-ext-pe-subnet` |
 | Logging | `demi-logs-prod`, `demi-insights-prod`, `demi-audit-prod`, `demi-audit-dcr-prod` | Log Analytics, App Insights, audit workspace and its data collection rule |
-| Alerts / budget | `demi-alerts-prod`, `demi-budget-prod` | Action group; monthly budget 400 CAD. Alert `demi-reconcile-drift-prod` and webtest `demi-search-availability-prod` fire into the action group |
+| Alerts / budget | `demi-alerts-prod`, `demi-budget-prod` | Action group; monthly budget 400 CAD. Alerts `demi-reconcile-drift-prod`, `demi-cosmos-ru-prod`, `demi-chunk-ingest-failures-prod` and webtest `demi-search-availability-prod` fire into the action group |
 | Storage | `demistgproduvtikwlcqtpga` | The Flex app's own storage account. No `$web` |
 | Admin frontend | `demiadmproduvtikwlcqtpga` | Static website for `eagle-demi-admin`; origin `demiadmproduvtikwlcqtpga.z9.web.core.windows.net`, published behind Front Door endpoint `demi-admin-prod-hfgebphjbucqd5bt.a01.azurefd.net`. CI, roles and identity are [[CI-Workflows]] |
 
@@ -185,6 +185,13 @@ Budgets: `demi-budget-<env>` is a monthly anomaly guard at 400 CAD, resource-gro
 one group and not the subscription. The annual ceiling is `epic-ceiling`, 50,000 CAD/yr, scoped to
 management group `c4b0a8` — it covers dev, test, tools and prod together. Notification only, neither
 budget blocks spend.
+
+The budget catches an overspend after 24-48 hours of billing lag. `demi-cosmos-ru-<env>`
+(`azure/modules/cosmos-alerts.bicep`) checks every 15 minutes instead: it fires when Cosmos used more
+than `cosmosRuPerHourAlert` request units in the last hour. Serverless Cosmos in canadacentral lists
+at 0.3812 CAD per million RU. Test and prod both threshold at 3,000,000 RU/h — about 1.1 CAD/h,
+27 CAD/day. `demi-chunk-ingest-failures-<env>` is the companion alert on the cause — see
+[[Environment-Reality-and-Operational-Gotchas]] and [[Extraction-Pipeline]].
 
 ### Reading the cost
 

@@ -13,6 +13,10 @@ visibility.
 Chunk ids are deterministic (`<documentId>::p<page>::c<index>`) and `chunks.replaceForDocument`
 reconciles, so the route is idempotent and a killed backfill just restarts.
 
+Re-posting identical chunks writes nothing: each stored chunk carries a hash of its own content, and
+an upsert is skipped when the incoming chunk hashes the same. A stored chunk with no hash yet counts
+as changed, so the first re-post after this shipped still rewrites once.
+
 Re-posting a failed document clears the failure. There is no guard on `contentExtracted`:
 `ingestChunks` replaces the chunks and patches `contentExtractionError: null` whatever state the
 document was in. A host holding its own done-list requeues by posting again — no flag reset, no admin
@@ -144,6 +148,8 @@ The POST route hits four separate ceilings on real documents.
 | Transport | `400 empty stream` | App Service drops chunked bodies — send `Content-Length` |
 | Time, 240 s | 504 | `UPLOADERS=1` for oversize documents; a 31 MB document went from 240 s+ to 111 s |
 | Throughput | Cosmos 429 | Cosmos serverless returns `Request rate is too large` intermittently at full ingest rate; the poster's exponential backoff absorbs it |
+| Chunk count, `MAX_CHUNKS_PER_DOCUMENT` (25000) | 413 | The chunker produced more chunks than the cap allows. On the streaming door any batches already written for that call are removed before the 413 is returned, so the document never sits half-written |
+| Repeated failures, `CHUNK_INGEST_MAX_FAILURES` (3) in `CHUNK_INGEST_FAILURE_WINDOW_MS` (24 h) | 409 | A document that has failed ingest three times inside the window is refused a fourth try, nothing read or written, until the cause is fixed and a sysadmin retries with `?force=true`. A success clears the count |
 
 Raising the body limit is the wrong knob: a 60 MB body parses to a 60 MB JS string plus parser buffer
 on B1 Basic, and the ceiling only moves to the next document. Both doors share
@@ -162,9 +168,13 @@ still marks an empty page, so later pages keep their number. Both the text path 
 routes: `worker.py` calls `export_to_markdown(page_no=N)` per page and joins with the marker. Formats
 with no page map — office files, images — fall back to one whole-document export with no marker.
 
-`src/chunker.js` splits on the marker before buffering: a chunk never spans a page, and `pageNumber` is
-the real 1-based PDF page. Overlap does not cross a page boundary. The minimum chunk size applies per
-page, so a short cover or signature page is still indexed.
+`src/chunker.js` splits on the marker before buffering. `pageNumber` is the real 1-based PDF page a
+chunk's text starts on. A page with at least `MIN_CHUNK_SIZE` characters closes its own block; a
+shorter page (a cover, a signature page, a sub-floor form) joins the block before it, so a divider or
+plate page never shifts the next page's citation. It merges forward, into the next page's text, only
+at document start — when there is no block before it yet — or when joining would push that block past
+`MAX_CHUNK_SIZE`. Overlap stays on the page the chunk it came from started on, so a chunk's quoted
+page is never one page ahead of the wording it carries.
 
 Ingest stamps `pageNumbered: true` and `pageCount` on the document, and `pageNumbered: true` on each
 chunk, only when the source markdown carried at least one marker. Without a marker neither field is

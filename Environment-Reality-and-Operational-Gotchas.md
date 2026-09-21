@@ -227,6 +227,14 @@ api-version split. The operational traps:
 - **`s3Key` has `maxVis: 0` in the document catalog.** Any read that is not `systemAccess()` gets it
   redacted empty, including an admin-level API caller. Sampling `s3Key` through the API proves
   nothing about what is actually stored — check Cosmos directly for that.
+- **A chunk-ingest retry loop is a Cosmos cost incident, not just a failed call.** From 2026-09-16 to
+  2026-09-21 a backfill client retried the same 38,090-chunk document every ~12 minutes, holding
+  `demi-cosmos-test` at 4-8M RU an hour, about 70 CAD a day. `POST /documents/:id/chunks` now caps a
+  document at `MAX_CHUNKS_PER_DOCUMENT` chunks (413 over it) and refuses a document that has failed
+  three times inside 24 hours (409, until the cause is fixed and the call retried with `?force=true`)
+  — see [[Extraction-Pipeline]]. The alert `demi-cosmos-ru-<env>` now watches Cosmos RU directly, and
+  `demi-chunk-ingest-failures-<env>` watches the failure lines, both described in
+  [[Azure-Environments]].
 
 ## Power BI and Fabric are licence-blocked
 
