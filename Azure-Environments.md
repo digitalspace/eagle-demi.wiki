@@ -34,7 +34,7 @@ The eagle-search migration and teardown are recorded in the eagle-dev-guides wik
 
 ### Prod estate
 
-`rg-demi-prod` in `c4b0a8-prod` holds the full DEMI backend. The DEMI demo frontend (the Angular
+`rg-demi-prod` in `c4b0a8-prod` holds the full DEMI backend. The DEMI demo frontend (the React
 app deployed from this repo) is test-only; the `eagle-demi-admin` panel does deploy a static site
 into this group. `eagle-public` reaches DEMI through `demi-apim-prod`, the same shape as test.
 

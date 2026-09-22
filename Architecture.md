@@ -17,7 +17,7 @@ cascades, is [[Sync-Architecture]]. Which resources exist in which subscription 
 | Search | `demi-search-test`, `demi-search-prod`. Azure AI Search Basic, lexical BM25. See [[Search-and-Retrieval]] |
 | Object store | `nrs.objectstore.gov.bc.ca`, S3 API through the MinIO client. `STORAGE_BACKEND=minio` |
 | Identity | Keycloak for users; Entra managed identity for app-to-Azure |
-| Frontend | Angular demo app, published to a Storage static website behind Azure Front Door. Test only (`deployStaticSite = false` in prod) |
+| Frontend | React demo app, published to a Storage static website behind Azure Front Door. Test only (`deployStaticSite = false` in prod) |
 
 ## Sources and the merge model
 

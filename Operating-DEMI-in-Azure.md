@@ -88,7 +88,7 @@ run-command).
 
 ## Deploy the frontend
 
-Test only; there is no prod frontend. `scripts/deploy-azure.sh frontend` uploads the Angular bundle
+Test only; there is no prod frontend. `scripts/deploy-azure.sh frontend` uploads the React bundle
 with `az storage blob upload-batch` into `$web` — no zip, no Kudu, no deployment record to poll, and
 a blob PUT is live when it returns. `FRONTEND_STORAGE_ACCOUNT` has no default, because the account
 name carries a `uniqueString` suffix, and the script aborts without it.

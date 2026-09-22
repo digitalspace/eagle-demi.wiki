@@ -14,7 +14,7 @@ record it writes into DEMI, and nothing writes back into Eagle's MongoDB — see
 
 ## Environments
 
-Test (`c4b0a8-test-rg`) holds the full estate, including the Angular demo frontend. Prod
+Test (`c4b0a8-test-rg`) holds the full estate, including the React demo frontend. Prod
 (`rg-demi-prod`, subscription `c4b0a8-prod`) holds the backend: `demi-api-fc-prod` (Flex
 Consumption, behind API gateway `demi-apim-prod`), `demi-cosmos-prod` and `demi-search-prod`. There
 is no Azure dev estate.
@@ -50,7 +50,7 @@ with its own database, which other EPIC frontends consume.
 | [[Operating-DEMI-in-Azure]] | Deploy the API and frontend, wire Front Door and CORS, verify, probe, what CI deploys |
 | [[CI-Workflows]] | Every GitHub Actions workflow: trigger, path filters, identity and Azure roles |
 | [[Release-Process]] | How a version is cut, tagged, deployed to production and rolled back |
-| [[Frontend]] | Angular shell: screens, routes, backend calls, sign-in gate, styling |
+| [[Frontend]] | React shell: screens, routes, backend calls, sign-in gate, styling |
 | [[Architecture]] | Containers, the merge model, authorization, deletion semantics, storage |
 | [[Seeding]] | Filling the Cosmos containers from Track and Eagle, and the gates that stop a bad seed |
 | [[Sources-and-Status]] | Every data source and served surface, each in one state |

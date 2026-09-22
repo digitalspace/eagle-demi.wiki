@@ -182,7 +182,7 @@ Neither is a bug and neither has a fix on the current SKUs.
   Private Link (Premium only, about ten times the price); storage `networkAcls` accepts
   resource-instance rules but **not** for `Microsoft.Cdn/profiles`; and storage cannot inspect the
   `X-Azure-FDID` header, which is how an App Service origin would prove the request came through
-  the profile. Accepted because the contents are a public Angular bundle — what a bypasser loses is
+  the profile. Accepted because the contents are a public React bundle — what a bypasser loses is
   their own browser's headers. Public access on these accounts is not a `Deny-PublicPaaSEndpoints`
   collision either: that assignment sets `StoragePublicIpDenyEffect` to `Disabled`.
 - **Nothing at the edge can authenticate.** `$web` is anonymous by definition, and an AFD *rule set*

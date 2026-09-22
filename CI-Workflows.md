@@ -20,7 +20,7 @@ at the Azure end is [[Operating-DEMI-in-Azure]]. How a version number gets cut a
 | Deploy to Azure test (eagle-demi-admin) | `deploy-test.yaml` | push to `main` under app source paths, or `workflow_dispatch` | `deploy-azure-test`, queues |
 | Deploy to Azure production (eagle-demi-admin) | `deploy-prod.yaml` | `workflow_dispatch` with a `vX.Y.Z` tag | `deploy-azure-prod`, queues |
 
-The two staging deploys and CodeQL share a repository but not a workflow: an Angular-only change
+The two staging deploys and CodeQL share a repository but not a workflow: a React-only change
 under `frontend/**` never touches the Flex app, and an API change never re-publishes the bundle.
 Each declares its own concurrency group so the two cannot block each other.
 
@@ -34,7 +34,7 @@ from a maintainer):
   (`extractor/test_extract.py`), which checks `decide()` against `extraction-host/worker.py` over
   3,000 generated inputs. Node 22 (the Flex host's runtime), Python 3.11, `requests==2.34.2` pinned
   for the extractor test dependency.
-- **Test & Build Frontend** — `yarn --cwd frontend lint`, `test --no-watch`, `build`. Node 24.
+- **Test & Build Frontend** — `yarn --cwd frontend lint`, `test`, `build`. Node 24.
 - **search-schema-change** — fires only when the diff touches `azure/search/**` or a `*_SELECT`
   line in `src/search/ai-search.js`. Probes the test API (`scripts/search-schema-probe.sh`) with
   the branch's index definitions, and requires the PR description to carry the line
@@ -295,7 +295,7 @@ Measured 2026-09-05, staging runs:
   12,728 files / 21.7 MB, pruned from 23,368 files / 33.4 MB before `yarn workspaces focus
   --production` and the extra exclusions (`.yarn`, `*.d.ts`, `LICENSE*`, `CHANGELOG*`,
   `local.settings.json`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `.npmrc`).
-- Frontend deploy: 45–58 s end to end, dominated by the Angular build and the three-pass blob
+- Frontend deploy: 45–58 s end to end, dominated by the React build and the three-pass blob
   upload.
 
 ## What each guard defends against
