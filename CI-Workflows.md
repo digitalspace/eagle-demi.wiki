@@ -141,10 +141,15 @@ the API deploy. The other five run in order:
    serving production at dispatch time (`scripts/search-schema-probe.sh`), which runs each select and
    orderby against the live index with `top: 0`. A 503 — the live index is narrower than the tag
    about to ship — stops the release before `deploy-api` runs. A 404 (the running app predates the
-   endpoint) warns and passes, so the rollout that adds the endpoint is not blocked by its own
-   absence. This is the pre-deploy half of the guard added after the 2026-09-08 outage;
-   [[Runbook-Search-Outage]] covers the response when it fires or when drift reaches production
-   anyway.
+   endpoint) also stops the release, unless the `allow_missing_schema_probe` dispatch input is
+   ticked — that input is for exactly this case, the rollout that first adds the endpoint. A 500
+   from either `/health/search-schema` or `/health/search-data` is a third case: the probe endpoint
+   itself is broken, not the schema. The `skip_schema_probe` dispatch input (default `false`) is
+   break-glass for that: it skips both the schema and the data probe, logs a warning naming the
+   dispatcher and the tag, records the skip in the release notes, and lets the rest of the deploy
+   run normally. This is the pre-deploy half of the guard added after the 2026-09-08 outage;
+   [[Runbook-Search-Outage]] covers the response when it fires, when drift reaches production
+   anyway, and when to use `skip_schema_probe`.
 2. **deploy-extractor** — checks out `refs/tags/<version>`, probes whether
    `eagle-extractor-prod` exists (measured 2026-09-05: it does not, so the job is a no-op that
    skips its own steps rather than failing), packages `extractor/` and `config-zip`s it, then

@@ -143,6 +143,43 @@ In production, the `rollback` job runs automatically when `deploy-api` fails aft
 Rolling back the app does not roll back an index that has already been widened, and it does not have
 to: a wider index serves a narrower `$select` perfectly well.
 
+## 6. Break-glass: skip a broken probe
+
+For a different failure than steps 1-5: the deploy gate itself cannot answer, not the schema. Use
+this only when `/health/search-schema` or `/health/search-data` on the app serving production
+returns 500 — not 404 (that is `allow_missing_schema_probe`, a first-deploy case) and not 503 (that
+is real drift, go to step 3).
+
+Precondition: confirm the tag is not actually widening the index before you bypass the check that
+would have caught it. `scripts/demi-devbox.sh drift` compares against `main` on the devbox's own
+clone, not against the tag being deployed, so this only holds when `main` already contains that
+tag:
+
+```bash
+scripts/demi-devbox.sh drift --env prod
+```
+
+Exit 0 means `main`'s index definitions already match, or are narrower than, the live index. Only
+then dispatch the deploy with the probe skipped, on the first tag that carries the
+`skip_schema_probe` input (`v0.114.4` or later):
+
+```bash
+gh workflow run azure-deploy-prod.yaml -R digitalspace/eagle-demi --ref v0.114.4 \
+  -f version=v0.114.4 -f skip_schema_probe=true
+```
+
+The run logs a warning naming the dispatcher and the tag, then deploys normally. `skip_schema_probe`
+bypasses both the schema and data probes, not the risk they guard against — treat every use as an
+incident, not a shortcut. If this input is getting used often, the probe endpoint is the thing to
+fix, not the flag.
+
+Because the data probe is skipped too, follow up by hand: run the same document and project search
+queries the deploy's own smoke test runs (see "Deploy DEMI to Azure production" in
+[[CI-Workflows]]) and confirm both return results, not just 200.
+
+Example, 2026-09-22: production tag `v0.114.1` shipped without `azure/search/data-checks.json`, so
+both health routes returned 500 and the fix could not pass the gate.
+
 ## Afterwards
 
 - Run `scripts/demi-devbox.sh drift --env prod` as the last step of every prod release
