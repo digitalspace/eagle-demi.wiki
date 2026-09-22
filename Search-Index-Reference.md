@@ -294,7 +294,7 @@ rules above (Edm type gates, analyzers, `UNMAPPED_KEYS`) apply to them.
 |---|---|---|---|
 | `List` | `lists` (`kind: 'List'`) | `/kind` | no filter; caller pages the whole set and resolves ids client-side |
 | `Organization` | `lists` (`kind: 'Organization'`) | `/kind` | `companyType` |
-| `CommentPeriod` | `commentPeriods` | `/projectId` | `_id`, or `and[project]=<Eagle project id>` (translated to the DEMI project id first) |
+| `CommentPeriod` | `commentPeriods` | `/projectId` | `_id`; or `and[project]=<Eagle project id>` (translated to the DEMI project id first), paged and sorted within that project; or, with no project, every period this caller may see — `keywords`/`q` (substring match on the period label, or on its project's name for keywords of 2+ characters), `and[status]=open\|upcoming\|closed` (one value, never repeated or empty), `sortBy=dateStarted\|dateCompleted\|dateAdded` (`+`/`-`, default `-dateStarted`), paged by `pageNum`/`pageSize` across the whole filtered set. Deleted periods are excluded from the list, its count and the rail. Rows whose parent project or notification the caller cannot see are withheld — after a failed publish cascade the count can briefly exceed the rows returned. `and[status]=open` with no `sortBy`, no keywords and no `pageNum` answers the capped home-rail read instead (soonest to close first, plus `closedCount`) |
 | `Comment` | `comments` | `/periodId` | `_id`, or `and[period]=<id>` — required; a bare list with neither is refused, not answered empty |
 | `RecentActivity` | `updates` | `/id` | `top=true` (the home strip: at most 4 rows, pinned first, no paging), or `and[project]=<Eagle project id>` plus `keywords`/`q` |
 | `ProjectNotification` | `notifications` | `/id` | `_id`, or `and[type]`, `and[region]`, `and[pcp]`, `and[decision]` |
@@ -307,7 +307,15 @@ is resolved from an Organization id to its name when one matches; sent through u
 
 Every dataset here is subject to the same `pageSize` ceiling as the indexed ones: a request that
 carries a filter or a keyword is capped at 500 (`aiSearch.MAX_PAGE_ROWS`), refused with a 400 above
-it rather than truncated.
+it rather than truncated. The unscoped `CommentPeriod` list, when that outer gate does not apply,
+falls back to the same per-request ceiling every other Cosmos list read uses (`pageSizeFor`): 10 rows
+when `pageSize` is absent, an unauthenticated request over 100 refused with a 400, an authenticated
+one clamped to 1000. A `sortBy` key `CommentPeriod` cannot use is named in `meta[0].dropped.sort`,
+same shape as a dropped filter key.
+
+`and[status]=closed` treats a period whose `dateCompleted` falls exactly at Pacific midnight
+(`America/Vancouver`) as still `open` for the whole of that Pacific day, matching how eagle-public
+renders it — the boundary is computed in Pacific wall time, not UTC.
 
 ## See also
 

@@ -341,7 +341,7 @@ or holds no letters or digits at all, adds no filter — the same answer an empt
 
 ### GET /search/counts answers one number per tab
 
-`GET /search/counts?keywords=&prefix=&datasets=Project,Document,RecentActivity,ProjectNotification`
+`GET /search/counts?keywords=&prefix=&datasets=Project,Document,RecentActivity,ProjectNotification,CommentPeriod`
 gives eagle-public's unified search page a match count per record-type tab in one request instead of
 one full result page per tab. Same guards as `/search` (`passiveAuthMiddleware` then
 `credentialsMiddleware`): the counts are ACL-scoped, so credentials load before any filter is built.
@@ -350,21 +350,25 @@ The response is a one-element array:
 
 ```json
 [{
-  "counts": { "Project": 4, "Document": 206, "RecentActivity": 13, "ProjectNotification": null },
+  "counts": { "Project": 4, "Document": 206, "RecentActivity": 13, "ProjectNotification": null, "CommentPeriod": 9 },
   "meta": [{ "unavailable": ["ProjectNotification"], "degraded": [], "cached": false }]
 }]
 ```
 
 A count of `null` means unknown, never zero. A leg that fails answers `null` and names itself in
 `meta[0].unavailable`; the request still answers 200, because one dead tab must not take the other
-three with it. `meta[0].degraded` names a leg answered from the Cosmos container count instead of
+four with it. `meta[0].degraded` names a leg answered from the Cosmos container count instead of
 the index — `RecentActivity` falls back this way when its index is unset or missing; a fallback
 answer is a different question (`CONTAINS` on the container, not BM25 on the index) so the caller is
 told. `ProjectNotification` has no fallback: unreachable there means `null`, not a container count.
+`CommentPeriod` is Cosmos-only and has no index leg at all: its count is
+`commentPeriodsRepo.countAll` under the caller's access, `keywords` and no status filter — the same
+predicate the keywordless, status-less list read counts against — and never `null`, since there is
+no index call to fail.
 
 `keywords` (or `q`) and `prefix` take the same defaults as `/search` — `prefix=false` turns off
-prefix matching, on by default. `datasets` narrows which counts the response carries; all four are
-always computed, because the page asks for all four on every keystroke pause and a narrower request
+prefix matching, on by default. `datasets` narrows which counts the response carries; all five are
+always computed, because the page asks for all five on every keystroke pause and a narrower request
 would otherwise split one cache entry into several that each pay full price.
 
 This endpoint takes no filters. Every `/search` filter parameter — `and[...]`, `dataset`, `pageSize`,
