@@ -26,7 +26,7 @@ Each declares its own concurrency group so the two cannot block each other.
 
 ## PR Validation
 
-Runs on every pull request against `main`. Three jobs, all read-only (`permissions: contents:
+Runs on every pull request against `main`. Four jobs, all read-only (`permissions: contents:
 read` at the workflow level, so a PR from Dependabot or a fork keeps the same token scope as one
 from a maintainer):
 
@@ -34,7 +34,14 @@ from a maintainer):
   (`extractor/test_extract.py`), which checks `decide()` against `extraction-host/worker.py` over
   3,000 generated inputs. Node 22 (the Flex host's runtime), Python 3.11, `requests==2.34.2` pinned
   for the extractor test dependency.
-- **Test & Build Frontend** — `yarn --cwd frontend lint`, `test`, `build`. Node 24.
+- **Test & Build Frontend** — `yarn --cwd frontend lint`, `test`, `build`, then a browser smoke
+  test of the build. Node 24, job timeout 15 minutes. Playwright is not a frontend dependency: the
+  job installs a pinned version and headless Chromium into `$RUNNER_TEMP`, and passes its path to
+  the smoke script in `PLAYWRIGHT_MODULE`. The smoke step serves the build with `vite preview` on
+  `127.0.0.1:4173`, waits for it to answer, then runs `frontend/scripts/e2e-smoke.mjs`. The script
+  opens 12 screens and 8 legacy redirects with Keycloak off and every API answer served from
+  `frontend/parity/fixtures/`. Each page must answer 200 with no console errors, each screen must
+  show its heading, and each redirect must land on its target; any miss fails the job.
 - **search-schema-change** — fires only when the diff touches `azure/search/**` or a `*_SELECT`
   line in `src/search/ai-search.js`. Probes the test API (`scripts/search-schema-probe.sh`) with
   the branch's index definitions, and requires the PR description to carry the line
