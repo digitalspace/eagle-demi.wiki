@@ -39,7 +39,7 @@ read-only credential gets `403` on a write. Full schema: `src/swagger/swagger.ya
 `/api/links` and `/api/links/{code}`.
 
 A code that belongs to a project (see Project links below) cannot be written through `/api/links`:
-POST or PUT on that code returns `409` and names the project (`projectId`) when the caller can
+POST, PUT and DELETE on that code return `409` and names the project (`projectId`) when the caller can
 read it, otherwise a plain `409`. Only `PUT /api/projects/{id}/short-code` moves that code. Rows in
 `GET /api/links` for a project's link carry `projectId` and `projectRole`, so the admin UI can send
 an edit to the project route instead of the link route.
@@ -111,9 +111,10 @@ The response repeats the current state:
 | `url` | the current destination (the public page, if not repointed) |
 | `shortLinkCustom` | `true` once staff have repointed the link away from the public page |
 
-Staff make these edits from the DEMI admin Short links screen ([[Frontend]]), the only place this
-exists in prod, since prod has no DEMI React project-page site. On test, the same edit is also
-available from the project page itself in the DEMI frontend.
+Staff edit a project's code and destination in the Short links screen of eagle-demi-admin, the
+admin app and the only staff UI on prod. On test, the same edit is also available on the project
+page of the DEMI React [[Frontend]]. On the React Short links screen, project codes are read-only
+and link to the project page.
 
 ### Old codes keep working
 
