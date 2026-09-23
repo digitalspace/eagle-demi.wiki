@@ -38,6 +38,12 @@ POST/PUT/DELETE need a write role (`sysadmin`, `staff`, `demi-admin`, `demi-serv
 read-only credential gets `403` on a write. Full schema: `src/swagger/swagger.yaml`, paths
 `/api/links` and `/api/links/{code}`.
 
+A code that belongs to a project (see Project links below) cannot be written through `/api/links`:
+POST or PUT on that code returns `409` and names the project (`projectId`) when the caller can
+read it, otherwise a plain `409`. Only `PUT /api/projects/{id}/short-code` moves that code. Rows in
+`GET /api/links` for a project's link carry `projectId` and `projectRole`, so the admin UI can send
+an edit to the project route instead of the link route.
+
 A link object:
 
 | Field | Type | Notes |
@@ -50,6 +56,8 @@ A link object:
 | `createdBy` | string | Keycloak username or API key id |
 | `updatedAt` | string (ISO date) or null | null until the link is repointed |
 | `personal` | boolean | `false` (shared) unless set `true` at create time. A row with no `personal` field predates the flag and counts as shared |
+| `projectId` | string, absent | present only when the code is a project's link and the caller can read that project |
+| `projectRole` | `current` or `legacy`, absent | `current` if this is the project's live code, `legacy` if it is an old code the project used to hold. Absent under the same condition as `projectId` |
 
 `personal: true` hides the link from `GET /api/links` for every caller except its creator. `GET
 /s/{code}` is unaffected — the redirect stays public for anyone holding the URL, regardless of the
@@ -61,8 +69,8 @@ The admin UI panel for creating and managing links is a client of these same rou
 ## Project links
 
 Every project with a public page carries one short link of its own: `LINK_BASE_URL` + `/s/` +
-`shortCode`, redirecting 302 to `LINK_BASE_URL` + `/p/` + the project's Eagle id. Only projects
-with an Eagle id get one: a project without one has no public page to point at.
+`shortCode`, redirecting 302 by default to `LINK_BASE_URL` + `/p/` + the project's Eagle id. Only
+projects with an Eagle id get one: a project without one has no public page to point at.
 
 ### Code from the project name
 
@@ -76,26 +84,44 @@ taken, it falls back to a random 8-character code (same alphabet as [Destination
 `POST /projects` does not accept a `shortCode`: a project created this way has no Eagle id yet, so
 there is no `/p/{eagleId}` page for a link to point at.
 
-### Setting a code by hand
+### Setting a code or destination by hand
 
-Staff can change a project's code once it has a public page, from the DEMI admin UI or by calling:
+Staff change a project's code, its destination, or both, once the project has a public page:
 
 ```
 PUT /api/projects/{id}/short-code
-{ "shortCode": "site-c" }
+{ "shortCode": "site-c-eac", "url": "https://example.gov.bc.ca/campaign" }
 ```
 
-Staff role required (`requireAdmin`: `sysadmin`, `staff`, `demi-admin`) — the service API key is
-refused. `400` if the code fails `^[a-z0-9_-]{3,64}$` or the project has no Eagle id, `409` if the
-code is already in use by another link, `503` on a write conflict (retry). The API never silently
-renames a taken code to something else. A project that only gets a new code keeps its `updatedAt`.
+Both fields are optional but at least one must be sent. Staff role required (`requireAdmin`:
+`sysadmin`, `staff`, `demi-admin`) — the service API key is refused. `shortCode` must match
+`^[a-z0-9_-]{3,64}$` (`400` otherwise) or the project has no Eagle id (`400`); `409` if the code is
+already in use by another link. `url` follows the same [destination rules](#destination-rules) as
+any link; sending `url: null`, or a URL equal to the project's own public page, resets the
+destination to that public page. `503` on a write conflict — the same request is safe to repeat.
+The API never silently renames a taken code to something else.
+
+The response repeats the current state:
+
+| Field | Notes |
+|---|---|
+| `shortCode` | the live code, or `null` |
+| `shortUrl` | composed from `shortCode`, or `null` |
+| `legacyShortCodes` | codes the project used to hold; each still resolves |
+| `url` | the current destination (the public page, if not repointed) |
+| `shortLinkCustom` | `true` once staff have repointed the link away from the public page |
+
+Staff make these edits from the DEMI admin Short links screen ([[Frontend]]), the only place this
+exists in prod, since prod has no DEMI React project-page site. On test, the same edit is also
+available from the project page itself in the DEMI frontend.
 
 ### Old codes keep working
 
-Changing a project's code does not delete the old one. The old code moves into the project's
-`legacyShortCodes` list and keeps redirecting to the same project. Nothing under `/s/` is ever
-deleted for a project, because a code may already be printed on a notice or poster. Renaming the
-project does not change its code.
+Changing a project's code or destination does not delete the old code. It moves into the project's
+`legacyShortCodes` list and keeps redirecting to wherever the project's current code points —
+nothing under `/s/` is ever deleted for a project, because a code may already be printed on a
+notice or poster. Moving the code back to one of its legacy codes reuses that same record. Renaming
+the project does not change its code.
 
 ### Sync behaviour for existing projects
 
@@ -106,6 +132,10 @@ project, and skips a row that was changed since the sync read it, rather than ov
 migration, the job mints a name-derived code as described above and moves the random code into
 `legacyShortCodes`. If every name-derived candidate through `-5` is taken, the project keeps its
 old random code. A code set by staff is never overwritten by migration.
+
+The same nightly sync also repairs project links left pointing at the wrong host — for example
+after `LINK_BASE_URL` changes — up to 500 records per run. That repair pass only repoints existing
+records; it never mints a code, so it never touches a project staff have not already linked.
 
 Each project stores `shortCode`, `legacyShortCodes`, and `shortCodeSource` (`name`, `random`, or
 `staff`) recording how the current code was assigned. Link rows themselves are unchanged: each
