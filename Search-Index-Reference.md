@@ -275,6 +275,30 @@ source PUT (`demi-projects-ds`, `demi-updates-ds`) plus an indexer reset before 
 `sortBy=-dateUpdated` and `and[documentUrl]=true` are dropped and named in `meta[0].dropped`, same as
 any other field the live index does not yet carry.
 
+### The Updates fields on activities
+
+`activities` carries `shortHeadline` and `summary` (`Edm.String`, searchable with the English
+analyzer, like `headline`), and `status` (`Edm.String`) and `publishDate` (`Edm.DateTimeOffset`),
+both filterable, for the publish gate. A keyword search matches `headline`, `shortHeadline`,
+`summary`, `content` and `notificationName`.
+
+The gate filter is `status eq null or (status eq 'published' and publishDate le <now>)`. The app
+names all four fields in `searchFields` and `$filter`, and the service answers an unknown field with
+a 400, so the rollout order is fixed:
+
+1. Deploy the infra bicep with the new `updates` container index paths, and wait for the Cosmos
+   index rebuild to finish.
+2. PUT the `activities` index, PUT `demi-updates-ds`, then reset and run `activities-indexer`.
+3. Deploy the DEMI app.
+4. Run the `publishDate` backfill (`src/scripts/backfill-update-publish-date.js --live`), and
+   repeat a dry run until it reports `undated=0`. Then set `updatesPublishDateFallback = false`
+   and redeploy.
+5. Deploy eagle-api (its migration, then `demi-repush`), then eagle-admin.
+
+The reset in step 2 is needed because a row pushed between the index PUT and the data source PUT
+reaches the index with `status` null. Until the reset, that row passes the gate in counts and its
+`summary` cannot be found by search. The steps are in `azure/search/README.md`.
+
 ### Project type spellings
 
 DEMI stores Track's `type_name` for a Track-backed project and Eagle's `type` for an Eagle-only one,
@@ -296,7 +320,7 @@ rules above (Edm type gates, analyzers, `UNMAPPED_KEYS`) apply to them.
 | `Organization` | `lists` (`kind: 'Organization'`) | `/kind` | `companyType` |
 | `CommentPeriod` | `commentPeriods` | `/projectId` | `_id`; or `and[project]=<Eagle project id>` (translated to the DEMI project id first), paged and sorted within that project; or, with no project, every period this caller may see — `keywords`/`q` (substring match on the period label, or on its project's name for keywords of 2+ characters), `and[status]=open\|upcoming\|closed` (one value, never repeated or empty), `sortBy=dateStarted\|dateCompleted\|dateAdded` (`+`/`-`, default `-dateStarted`), paged by `pageNum`/`pageSize` across the whole filtered set. Deleted periods are excluded from the list, its count and the rail. Rows whose parent project or notification the caller cannot see are withheld — after a failed publish cascade the count can briefly exceed the rows returned. `and[status]=open` with no `sortBy`, no keywords and no `pageNum` answers the capped home-rail read instead (soonest to close first, plus `closedCount`) |
 | `Comment` | `comments` | `/periodId` | `_id`, or `and[period]=<id>` — required; a bare list with neither is refused, not answered empty |
-| `RecentActivity` | `updates` | `/id` | `top=true` (the home strip: at most 4 rows, pinned first, no paging), or `and[project]=<Eagle project id>` plus `keywords`/`q` |
+| `RecentActivity` | `updates` | `/id` | `top=true` (the home strip: at most 4 rows, pinned first, no paging), or `and[project]=<Eagle project id>` plus `keywords`/`q`. Below staff level, drafts and not-yet-due Updates are withheld here and on the `activities` index; see [[Sync-Architecture]] § Updates |
 | `ProjectNotification` | `notifications` | `/id` | `_id`, or `and[type]`, `and[region]`, `and[pcp]`, `and[decision]` |
 
 `List` and `Organization` share one container, told apart by `kind`; `List` has no eagle-api push —

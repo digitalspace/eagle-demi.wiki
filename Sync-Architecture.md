@@ -67,6 +67,65 @@ four above: there is no Eagle `_id` to key it by, so the route takes a fixed id
 not a `{ doc }` envelope. It fires from `GET /api/config` on a change, not from a write controller —
 Config has no write path in eagle-api. See [[ADR-012-Public-Config-Surface]].
 
+### Updates: publish gate and announce
+
+Updates (Eagle `RecentActivity`) arrive on `PUT /api/eagle/updates/{eagleId}` into the `updates`
+container, partitioned on `/id`. Besides `read[]`, an Update can carry `status`
+(`draft`, `published`, `archived`) and `publishDate`. Callers below staff level (IDIR and public)
+see a row that has a `status` only while `status` is `published` and its `publishDate` has passed.
+The gate reads `publishDate` alone, so Cosmos can serve it from the index. The mirror stores
+`dateAdded` as `publishDate` when eagle-api sends none, and `src/scripts/backfill-update-publish-date.js`
+fills rows written before that; a gated row with no `publishDate` stays hidden. A row with no
+`status` follows `read[]` alone. The gate is evaluated when each query runs, with nothing
+stamped on rows: Cosmos reads add it in `src/repositories/updates.js`, and keyword searches and
+counts over the `activities` index add the OData version of it.
+
+Sorts on `publishDate` (the home strip, and `sortBy=publishDate` on the list) run on `dateAdded`
+while the app setting `UPDATES_PUBLISH_DATE_FALLBACK` is on, because a Cosmos ORDER BY leaves out
+rows that lack the field. It is on by default. Turn it off (bicep parameter
+`updatesPublishDateFallback = false`) once a dry run of the backfill reports `undated=0`.
+
+DEMI emails an Update through eagle-notify at most once. Before sending, a writer takes a claim
+with a conditional patch on the row. The patch succeeds only if the row is still published, past
+its publish time, and not claimed yet. Because Cosmos checks this at write time, an Update archived
+or rescheduled after the timer listed it is not sent, and the email carries the row as it is at
+claim time. A claim records `notifiedBy: 'demi'`, `notifyClaimedAt` and `notifyAttempts`, and a
+successful send records `notifySentAt`.
+
+When eagle-notify answers 4xx, DEMI records `notifyFailedAt` and never retries: the same body would
+be refused again. When it answers 5xx or does not answer, the claim stays as a 30-minute lease. Once
+the lease runs out, the timer can take the claim over and try again, up to 3 attempts in total. The
+same rule recovers a run that was stopped in the middle of a send.
+
+The push announces a published Update as soon as it is past its publish time. eagle-api does not push
+again when a scheduled Update's `publishDate` arrives, so the `announceUpdates` timer
+(`src/scripts/announce-updates.js`) does that. Every 5 minutes it takes up to 20 rows, retries
+first, and handles them together:
+
+- withdrawn Updates with a DEMI claim whose cancellation has not gone out yet;
+- DEMI claims whose lease ran out with no send, no refusal and fewer than 3 attempts;
+- unclaimed published Updates whose `publishDate` has passed, oldest first.
+
+The 7-day window runs from `notifyClaimedAt` for a claimed row and from `publishDate` for an
+unclaimed one. Each list is a query on plain comparisons of indexed fields, read page by page until
+it has enough rows, for at most 10 pages. Rows without a `status` are listed only to retry a DEMI
+send. `ANNOUNCE_UPDATES_SCHEDULE` comes from the bicep
+parameter `announceUpdatesSchedule`. When that parameter is empty, the schedule is `0 */5 * * * *`
+where `notifyApiBase` is set and there is no timer where it is not.
+
+Some claims are not DEMI sends. A pushed record that carries Eagle's own `notifiedAt` fills an empty
+claim and is marked `notifiedBy: 'eagle'`. The public-read backfill claims every live Update it
+carries and marks it `notifiedBy: 'backfill'`, but leaves scheduled Updates for the timer.
+
+Withdrawing an Update (unpublishing or archiving it) sends one cancellation whenever DEMI holds the
+claim (`notifiedBy: 'demi'`), even when no send was confirmed, because a send with no answer may
+still have gone out. A claim with no `notifiedBy` predates this bookkeeping and is treated like a
+backfill claim: no cancellation. The time is recorded in `notifyCancelledAt`, also when eagle-notify
+refuses the cancellation. A cancellation with no answer is left unrecorded, and the timer retries it.
+A cancellation never gives the claim back, so publishing the Update again sends nothing. Moving `publishDate` into
+the future after the email went out sends nothing either: no cancellation, and no second email when
+the new date passes.
+
 `List` has no write controller in eagle-api — list items change only by migration — so it has no
 push and no `PUT /eagle/lists/*` route. `lists` (the `kind: 'List'` rows) is filled and kept current
 only by the backfill; see [[Search-Index-Reference]] and [[Public-Read-Backfill]].
