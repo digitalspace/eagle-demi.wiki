@@ -39,7 +39,7 @@ read-only credential gets `403` on a write. Full schema: `src/swagger/swagger.ya
 `/api/links` and `/api/links/{code}`.
 
 A code that belongs to a project (see Project links below) cannot be written through `/api/links`:
-POST, PUT and DELETE on that code return `409` and names the project (`projectId`) when the caller can
+POST, PUT and DELETE on that code return `409` and name the project (`projectId`) when the caller can
 read it, otherwise a plain `409`. Only `PUT /api/projects/{id}/short-code` moves that code. Rows in
 `GET /api/links` for a project's link carry `projectId` and `projectRole`, so the admin UI can send
 an edit to the project route instead of the link route.
