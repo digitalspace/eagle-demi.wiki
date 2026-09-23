@@ -60,20 +60,64 @@ The admin UI panel for creating and managing links is a client of these same rou
 
 ## Project links
 
-Every project with a public page carries one short link of its own. The code is stored on the
-project document as `shortCode`, and the destination is the project's public page,
-`LINK_BASE_URL` + `/p/` + the project's Eagle id. Only projects with an Eagle id get one: a
-project without one has no public page to point at.
+Every project with a public page carries one short link of its own: `LINK_BASE_URL` + `/s/` +
+`shortCode`, redirecting 302 to `LINK_BASE_URL` + `/p/` + the project's Eagle id. Only projects
+with an Eagle id get one: a project without one has no public page to point at.
 
-The link is minted by whichever job writes the project — the seed (`src/scripts/seed-nosql.js`) or
-the nightly Track mirror (`src/scripts/sync-track-projects.js`). Both mint at most once per
-project: a project that already has a code keeps it, so a link that has been printed or shared
-keeps working. The link row is an ordinary shared link, `createdBy: system`, with the project name
-as its note, and it answers on `/s/{code}` like any other.
+### Code from the project name
 
-`GET /api/projects/{id}` returns `shortCode` and, composed from it, `shortUrl`. The full URL is
-never stored, only composed per environment, so a project record restored into another environment
-cannot hand out that environment's host.
+The code is derived from the project name: lowercase, accents stripped, `&` becomes `and`,
+apostrophes dropped, every other non-alphanumeric character becomes `-`, then capped at 40
+characters at a word break. "Site C Clean Energy" becomes `site-c-clean-energy`.
+
+If that code is taken, the job retries with `-2` through `-5` appended. If all of those are also
+taken, it falls back to a random 8-character code (same alphabet as [Destination rules](#destination-rules)).
+
+`POST /projects` does not accept a `shortCode`: a project created this way has no Eagle id yet, so
+there is no `/p/{eagleId}` page for a link to point at.
+
+### Setting a code by hand
+
+Staff can change a project's code once it has a public page, from the DEMI admin UI or by calling:
+
+```
+PUT /api/projects/{id}/short-code
+{ "shortCode": "site-c" }
+```
+
+Staff role required (`requireAdmin`: `sysadmin`, `staff`, `demi-admin`) — the service API key is
+refused. `400` if the code fails `^[a-z0-9_-]{3,64}$` or the project has no Eagle id, `409` if the
+code is already in use by another link, `503` on a write conflict (retry). The API never silently
+renames a taken code to something else. A project that only gets a new code keeps its `updatedAt`.
+
+### Old codes keep working
+
+Changing a project's code does not delete the old one. The old code moves into the project's
+`legacyShortCodes` list and keeps redirecting to the same project. Nothing under `/s/` is ever
+deleted for a project, because a code may already be printed on a notice or poster. Renaming the
+project does not change its code.
+
+### Sync behaviour for existing projects
+
+Projects that already have one of the older random 8-character codes keep it working; nothing
+breaks on upgrade. Migration to a name-derived code runs as part of the nightly sync, for every
+project it touches, Track-listed or Eagle-only. The sync changes only the short-link fields on a
+project, and skips a row that was changed since the sync read it, rather than overwrite it. On
+migration, the job mints a name-derived code as described above and moves the random code into
+`legacyShortCodes`. If every name-derived candidate through `-5` is taken, the project keeps its
+old random code. A code set by staff is never overwritten by migration.
+
+Each project stores `shortCode`, `legacyShortCodes`, and `shortCodeSource` (`name`, `random`, or
+`staff`) recording how the current code was assigned. Link rows themselves are unchanged: each
+code is still a row in the `links` container, keyed by the code. `PUT /links/{code}` and `DELETE
+/links/{code}` return `409` for any code a project currently holds or has ever held (in
+`shortCode` or `legacyShortCodes`), so a printed project link can't be edited or deleted through
+the general links routes. `POST /links` with a custom `code` that a project currently holds or has
+ever held also returns `409`.
+
+`GET /api/projects/{id}` returns `shortCode` and, composed from it, `shortUrl`. `shortCodeSource`
+is included only for staff callers. The full URL is never stored, only composed per environment,
+so a project record restored into another environment cannot hand out that environment's host.
 
 ## Destination rules
 
