@@ -252,10 +252,12 @@ the object fetches. Details in the repo file `docs/bulk-download-performance.md`
 ## Backfill missing objects on test
 
 The test bucket (`zdspnb`, no key prefix) is missing objects for rows a backfill job copied from
-prod: measured 2026-09-24, 413 of 61,683 test documents have no object in `zdspnb`, so the download
-404s and a bulk-download part fails on them. Every missing `s3Key` exists in the prod bucket
-`ozwdez` on the same object-store host under the identical key with no prefix, so
-`src/scripts/backfill-objects.js` copies the missing ones across.
+prod: a `--since 1970-01-01` dry run on 2026-09-24 found 413 of 61,683 test documents with no
+object in `zdspnb`, so the download 404s and a bulk-download part fails on them. `--since` skips
+any row with no `datePosted`, so those rows are not in the 413 count. The gap is accepted and not
+backfilled: `zdspnb` is eagle-api TEST's own bucket, not a copy target to fill on a schedule. Every
+missing `s3Key` exists in the prod bucket `ozwdez` on the same object-store host under the identical
+key with no prefix, so `src/scripts/backfill-objects.js` can copy them across if that is decided.
 
 The script needs the MinIO settings, which are not in the devbox's app settings. Put them in
 `/home/demi/.minio-env` (`MINIO_HOST`, `MINIO_PORT`, `MINIO_USE_SSL`, `MINIO_ACCESS_KEY`,
@@ -280,14 +282,15 @@ progress line report which of the two runs, `transfer=stream` or `transfer=copy`
    `planned` is how many objects a live run would copy. Add `--limit 200` for a quick trial.
 
    ```
-   sudo -u demi /usr/local/bin/demi-run 'cd /opt/eagle-demi && set -a && . /home/demi/.minio-env && set +a && node src/scripts/backfill-objects.js --since 2020-01-01'
+   sudo -u demi /usr/local/bin/demi-run 'cd /opt/eagle-demi && set -a && . /home/demi/.minio-env && set +a && node src/scripts/backfill-objects.js --since 1970-01-01'
    ```
 
 3. **Live run**, detached with a log file, since a full scan outlasts a single run-command
-   invocation:
+   invocation. This writes into `zdspnb`, eagle-api TEST's own bucket, so get a decision to fill
+   the gap before running it live:
 
    ```
-   sudo -u demi /usr/local/bin/demi-run 'cd /opt/eagle-demi && set -a && . /home/demi/.minio-env && set +a && nohup node src/scripts/backfill-objects.js --since 2020-01-01 --live > /home/demi/backfill-objects.log 2>&1 &'
+   sudo -u demi /usr/local/bin/demi-run 'cd /opt/eagle-demi && set -a && . /home/demi/.minio-env && set +a && nohup node src/scripts/backfill-objects.js --since 1970-01-01 --live > /home/demi/backfill-objects.log 2>&1 &'
    ```
 
 4. **Read the summary line** at the end of the log: `scanned`, `noKey`, `present`, `planned`,
