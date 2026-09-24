@@ -18,7 +18,7 @@ system wins. Deploying, verifying and probing it is [[Operating-DEMI-in-Azure]].
 | Summariser | `demi-foundry-test` — Azure AI Foundry in canadaeast, deployment `gpt-4.1-mini`, behind a private endpoint. Test only; there is no Foundry account in prod |
 | Dev access | VM `demi-devbox-test`, deallocated when idle. The only route to the private Cosmos/Search data planes from a laptop — see [[Operating-DEMI-in-Azure]] § Reach the data plane |
 | Private endpoints | `pe-cosmos-nosql-test`, `pe-demi-search-test`, `pe-demi-foundry-test`, `pe-demi-cosmos-prod-copy`. All load-bearing |
-| Object store | `nrs.objectstore.gov.bc.ca`, S3 API via the MinIO client. Test reads bucket `asnpnn` with key prefix `ozwdez`; prod reads bucket `ozwdez` with no prefix. There is no MinIO in OpenShift — this is the shared BC Gov store |
+| Object store | `nrs.objectstore.gov.bc.ca`, S3 API via the MinIO client. Test reads bucket `zdspnb` with no key prefix; prod reads bucket `ozwdez` with no prefix. Bucket `asnpnn/ozwdez/` holds a copy of prod used only as a backfill source, not read by the app. There is no MinIO in OpenShift — this is the shared BC Gov store |
 
 The API is Flex Consumption, so `az functionapp` is the right command family in both environments —
 no app anywhere in this estate takes `az webapp`. Flex has no Kudu/SCM site and no SSH: nothing can
@@ -215,8 +215,9 @@ api-version split. The operational traps:
   individually. [[Search-and-Retrieval]] owns the page-size rules.
 - **`_id` is mixed.** EPIC imports carry real ObjectIds, DEMI-created rows use strings.
 - **The object store needs port 443, SSL, and a pinned region**, or presign hangs about 135 s while
-  the SDK does a bucket-region lookup. Credentials come from the OpenShift secret
-  `eagle-api-minio-keys` in `6cdc9e-test`, and `nr-object-store-credential` in `6cdc9e-prod`.
+  the SDK does a bucket-region lookup. eagle-api reads its credentials from the OpenShift secret
+  `nr-object-store-credential` in each namespace (`6cdc9e-test`, `6cdc9e-prod`); DEMI reads Key
+  Vault secrets `minio-access-key` / `minio-secret-key` in `demi-kv-test` / `demi-kv-prod` instead.
 - **`/name` is indexed on the NoSQL API** precisely so `ORDER BY` works, so sorting belongs in the
   query rather than in memory.
 - **The OpenShift `eagle-demi-api` pod crash-loops on its own unpaginated `/documents`.** Seed

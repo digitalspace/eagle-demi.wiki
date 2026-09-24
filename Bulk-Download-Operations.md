@@ -251,10 +251,11 @@ the object fetches. Details in the repo file `docs/bulk-download-performance.md`
 
 ## Backfill missing objects on test
 
-The test bucket holds a copy of the prod bucket taken before ~2020-05, so documents posted after
-that date have a row and no file: the download 404s and a bulk-download part fails on them. Every
-`s3Key` exists in the prod bucket `ozwdez` on the same object-store host under the identical key
-with no prefix, so `src/scripts/backfill-objects.js` copies the missing ones across.
+The test bucket (`zdspnb`, no key prefix) is missing objects for rows a backfill job copied from
+prod: measured 2026-09-24, 413 of 61,683 test documents have no object in `zdspnb`, so the download
+404s and a bulk-download part fails on them. Every missing `s3Key` exists in the prod bucket
+`ozwdez` on the same object-store host under the identical key with no prefix, so
+`src/scripts/backfill-objects.js` copies the missing ones across.
 
 The script needs the MinIO settings, which are not in the devbox's app settings. Put them in
 `/home/demi/.minio-env` (`MINIO_HOST`, `MINIO_PORT`, `MINIO_USE_SSL`, `MINIO_ACCESS_KEY`,
