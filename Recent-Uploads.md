@@ -53,6 +53,10 @@ the list:
 A project the caller cannot read, or whose row the redactor withholds, is skipped and the walk
 continues rather than shortening the list.
 
+Both `projectUploadMaxima` and `newestUploads` exclude documents with `documentSource: 'UPDATE'` —
+images uploaded through an Update's gallery or featured-image field. They show on their Update
+only, never in this list.
+
 ## Visibility
 
 Both the aggregate query and the per-project reads carry the normal ACL predicate

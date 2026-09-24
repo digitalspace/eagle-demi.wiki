@@ -59,6 +59,10 @@ POST /api/documents/:id/chunks                      markdown back, JSON or appli
 
 `pageSize=1000` needs the key: an anonymous caller is capped at 100 and refused above it.
 
+`GET /api/documents` leaves out documents with `documentSource: 'UPDATE'` — images uploaded through
+an Update's gallery or featured-image field — from both the `extracted=false` work list and any
+other listing. They never reach the host, so they are never extracted or chunked.
+
 Because the download is a presigned URL, document bytes go straight from the object store and never
 transit Azure. No Bicep template and no app setting references the box. Its source is vendored under
 `extraction-host/` so it does not live on one machine only; it is Python that the Node app never loads,

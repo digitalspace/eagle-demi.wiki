@@ -217,6 +217,16 @@ path.
 The third is a **document-only** key: `datePostedStart`, `datePostedEnd`, `isFeatured`,
 `legislation`, `documentSource`. A chunk carries no copy of those.
 
+### Update-form images are filtered out by default
+
+An image uploaded through an Update's gallery or featured-image field is a Document with
+`documentSource: 'UPDATE'`. It shows on its Update only, so `buildFilter` adds
+`documentSource ne 'UPDATE'` to every `dataset=Document` query, unless the caller's own filter
+already names `documentSource` — a caller who asks for a source has said which ones they want, and
+the default steps aside. Legacy rows carry `''` or no `documentSource` at all; the clause is a
+`ne`, not `eq 'PROJECT'`, because `null ne 'UPDATE'` is true in Azure AI Search, so those rows are
+unaffected.
+
 All three are resolved through the documents index — ask which documents match, scope the chunk
 query to their ids — under **that index's own ACL**, not the chunk query's. A document-scoped
 credential compares `documentId` on chunks and `id` on documents, so reusing the chunk clause here
