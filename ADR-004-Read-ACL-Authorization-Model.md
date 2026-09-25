@@ -87,8 +87,11 @@ records.
 
 - `createProject` and `createDocument` default to `read: [...SECURE_ROLES]` — private unless
   explicitly published.
-- A document can never out-rank its parent project. Publishing or unpublishing a project cascades
-  the derived `read[]` onto its documents and writes the same ACLs into the documents index.
+- A document, engagement period, or Update can never out-rank its parent project. Publishing or
+  unpublishing a project cascades the derived `read[]` onto its documents, periods, and Updates
+  (`src/helpers/update-acl.js` for Updates) and writes the same ACLs into the documents index. An
+  Update with no project, or parented to a notification rather than a project, keeps its own read
+  instead. See [[Sync-Architecture#updates-publish-gate-and-announce]].
 - Role extraction defaults to the privileged set, not `['public']`, for a record with no marker.
 - In OData, "matches nothing" is an `empty` flag and the caller issues no request at all.
 

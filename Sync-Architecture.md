@@ -99,6 +99,26 @@ fills rows written before that; a gated row with no `publishDate` stays hidden. 
 stamped on rows: Cosmos reads add it in `src/repositories/updates.js`, and keyword searches and
 counts over the `activities` index add the OData version of it.
 
+An Update can never out-rank its parent project (ADR-004 §4, the same rule as documents and
+periods). At push time, `src/controllers/nosql/update.js` resolves the Update's project through
+`admitParent` and, when it finds one, intersects Eagle's `read[]` with the project's `read[]`; Eagle's
+own ACL is kept underneath as `sources.eagle.read` so a later project change can re-derive from it.
+An Update with no project, or whose parent is a notification rather than a project, keeps Eagle's
+`read[]` as sent. This matches eagle-api's own `parentReadMatch`.
+
+When a project's visibility changes, `cascadeProjectVisibility`
+(`src/controllers/nosql/project.js`) recaps that project's Updates the same way it recaps documents
+and periods, through `src/helpers/update-acl.js`. The helper re-queries `updates.projectId`,
+skips rows whose id belongs to a notification (a notification wins that id space over a same-id
+Track project, so its Updates were never capped by the project), and patches `read[]` and
+`isPublished` on the rest.
+
+Every RecentActivity read in `src/controllers/search.js` also drops, at query time, any Update whose
+parent project the caller cannot read — `unreadableProjects`, called from `updateProjects`. This
+covers rows written before this gate shipped without needing a repush. Known gap: the `count` field
+on a filtered list, and the count behind the `activities` keyword index, are not re-filtered the same
+way, so they can still include a hidden row.
+
 Sorts on `publishDate` (the home strip, and `sortBy=publishDate` on the list) run on `dateAdded`
 while the app setting `UPDATES_PUBLISH_DATE_FALLBACK` is on, because a Cosmos ORDER BY leaves out
 rows that lack the field. It is on by default. Turn it off (bicep parameter
