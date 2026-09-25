@@ -129,10 +129,11 @@ both environments (`demi` origin, `https://demi-apim-test.azure-api.net` in `val
 `https://demi-apim-prod.azure-api.net` in `values-prod.yaml`). The extraction host does not go
 through the gateway either: it posts chunks straight to the Function App host with its own key,
 because APIM Consumption caps a request at 30 s and NDJSON ingest can run longer. eagle-api's
-push into DEMI (`api/helpers/demiPush.js`) also bypasses the gateway: it calls `DEMI_API_BASE`
-directly with its own `X-Api-Key` header, not an APIM subscription key. `DEMI_API_BASE` is the
-Flex app in both environments — `https://demi-api-fc-prod.azurewebsites.net` in prod,
-`https://demi-api-fc-test.azurewebsites.net` in test.
+push into DEMI (`api/helpers/demiPush.js`) does go through the gateway. It calls the `demi-machine`
+API with the `eagle-api` subscription key in `Ocp-Apim-Subscription-Key` (env `DEMI_APIM_KEY`), so
+the `machine` product's 300 calls/60 s limit applies to every push. `DEMI_API_BASE` is
+`https://demi-apim-prod.azure-api.net/machine` in prod and
+`https://demi-apim-test.azure-api.net/machine` in test (eagle-api `helm/eagle-api/values-*.yaml`).
 
 ### Front Door edge secret
 

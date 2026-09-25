@@ -62,6 +62,24 @@ A comment period's `read[]` is `constrainToProject`-ed against its parent projec
 formula documents use, so a period can never out-rank its project. A comment period whose parent
 project is not yet in DEMI is refused with a 404, same as a document push with no parent.
 
+The 404 body does not say why the parent was refused. The log does: each refusal writes one warning,
+`[parent-admit] parent not admitted`, with the parent's Eagle id (`eagleId`), the refused record's
+Eagle id (`childId`), and one reason per container checked (`project` and `notification`, or
+`period` for a comment). The `childId` values can be collected into an ids file for a targeted
+repush. The reasons are:
+
+| Reason | Meaning |
+|---|---|
+| `missing` | No row with that id. |
+| `hidden` | The row exists but has no `read[]` or is sealed. |
+| `visible` | The row was written after the push checked for it. |
+| `unknown` | The check failed or took longer than 2 s. A `could not classify parent` warning carries the error. |
+| `malformed-ref` | The parent reference is not a 24-character hex id. No lookup is made and the reference is not logged. |
+
+Finding the reason costs one extra read, made only when a push is refused. A warning
+`[parent-admit] hidden notification passed its children to a same-id project` means a hidden
+notification let a Track project with the same id take the child.
+
 A fifth kind, `config`, mirrors eagle-api's public config instead of a record. It differs from the
 four above: there is no Eagle `_id` to key it by, so the route takes a fixed id
 (`PUT /eagle/config/public`, `config` container, item `public`) and the body is the payload itself,
