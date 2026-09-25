@@ -20,8 +20,9 @@ document metadata are mirrored into DEMI Cosmos, and indexing runs against Cosmo
 ## The push
 
 `PUT /api/eagle/projects/{eagleId}` and `PUT /api/eagle/documents/{eagleId}` take it, both behind
-`authMiddleware` + `requireWrite` and audited on every call. The wire contract — bodies, responses
-and error codes — is in [[Connecting-an-Application-to-DEMI]].
+`authMiddleware`, `requireWrite` and `requireEagleMirror` — the last pins every `/eagle/*` write to
+eagle-api alone — and audited on every call. The wire contract — bodies, responses and error
+codes, and the mirror's auth gate — is in [[Connecting-an-Application-to-DEMI]].
 
 The body carries the **raw Eagle record**, so DEMI holds the merge and transform rules and a push
 and a re-seed produce the same row. DEMI, not the push, decides identity, visibility and extraction
@@ -97,10 +98,13 @@ be refused again. When it answers 5xx or does not answer, the claim stays as a 3
 the lease runs out, the timer can take the claim over and try again, up to 3 attempts in total. The
 same rule recovers a run that was stopped in the middle of a send.
 
-The push announces a published Update as soon as it is past its publish time. eagle-api does not push
-again when a scheduled Update's `publishDate` arrives, so the `announceUpdates` timer
-(`src/scripts/announce-updates.js`) does that. Every 5 minutes it takes up to 20 rows, retries
-first, and handles them together:
+The push announces a published Update only when it is inside the 7-day notify window: an
+unclaimed row counts from `publishDate`, a dead claim from `notifyClaimedAt`. A push outside the
+window still mirrors the row — a bulk repush of old Updates carries them all — but leaves it
+unclaimed, so it is never emailed by the push or by the timer. eagle-api does not push again when
+a scheduled Update's `publishDate` arrives, so the `announceUpdates` timer
+(`src/scripts/announce-updates.js`) handles that case. Every 5 minutes it takes up to 20 rows,
+retries first, and handles them together:
 
 - withdrawn Updates with a DEMI claim whose cancellation has not gone out yet;
 - DEMI claims whose lease ran out with no send, no refusal and fewer than 3 attempts;

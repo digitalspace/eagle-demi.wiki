@@ -121,9 +121,16 @@ That 403 is the expected, correct answer for a read-only consumer. It is not a m
 ## Mirroring records from eagle-api
 
 eagle-api pushes each project and document it writes into DEMI, fire and forget: a DEMI outage
-never fails an Eagle write. Two routes take those pushes, both behind `authMiddleware` +
-`requireWrite`. eagle-api authenticates with a `demi-service-write` key, held in the OpenShift
-secret `demi-push-secret` in `6cdc9e-prod`.
+never fails an Eagle write. All `/eagle/*` routes below take those pushes, behind `authMiddleware`,
+`requireWrite`, and `requireEagleMirror`. `requireEagleMirror` is pinned to eagle-api: the caller
+must be a registry identity (an APIM subscription or a presented registry key, never a Keycloak
+user token) whose principal id is listed in the app setting `DEMI_EAGLE_MIRROR_PRINCIPALS`
+(default `apim:eagle-api`, which is eagle-api arriving through API Management), hold
+`demi-service-write`, and carry no project scope. Setting `DEMI_EAGLE_MIRROR_PRINCIPALS` to empty
+refuses every caller rather than admitting every writer. Everyone else — staff users, the
+break-glass `ADMIN_API_KEY`, the extractor key, any other `demi-service-write` key — gets 403.
+eagle-api authenticates with a `demi-service-write` key, held in the OpenShift secret
+`demi-push-secret` in `6cdc9e-prod`.
 
 | | |
 |---|---|
