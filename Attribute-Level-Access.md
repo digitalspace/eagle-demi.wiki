@@ -39,7 +39,9 @@ sole caller that resolves to level 0; no human role does.
 Outside the ladder. A level-0 record carries `read: ['compliance']` and stays in its ordinary
 Cosmos container — no encryption, no separate store. Every read predicate (`readClause`,
 `canRead`, `filterFor`) excludes compliance-only rows for every caller on the ordinary routes,
-privileged callers and `systemAccess()` included. Only the compartment routes read them:
+privileged callers and `systemAccess()` included; this is the query-time filter, not the write
+path. See the Eagle-origin seal below, whose heal reads the stored row directly. Only the
+compartment routes read them:
 `POST /api/sealed`, `GET /api/sealed`, `GET /api/sealed/:id`, `GET /api/sealed/:id/download`
 and `POST /api/sealed/:id/release`, gated on the `compliance` role through their own guard chain
 (not `authMiddleware`, which refuses `compliance`), each call audited (`sealed.create`,
@@ -51,9 +53,11 @@ Three conditions keep the seal real: the `ADMIN_API_KEY` break-glass never resol
 role, enforced by a test); and a `compliance` API key is mintable only by a caller that already
 holds `compliance` (`POST /admin/api-keys` answers 400 otherwise).
 
-Release is the only exit: the body carries `caseNumber` and `decision`, the record lands at
-level 1 (`team`), and the audit row is the record of the release. Pulling a
-record back from level 4 is separate: `sysadmin`-only, audited, incident response via the
+Release is the only exit for a DEMI seal: the body carries `caseNumber` and `decision`, the record
+lands at level 1 (`team`), and the audit row is the record of the release. A second, narrower exit
+exists for a level-0 row sealed by an Eagle push, not by DEMI: it heals on its own next Eagle push,
+taking that push's read minus `compliance`; see [[Sync-Architecture#other-mirrored-kinds]]. Pulling
+a record back from level 4 is separate: `sysadmin`-only, audited, incident response via the
 takedown runbook.
 
 ## Catalog
