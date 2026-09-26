@@ -86,6 +86,11 @@ next push; only a DEMI seal outlasts a push. Until a project sealed that way is 
 children are admitted at its Eagle read minus `compliance`, and each admission logs
 `[parent-admit] project stored sealed by an Eagle push, admitted at its Eagle read`.
 
+A read that held only `compliance` is stored as `['sysadmin']`, the same as
+`['compliance', 'sysadmin']`, so only a privileged caller reads the row, never the project team.
+When a project or a parent caps a row to level 1, a read made only of privileged roles is kept as
+is instead of being widened to `team` (`capRead`).
+
 A fifth kind, `config`, mirrors eagle-api's public config instead of a record. It differs from the
 four above: there is no Eagle `_id` to key it by, so the route takes a fixed id
 (`PUT /eagle/config/public`, `config` container, item `public`) and the body is the payload itself,
