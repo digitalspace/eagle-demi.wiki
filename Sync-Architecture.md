@@ -71,7 +71,8 @@ repush. The reasons are:
 | Reason | Meaning |
 |---|---|
 | `missing` | No row with that id. |
-| `hidden` | The row exists but has no `read[]` or is sealed. |
+| `hidden` | The row exists but has no `read[]` or is DEMI-sealed (level 0 with `sealedAt`). |
+| `eagle-sealed` | The row is at level 0 without `sealedAt`: an Eagle push carrying `compliance` sealed it. It heals on its own next push. |
 | `visible` | The row was written after the push checked for it. |
 | `unknown` | The check failed or took longer than 2 s. A `could not classify parent` warning carries the error. |
 | `malformed-ref` | The parent reference is not a 24-character hex id. No lookup is made and the reference is not logged. |
@@ -79,6 +80,11 @@ repush. The reasons are:
 Finding the reason costs one extra read, made only when a push is refused. A warning
 `[parent-admit] hidden notification passed its children to a same-id project` means a hidden
 notification let a Track project with the same id take the child.
+
+A level-0 row without `sealedAt` was sealed by an Eagle push, not by DEMI, and takes the read of its
+next push; only a DEMI seal outlasts a push. Until a project sealed that way is pushed again, its
+children are admitted at its Eagle read minus `compliance`, and each admission logs
+`[parent-admit] project stored sealed by an Eagle push, admitted at its Eagle read`.
 
 A fifth kind, `config`, mirrors eagle-api's public config instead of a record. It differs from the
 four above: there is no Eagle `_id` to key it by, so the route takes a fixed id
@@ -100,11 +106,16 @@ stamped on rows: Cosmos reads add it in `src/repositories/updates.js`, and keywo
 counts over the `activities` index add the OData version of it.
 
 An Update can never out-rank its parent project (ADR-004 §4, the same rule as documents and
-periods). At push time, `src/controllers/nosql/update.js` resolves the Update's project through
-`admitParent` and, when it finds one, intersects Eagle's `read[]` with the project's `read[]`; Eagle's
-own ACL is kept underneath as `sources.eagle.read` so a later project change can re-derive from it.
-An Update with no project, or whose parent is a notification rather than a project, keeps Eagle's
-`read[]` as sent. This matches eagle-api's own `parentReadMatch`.
+periods). At push time, `src/controllers/nosql/update.js` resolves the Update's parent through
+`readParent` (`src/helpers/update-parent.js`), which reads the project and the notification with
+that Eagle id unfiltered; a notification wins the id. When the parent sits at a lower level than
+Eagle's `read[]` minus `compliance`, the Update's `read[]` is capped to the parent's level
+(`readUnder`); otherwise it keeps Eagle's own. A notification parent caps the same way. A parent an
+Eagle push sealed (level 0, no `sealedAt`) caps at its own Eagle read minus `compliance`, not at
+sealed; a DEMI-sealed parent caps to sealed. Eagle's own ACL, minus `compliance`, is kept underneath
+as `sources.eagle.read` so a later project change can re-derive from it. An Update with no parent
+DEMI holds keeps Eagle's `read[]` minus `compliance`. The effect matches eagle-api's
+`parentReadMatch`, which hides a record whose parent the caller cannot read.
 
 When a project's visibility changes, `cascadeProjectVisibility`
 (`src/controllers/nosql/project.js`) recaps that project's Updates the same way it recaps documents

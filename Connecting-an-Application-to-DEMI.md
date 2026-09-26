@@ -173,10 +173,10 @@ A push that lands writes the row under the same etag guard as every other whole-
 DEMI: up to three tries, each rebuilt against whatever Cosmos actually has after the last one lost
 its race. A push that loses all three gets `503 {"error": "The record is being written by another
 request. Push it again."}` — push the same body again. Every `/api/eagle/*` route answers with
-this shape on a lost race, and every route except `projects` and `documents` answers a landed push
-with `200 {"id": "...", "action": "upsert"}`; `projects` and `documents` also return `projectId` —
-on documents, the parent project's DEMI id, on projects, its own. Pushing the same `eagleId` again
-replaces the record, so a retry after any answer other than a lost etag race is safe.
+this shape on a lost race, and every route answers a landed push with
+`200 {"id": "...", "action": "upsert"}` (`"delete"` for a delete push on documents and comment
+periods). Pushing the same `eagleId` again replaces the record, so a retry after any answer other
+than a lost etag race is safe.
 
 A project push that lands but whose visibility cascade onto its documents fails answers `500`, and
 DEMI marks the project `cascadePendingAt` so the cascade is not lost. The next push for that
