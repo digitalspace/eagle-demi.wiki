@@ -40,8 +40,11 @@ Outside the ladder. A level-0 record carries `read: ['compliance']` and stays in
 Cosmos container — no encryption, no separate store. Every read predicate (`readClause`,
 `canRead`, `filterFor`) excludes compliance-only rows for every caller on the ordinary routes,
 privileged callers and `systemAccess()` included; this is the query-time filter, not the write
-path. See the Eagle-origin seal below, whose heal reads the stored row directly. Only the
-compartment routes read them:
+path. Two callers read stored rows directly. The Eagle-origin seal heal is described below.
+`listShortCodeOwners` (`src/repositories/projects.js`) is an ids-only ownership check for short
+codes. It sees sealed holders, so `PUT` and `DELETE /links/:code` cannot repoint or delete a sealed
+project's code. When the caller cannot read the holder, the link controller answers 409 without a
+project id (PR #459, 2026-09-29). Only the compartment routes read sealed records:
 `POST /api/sealed`, `GET /api/sealed`, `GET /api/sealed/:id`, `GET /api/sealed/:id/download`
 and `POST /api/sealed/:id/release`, gated on the `compliance` role through their own guard chain
 (not `authMiddleware`, which refuses `compliance`), each call audited (`sealed.create`,

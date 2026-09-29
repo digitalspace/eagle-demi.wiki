@@ -184,6 +184,11 @@ The copy is a snapshot, not a live join, so it goes stale unless something re-st
   alerts on, and `backfill-chunk-parent-fields.js --pending --live` walks exactly those documents,
   re-stamps them and clears the flag. The flag is carried across an eagle-api push, which otherwise
   replaces the whole row.
+
+  Deploy note: the `documents` container's indexing policy in `azure/modules/cosmos-nosql.bicep`
+  includes `/parentFieldsPending/?` (PR #458, 2026-09-29). CI never deploys infra, so after merge
+  run `scripts/deploy-infra.sh test`, then `scripts/deploy-infra.sh prod`, by hand. Adding the path
+  starts a background index rebuild on `documents`; reads are unaffected while it runs.
 - `setParentFieldsPending()` (`src/repositories/documents.js`) is how the flag is cleared, and how
   the backfill repairs a row: it patches the document row directly, so it needs the row's partition
   key, `projectId`. A document not linked to any project holds a JSON-null `projectId`, and
