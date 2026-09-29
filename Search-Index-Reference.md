@@ -189,6 +189,8 @@ The copy is a snapshot, not a live join, so it goes stale unless something re-st
   includes `/parentFieldsPending/?` (PR #458, 2026-09-29). CI never deploys infra, so after merge
   run `scripts/deploy-infra.sh test`, then `scripts/deploy-infra.sh prod`, by hand. Adding the path
   starts a background index rebuild on `documents`; reads are unaffected while it runs.
+  An index-only change can use `scripts/apply-cosmos-index.sh` instead; see
+  [[Operating-DEMI-in-Azure]].
 - `setParentFieldsPending()` (`src/repositories/documents.js`) is how the flag is cleared, and how
   the backfill repairs a row: it patches the document row directly, so it needs the row's partition
   key, `projectId`. A document not linked to any project holds a JSON-null `projectId`, and
@@ -311,6 +313,17 @@ while eagle-public's option list is Eagle's. Three spellings differ. `VALUE_ALIA
 spellings rather than swapping one for the other, because both are stored: the index holds more
 projects than the 382-record Track export accounts for, and the surplus are Eagle-only. An unlisted
 value is matched as sent; Track can add a type without asking us.
+
+### Project sub-type and the sector fallback
+
+`projects` carries `projectSubType` (`Edm.String`, filterable, sortable, facetable, retrievable, not
+searchable), the stored `projectSubType` the merge takes from Track's `sub_type_name`. A Project
+row's `sector` is Eagle's sector, else the sub-type in eagle-admin's `PROJECT_SUBTYPES` names
+(`normalizeSubType` in `src/search/sub-type.js`), else `Other`. Two Track names differ:
+`Transmission Lines` becomes `Electric Transmission Lines`, and `Solid Waste Management Facilities`
+becomes `Local Government Solid Waste Management Facilities` under the 2002 Act or earlier and
+`Solid Waste Management` otherwise. The index holds no legislation year, so a keyword or filtered
+search uses the 2018 name; the bare Cosmos list reads the row's own year.
 
 ## Cosmos-served datasets
 

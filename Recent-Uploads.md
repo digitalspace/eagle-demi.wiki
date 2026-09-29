@@ -75,4 +75,4 @@ the ranking can differ per caller.
 
 The ranking query depends on `/dateUploaded/?` being in the `documents` container's indexing
 policy (`azure/modules/cosmos-nosql.bicep`). Run `scripts/deploy-infra.sh test` to apply it before
-relying on this route being fast against a real container.
+relying on this route being fast against a real container. An index-only change can use `scripts/apply-cosmos-index.sh` instead; see [[Operating-DEMI-in-Azure]].

@@ -78,6 +78,14 @@ step, which starts the devbox VM and lists Key Vault secret names through a run-
 2 min on test, and about 33 min on prod on 2026-09-18 (16 min for the VM to start, 16 min for the
 run-command).
 
+### Apply a Cosmos indexing policy alone
+
+`scripts/apply-cosmos-index.sh <test|prod> <container> [--live]` compares the indexing policy
+declared for the container in `azure/modules/cosmos-nosql.bicep` with the live one on
+`demi-cosmos-<env>`, and prints the diff. It is a dry run unless `--live` is given; prod `--live`
+also needs `CONFIRM_PROD=yes`. Use it for an index-only change instead of a `--foundation --live`
+run. Cosmos rebuilds the index in the background after the update. Queries that filter on a newly added path may scan until the rebuild finishes.
+
 ## Restart the API
 
 1. `az functionapp restart` does not recycle the Node worker. Use `stop`, then `start`.
