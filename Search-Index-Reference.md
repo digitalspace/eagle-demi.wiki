@@ -317,13 +317,28 @@ value is matched as sent; Track can add a type without asking us.
 ### Project sub-type and the sector fallback
 
 `projects` carries `projectSubType` (`Edm.String`, filterable, sortable, facetable, retrievable, not
-searchable), the stored `projectSubType` the merge takes from Track's `sub_type_name`. A Project
-row's `sector` is Eagle's sector, else the sub-type in eagle-admin's `PROJECT_SUBTYPES` names
-(`normalizeSubType` in `src/search/sub-type.js`), else `Other`. Two Track names differ:
-`Transmission Lines` becomes `Electric Transmission Lines`, and `Solid Waste Management Facilities`
-becomes `Local Government Solid Waste Management Facilities` under the 2002 Act or earlier and
-`Solid Waste Management` otherwise. The index holds no legislation year, so a keyword or filtered
-search uses the 2018 name; the bare Cosmos list reads the row's own year.
+searchable), the stored `projectSubType` the merge takes from Track's `sub_type_name`, and
+`legislationYear` (`Edm.Int32`, filterable, retrievable, not searchable, sortable or facetable),
+Eagle's `legislationYear`. A Project row's displayed `sector` is Eagle's sector, else the sub-type
+in eagle-admin's `PROJECT_SUBTYPES` names (`normalizeSubType` in `src/search/sub-type.js`), else
+`Other`. Three Track names differ:
+
+| Track name | 2002 Act or earlier | Otherwise |
+|---|---|---|
+| `Transmission Lines` | `Electric Transmission Lines` | `Electric Transmission Lines` |
+| `Solid Waste Management Facilities` | `Local Government Solid Waste Management Facilities` | `Solid Waste Management` |
+| `Marine Port Projects` | `Marine Port Facilities` | `Marine Port Projects` |
+
+The year comes from `legislationYear` on both paths. The bare Cosmos list also reads the
+`legislation` label (`2002 Environmental Assessment Act`) when the year is missing; the index has no
+`legislation` column, so a keyword or filtered search uses the 2018 name for such a row. No year
+reads as 2018.
+
+The sub-type fills in only when the stored row has no `sector`. A `sector` a dial withholds from the
+caller shows as `Other`, never as the sub-type.
+
+The fallback changes the displayed value only. `and[sector]=X` and `sortBy=sector` read the index
+`sector` column, so a row that shows its sub-type does not match a filter on that sub-type.
 
 ## Cosmos-served datasets
 
