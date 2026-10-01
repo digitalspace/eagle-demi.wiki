@@ -180,10 +180,13 @@ inside the network, as the API's own identity. In test that route is the devbox 
 `demi-devbox-test`: `scripts/demi-devbox.sh run --env test -- '<command>'` starts the VM if needed,
 waits for its VM agent, and runs `sudo -u demi /usr/local/bin/demi-run '<command>'` through
 run-command. `demi-run` logs in as the UAMI, exports `COSMOS_ENDPOINT`/`SEARCH_ENDPOINT`/etc, and
-execs the command as one process. Deallocate the VM after. Interactive sessions go through Bastion (`bastion-test`, Developer SKU —
-portal browser shell only, no native client or `scp`). The full recipe, including where the output
-goes and the storage role it needs, is in the repo README's "Running anything against the database"
-— this page only points at it, so the two never drift apart.
+execs the command as one process. The script needs `az` on your machine, and `jq` unless
+`DEVBOX_RUNNER` is set. Deallocate the VM after.
+
+Interactive sessions go through Bastion (`bastion-test`, Developer SKU — portal browser shell only,
+no native client or `scp`). The full recipe, including where the output goes and the storage roles
+it needs, is in the repo README's "Running anything against the database". This page only points
+at it, so the two never drift apart.
 
 Flex Consumption has no Kudu and no SSH, so none of Kudu's traps apply to it. Prod has the same
 devbox route: `demi-devbox-prod` (Bastion `bastion-prod`, keypair in `demi-kv-prod`). Devbox VMs
@@ -223,9 +226,11 @@ names the agent status and the busy extensions.
 `az vm run-command invoke`. That is why `reset-and-run-indexers.js` logs one `DEMI_POLL` line every
 4th tick rather than every tick. `DEVBOX_RUN_MODE=managed` writes output to append blobs in
 container `devbox-run-output` on the `demifc*` storage account instead, through a user-delegation
-SAS. That SAS carries only the blob roles of the operator's own `az` login, so the login needs
-Storage Blob Data Contributor on that account; with Reader the VM gets
-`403 AuthorizationPermissionMismatch` (measured 2026-10-01).
+SAS. That SAS carries only the blob roles of the operator's own `az` login, so each operator needs
+Storage Blob Data Contributor on the container, and Storage Blob Delegator on the storage account
+unless they already have Owner or Contributor over the account. Both grants are made by hand. With
+Reader the VM gets `403 AuthorizationPermissionMismatch` (measured 2026-10-01). The container is
+declared in `azure/modules/api-function-flex.bicep` and exists on test and prod.
 
 ## Probe a change
 
