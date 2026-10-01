@@ -181,8 +181,9 @@ prod two, all load-bearing, so this does not shrink.
 AI Search Basic is the only controllable line, and dropping it means losing fuzzy search — see
 [[ADR-005-Cosmos-Full-Text-Search-Ruled-Out]] for what the cheaper option actually delivers.
 
-Budgets: `demi-budget-<env>` is a monthly anomaly guard at 400 CAD, resource-group scoped, so it sees
-one group and not the subscription. The annual ceiling is `epic-ceiling`, 50,000 CAD/yr, scoped to
+Budgets: `demi-budget-<env>` is a monthly anomaly guard, resource-group scoped, so it sees
+one group. Test is 550 CAD (`budgetAmount` in `azure/main.test.bicepparam`); prod is 400 CAD
+(`azure/main.prod.bicepparam`). The group and not the subscription. The annual ceiling is `epic-ceiling`, 50,000 CAD/yr, scoped to
 management group `c4b0a8` — it covers dev, test, tools and prod together. Notification only, neither
 budget blocks spend.
 
