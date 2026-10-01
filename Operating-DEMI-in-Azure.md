@@ -177,13 +177,13 @@ CI runs the post-deploy check.
 
 Cosmos and AI Search are private-endpoint-only and keyless, so anything touching them has to run
 inside the network, as the API's own identity. In test that route is the devbox VM
-`demi-devbox-test`: `az vm start`, then `az vm run-command invoke` running
-`sudo -u demi /usr/local/bin/demi-run '<command>'`, which logs in as the UAMI, exports
-`COSMOS_ENDPOINT`/`SEARCH_ENDPOINT`/etc, and execs the command as one process. Deallocate the VM
-after. Interactive sessions go through Bastion (`bastion-test`, Developer SKU — portal browser shell
-only, no native client or `scp`). The full recipe, including the 4 KB run-command stdout cap and the
-blob-transfer workaround, is in the repo README's "Running anything against the database" — this
-page only points at it, so the two never drift apart.
+`demi-devbox-test`: `scripts/demi-devbox.sh run --env test -- '<command>'` starts the VM if needed,
+waits for its VM agent, and runs `sudo -u demi /usr/local/bin/demi-run '<command>'` through
+run-command. `demi-run` logs in as the UAMI, exports `COSMOS_ENDPOINT`/`SEARCH_ENDPOINT`/etc, and
+execs the command as one process. Deallocate the VM after. Interactive sessions go through Bastion (`bastion-test`, Developer SKU —
+portal browser shell only, no native client or `scp`). The full recipe, including where the output
+goes and the storage role it needs, is in the repo README's "Running anything against the database"
+— this page only points at it, so the two never drift apart.
 
 Flex Consumption has no Kudu and no SSH, so none of Kudu's traps apply to it. Prod has the same
 devbox route: `demi-devbox-prod` (Bastion `bastion-prod`, keypair in `demi-kv-prod`). Devbox VMs
@@ -203,18 +203,29 @@ same thing over HTTP, unauthenticated, without touching the devbox: 200 means ev
 answer what the app asks; 503 names the index and the missing field. Outage response, the fix
 (`demi-devbox.sh apply`) and rollback: [[Runbook-Search-Outage]].
 
-`drift` is one `az vm run-command invoke`; `apply` is three or four, one per phase (dry run; index
+`drift` is one run command; `apply` is three or four, one per phase (dry run; index
 and data source PUTs in one call; indexer reset, run and wait; plus one pre-create call only when
-`--datasources` names a data source that does not exist yet), because each invoke is a 20-45 s ARM round trip
+`--datasources` names a data source that does not exist yet), because each one is a 20-45 s ARM round trip
 and the per-index writes loop inside one payload instead of one call each. The wait for the
 indexer reset runs on the devbox itself (`src/scripts/reset-and-run-indexers.js`), not as a poll
 per tick from the workstation — that script also waits out any execution that was already running
 before asking for the reset, so a run started right after the reset does not report `items=0`.
 
-**Run-command output is still capped at 4 KB**, the same limit the README's "Running anything
-against the database" describes for `demi-run`. A long indexer wait would fill that with poll
-lines before the result ever printed, so `reset-and-run-indexers.js` logs one `DEMI_POLL` line
-every 4th tick rather than every tick.
+A run command is one more VM agent goal state, so it queues behind any extension the agent is still
+working through. Before its first remote call, and again after each `apply` prompt,
+`demi-devbox.sh` reads the instance view and waits until the agent is `Ready` and no extension or
+extension handler is in a transitioning, creating, updating or deleting state, up to 20 minutes
+(`DEVBOX_READY_TIMEOUT`). Failed and `NotReady` ones are listed and not waited on: the prod
+ChangeTracking-Linux handler sits at `NotReady/1011` (read 2026-10-01). On timeout it exits 1 and
+names the agent status and the busy extensions.
+
+**Run-command output is capped at 4 KB and a run at 90 minutes** in the default mode,
+`az vm run-command invoke`. That is why `reset-and-run-indexers.js` logs one `DEMI_POLL` line every
+4th tick rather than every tick. `DEVBOX_RUN_MODE=managed` writes output to append blobs in
+container `devbox-run-output` on the `demifc*` storage account instead, through a user-delegation
+SAS. That SAS carries only the blob roles of the operator's own `az` login, so the login needs
+Storage Blob Data Contributor on that account; with Reader the VM gets
+`403 AuthorizationPermissionMismatch` (measured 2026-10-01).
 
 ## Probe a change
 
