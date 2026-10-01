@@ -38,7 +38,8 @@ npm run db:seed-public-config -- --live --force   # overwrite an existing docume
 It reads eagle-api's live `GET /api/config` (the URL defaults per `ENVIRONMENT`, overridable with
 `EAGLE_CONFIG_URL`), keeps only the keys `PUBLIC_KEYS` allowlists
 (`src/controllers/config.js`), and upserts them as the `public` item. Parity with eagle-api comes
-from reading its live answer, not from a hand-kept key list.
+from reading its live answer, not from a hand-kept key list. A malformed `EXTENDED_PROJECT_PAGES`
+is dropped with a warning.
 
 Runs on the devbox, same as every other Cosmos script: `demi-cosmos-*` is private-endpoint-only.
 

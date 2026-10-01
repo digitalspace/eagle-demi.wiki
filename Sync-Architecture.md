@@ -45,6 +45,16 @@ plain id list. DEMI's project merge flattens these onto the top-level record —
 `EAGLE_ONLY_FIELDS` and `PUSH_ONLY_FIELDS` in `src/merge/project.js`. `proponentId` is also what
 lets `and[proponent]=<ObjectId>` be expressed as a filter — see [[Search-Index-Reference]].
 
+The merge reads every `legislation_YYYY` key on the pushed project, so a new Act needs no change in
+`src/merge/project.js`. `flattenEagleProject` picks one block as the project's content:
+
+1. The block named by `currentLegislationYear`, when it matches `legislation_YYYY` and is not
+   empty. It is used whether or not it has a `name`.
+2. Otherwise the only non-empty block that has a `name`.
+3. Otherwise, with no top-level `name` and at least one `legislation_YYYY` key present, the merge
+   throws an error with status 400 and the push is rejected. With a top-level `name`, or with no
+   `legislation_YYYY` key at all, the record is used as it stands.
+
 ## Other mirrored kinds
 
 `demiPush.js` also pushes four more record kinds, one call each, all fire-and-forget and all gated

@@ -45,7 +45,8 @@ there is no meaningful default `ACCESS_GATE`, and the caller is the public inter
 predicate to compose and no `read[]` to check. What gates a public, unauthenticated payload is the
 controller's key allowlist (`PUBLIC_KEYS`) rather than a permission field — a key reaches an
 anonymous caller only once it is added to that list, not merely once it is written into the
-document.
+document. An allowlisted key can also be dropped by a shape check (`EXTENDED_PROJECT_PAGES`
+today), on the push, the seeder and the GET alike.
 
 **`PUBLIC_KEYS` is its own list, not a slice of `OVERRIDABLE_KEYS`.** The two documents answer
 different frontends with different key sets; sharing a list would let a key meant for the DEMI
