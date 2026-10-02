@@ -132,12 +132,19 @@ as `sources.eagle.read` so a later project change can re-derive from it. An Upda
 DEMI holds keeps Eagle's `read[]` minus `compliance`. The effect matches eagle-api's
 `parentReadMatch`, which hides a record whose parent the caller cannot read.
 
+An Update with a missing Eagle `read` (absent or null), whose `status` is null and whose `active` is
+`true` takes its parent's ceiling read as is (`inheritsParentRead`, `updateRead`). Legacy 2017
+migration rows look like this. eagle-api serves rows with no `read` field but hides `read: []`, so
+DEMI does the same. Reconcile skips Eagle rows with an empty or missing `read`, so these rows never show as
+`aclMismatch`.
+
 When a project's visibility changes, `cascadeProjectVisibility`
 (`src/controllers/nosql/project.js`) recaps that project's Updates the same way it recaps documents
 and periods, through `src/helpers/update-acl.js`. The helper re-queries `updates.projectId`,
 skips rows whose id belongs to a notification (a notification wins that id space over a same-id
 Track project, so its Updates were never capped by the project), and patches `read[]` and
-`isPublished` on the rest.
+`isPublished` on the rest. A legacy open Update (missing `read`, null `status`, `active: true`)
+inherits the project's ceiling read here too.
 
 Every RecentActivity read in `src/controllers/search.js` also drops, at query time, any Update whose
 parent project the caller cannot read — `unreadableProjects`, called from `updateProjects`. This

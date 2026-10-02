@@ -41,6 +41,9 @@ that logged any error is not marked complete, so a partial stage is retried in f
 how a repair is asked for. `--only comments` also ignores the per-period checkpoint, so it re-walks
 every period rather than only the ones the plain run had not yet reached.
 
+Rerunning `--only updates` rewrites existing rows. A legacy Update with a missing `read` (absent
+or null) takes its parent's read on the rerun. `read: []` does not, because eagle-api hides it. See [[Sync-Architecture#updates-publish-gate-and-announce]].
+
 A stage that skipped rows because their parent was not yet in DEMI is not checkpointed complete
 either — those rows are still owed, not permanently absent, and a plain rerun retries them once the
 parent lands. The log line and the state file count this as `dropped`, apart from `skipped`: a row
