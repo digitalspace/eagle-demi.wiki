@@ -171,9 +171,15 @@ Two lines are worth reading carefully:
 **Defender for Cloud is roughly a quarter of the test-group bill.** Fourteen plans sit on Standard
 (`VirtualMachines`, `SqlServers`, `AppServices`, `StorageAccounts`, `SqlServerVirtualMachines`,
 `KeyVaults`, `Arm`, `OpenSourceRelationalDatabases`, `CosmosDbs`, `Containers`, `CloudPosture`,
-`AI`, `Discovery`, `FoundationalCspm`). Do not turn these off. This is a BC Gov landing zone and
-Defender tiers are set by platform or security policy rather than by this team. Ask the platform
-team before touching anything, and treat it as a question rather than a saving to take.
+`AI`, `Discovery`, `FoundationalCspm`). This is a BC Gov landing zone and Defender tiers are set by
+platform or security policy rather than by this team. Ask the platform team before changing any plan
+other than the storage override below, and treat it as a question rather than a saving to take.
+
+Defender for Storage is off on all 10 storage accounts in `c4b0a8-test-rg`, through a per-account
+override. The override was set by hand and is not in Bicep, so a storage account added to test has
+Defender for Storage on until someone sets the override on it. Defender for Cloud cost about 7 CAD a
+day across the group; the saving is not measured (read the Defender for Cloud meter in Cost
+Management after 2026-10-04). Nothing in this page records a Defender for Storage override on prod.
 
 **The Virtual Network line is per private endpoint**, not a single charge. Test carries four and
 prod two, all load-bearing, so this does not shrink.

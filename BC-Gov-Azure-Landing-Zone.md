@@ -125,7 +125,8 @@ tags. Your own tags are additive, and only tag usage from the moment they are ap
 retroactively. Policies audit unattached disks, unused public IPs and empty App Service plans.
 
 Defender for Cloud plan tiers are set by the platform, not by the project team, and show up on the
-subscription bill regardless of what the resource group holds. See [[Azure-Environments]] for what
+subscription bill regardless of what the resource group holds. Test storage accounts carry a
+per-account override that turns Defender for Storage off. See [[Azure-Environments]] for what
 that costs DEMI.
 
 ## Getting help
