@@ -24,6 +24,9 @@ password comes from Key Vault secret `access-gate-password`, set by `scripts/dep
 from the OpenShift secret `demi-app-secrets`; nobody writes the value by hand. `GET
 /demi-search/documents/<id>/download?redirect=1` serves document download through DEMI, routed by
 eao-nginx v2.7.37 and the eagle-edge `/demi-search/documents/*` pattern.
+With `inline=1` (DEMI v0.133.0), pdf, png, jpeg, gif and webp are signed with `Content-Disposition: inline`
+and their real content type, so they open in the browser; every other type still downloads. Without
+it the file downloads as an attachment. eagle-public view links send `inline=1`; download actions do not.
 
 Since eagle-public `v3.0.0-beta.30` the `react` line reads nothing from eagle-api at runtime except
 `/api/usage/events`, which is the analytics ingest path, not an eagle-api route.
