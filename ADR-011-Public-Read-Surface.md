@@ -42,18 +42,30 @@ rows). Field-level redaction runs the same way as every other dataset, at the re
 never inside a point-read handler.
 
 **Writes stay on eagle-api.** Comment submission, attachment upload, CAC sign-up and removal, and
-the gate password are unchanged. DEMI's four new containers are mirror targets only, kept current by
-`demiPush.js` on every eagle-api write (see [[Sync-Architecture]]) and by a backfill for what
-predates the push (see [[Public-Read-Backfill]]).
+the gate password were unchanged by this decision. DEMI's four new containers are mirror targets
+only, kept current by `demiPush.js` on every eagle-api write (see [[Sync-Architecture]]) and by a
+backfill for what predates the push (see [[Public-Read-Backfill]]).
+
+Since 2026-10-02 (eagle-public PR #952, in v2.9.0) the Angular site sends no write to eagle-api. The
+comment, CAC sign-up and attachment upload calls are gone from the app. A comment period that ENGAGE
+runs links out to ENGAGE, and any other open period shows "Comments are not accepted on this site."
+The one POST the site sends is the gate password check, to DEMI `/gate`. eagle-api keeps the push, so
+the mirror containers still follow it.
 
 **A model DEMI is missing reaches it through eagle-api's push, never a direct write from ENGAGE or
 any other source.** eagle-api is the one writer of Eagle Mongo and the one pusher into DEMI; a
 second writer into the mirror containers would let DEMI and Eagle disagree with no way to tell which
 is right.
 
-**`/api/config` stays on eagle-api and stays the kill switch.** Moving configuration itself onto
+**`/api/config` stayed on eagle-api and was the kill switch.** Moving configuration itself onto
 DEMI was considered and set aside: it would make the switch that turns DEMI reads off depend on the
 system those reads are switching to.
+
+Since 2026-10-02 that switch is gone. eagle-public boots from `/demi-search/config`, which Front
+Door rewrites to DEMI `GET /api/config/public` (see [[ADR-012-Public-Config-Surface]]). If that
+fails after three attempts the app shows its unavailable page; it does not fall back to
+`/api/config`. An empty `SEARCH_API_PATH` means `/demi-search`, not eagle-api. eagle-api's Mongo
+`Config` document is still the source of truth, copied to DEMI by eagle-api.
 
 **Document download stays presigned through DEMI's bulk-downloads path**
 (`createBulkDownload([id])`), which already existed for the project reads DEMI serves today; comment
@@ -68,13 +80,12 @@ map and the projects search index, none of which is correct for it.
 - Reads and writes for these six datasets sit on different systems: a write lands in Eagle Mongo
   and pushes into DEMI Cosmos on the same request, and a read served by DEMI can be briefly behind a
   write eagle-api has already returned 200 for.
-- Every read this ADR moves is reversible independently: blanking `SEARCH_API_PATH` returns
-  eagle-public to eagle-api for all of them in one step, because the switch is per-request, not
-  per-dataset.
-- `Comment` has no eagle-api equivalent for the shape eagle-public needs (paged, filtered by
-  period, with `x-total-count`), so once eagle-public's comment table depends on the DEMI branch,
-  a DEMI outage has no fallback for that one dataset — the kill switch as it exists today for
-  `Project`/`Document` does not degrade `Comment`, it removes it.
+- Until 2026-10-02, blanking `SEARCH_API_PATH` returned eagle-public to eagle-api for every read this
+  ADR moves, in one step, because the switch was per-request, not per-dataset. That switch no longer
+  exists. Sending the site back to eagle-api reads takes a code change in eagle-public.
+- A DEMI outage has no fallback for any public read, and none for the site's own configuration. `Comment`
+  never had an eagle-api equivalent for the shape eagle-public needs (paged, filtered by period, with
+  `x-total-count`); now no dataset has one.
 - Comment author is PII gated on `isAnonymous`. A catalog or predicate error on the `comments`
   container publishes a name that should be withheld; nothing else in this design would catch it
   before it reached a browser.
