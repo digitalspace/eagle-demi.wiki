@@ -119,7 +119,7 @@ Five jobs run in this order:
    deploys the extractor if `eagle-extractor-prod` exists, otherwise skips.
 3. **deploy-api** (waits on deploy-extractor) — checks out the same tag, `config-zip`s
    `demi-api-fc-prod`, then runs the post-deploy smoke test against it.
-4. **rollback** (waits on deploy-api, runs only if its smoke test failed) — redeploys the newest
+4. **rollback** (waits on deploy-api, runs if deploy-api failed after the zip reached the app, including a failed smoke test) — redeploys the newest
    published release, re-smokes it, and leaves the run red.
 5. **publish-release** (waits on deploy-api, skipped if rollback ran) — flips the tag's release to
    published and `--latest`.
