@@ -156,7 +156,7 @@ value. Define `ACCT` as the account name and `WRITER_CLIENT_ID` as the writer id
    1. Detach the identity: the same ARM PATCH as step 2 with `null` in place of `{}`. Stop the VM if
       it was stopped before the run (`az vm deallocate`).
    2. Delete the lock:
-      `az lock delete -n eagle-backup-nodelete --resource-name $ACCT --resource-type Microsoft.Storage/storageAccounts`
+      `az lock delete -n eagle-backup-nodelete -g <rg> --resource-name $ACCT --resource-type Microsoft.Storage/storageAccounts`
    3. Delete the grants: `az role assignment delete --ids <the three writerGrantIds>`
    4. Redeploy with `grantWriter=false`, the step 1 command with that value. This puts the lock back.
 
