@@ -64,7 +64,8 @@ with its own database, which other EPIC frontends consume.
 | [[Recent-Uploads]] | `GET /api/documents/recent-uploads` — the eagle-public homepage panel |
 | [[User-Data]] | Saved map areas and preferences, `/me` routes, the `userdata` container |
 | [[Azure-Environments]] | Subscriptions, estates, Bicep, and what it costs |
-| [[Document-Backup]] | The Azure archive backup of document originals: run it, check it, revert to it |
+| [[Document-Backup]] | The Azure archive backup of document originals: account, access, run, check |
+| [[Document-Backup-Restore]] | Reverting documents to the archive backup, and the restore drill |
 | [[Secret-Sync]] | Key Vault, the secret-sync Function app, required secret names |
 | [[BC-Gov-Azure-Landing-Zone]] | The platform rules that block deploys |
 | [[Business-Rules]] | BR-01…BR-09 — hold states, sensitivity ladder, ORCS mapping |
