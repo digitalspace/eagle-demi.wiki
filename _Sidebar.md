@@ -30,6 +30,7 @@
 - [Azure Environments](Azure-Environments)
 - [Document Backup](Document-Backup) — archive copy of originals, run and check
 - [Document Backup: Revert and Drill](Document-Backup-Restore) — put documents back from the archive
+- [PDF Titles](PDF-Titles) — public name written into stored PDFs, run, restore
 - [Secret Sync](Secret-Sync) — Key Vault, secret-sync Function app, required names
 - [Operating DEMI in Azure](Operating-DEMI-in-Azure) — deploy, verify, probe
 - [CI Workflows](CI-Workflows) — every GitHub Actions workflow, trigger, identity, roles

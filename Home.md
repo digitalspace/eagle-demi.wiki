@@ -66,6 +66,7 @@ with its own database, which other EPIC frontends consume.
 | [[Azure-Environments]] | Subscriptions, estates, Bicep, and what it costs |
 | [[Document-Backup]] | The Azure archive backup of document originals: account, access, run, check |
 | [[Document-Backup-Restore]] | Reverting documents to the archive backup, and the restore drill |
+| [[PDF-Titles]] | The PDF title job: what it writes, what it skips, how to run it on test and restore one document |
 | [[Secret-Sync]] | Key Vault, the secret-sync Function app, required secret names |
 | [[BC-Gov-Azure-Landing-Zone]] | The platform rules that block deploys |
 | [[Business-Rules]] | BR-01…BR-09 — hold states, sensitivity ladder, ORCS mapping |
