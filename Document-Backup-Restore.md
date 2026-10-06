@@ -22,15 +22,19 @@ Before starting:
 
 - The PDF title worker is not deployed, so there is nothing to stop. The tool re-reads each
   document's lease before it writes and refuses a leased row.
-- The tool uses one identity, picked from `AZURE_CLIENT_ID`, for both blob storage and Cosmos. No
-  identity holds both by default. Tested on test 2026-10-06: as `demi-identity-<env>` (the devbox
-  default), `plan` works but `status` fails on `restore`, where that identity has no role; as the
-  writer, `plan` stops with a Cosmos RBAC error. With Cosmos as `demi-identity-<env>` and blob
-  storage as the writer in one process (a test wrapper, not a script flag), `plan`, `status` and the
-  `rehydrate` and `apply` dry runs all worked. Until the script can do that, the owner grants Data
-  Reader on `originals` and `manifests` and Data Contributor on `restore` to `demi-identity-<env>` for
-  the incident, and removes them after. That grant has not been tried. Run on the devbox with the
-  object-store settings from the backup env file (see "Run a backup" in [[Document-Backup]]).
+- Blob storage and Cosmos need different identities, and no one identity holds both. Cosmos
+  clients sign in as `AZURE_CLIENT_ID`. Blob storage clients sign in as `BACKUP_CLIENT_ID` when it
+  is set, and as `AZURE_CLIENT_ID` when it is not. `restore-originals.js` shares this with
+  `backup-originals.js` (`defaultContainers`). Tested on test 2026-10-06 with one identity: as
+  `demi-identity-<env>` (the devbox default), `plan` works but `status` fails on `restore`, where
+  that identity has no role; as the writer, `plan` stops with a Cosmos RBAC error. With Cosmos as
+  `demi-identity-<env>` and blob storage as the writer in one process, `plan`, `status` and the
+  `rehydrate` and `apply` dry runs all worked.
+- Run shape on test: `AZURE_CLIENT_ID` is the client id of `demi-identity-test`,
+  `BACKUP_CLIENT_ID` is the client id of `eagle-backup-writer-test`, during a `grantWriter=true`
+  window, from a VM that has both identities attached. Live `rehydrate` and `apply` have not been
+  run with this shape. Take the object-store settings from the backup env file (see "Run a backup"
+  in [[Document-Backup]]).
 - The tool needs `STORAGE_BACKEND=minio` and an empty `MINIO_KEY_PREFIX`, because blob names are the
   stored `s3Key`. It refuses to run otherwise.
 
@@ -75,7 +79,7 @@ mode also takes `--max N`, `--concurrency N` (default 8), `--container` and `--r
 3. Wait up to 15 hours, then check. `status` counts rows as `absent`, `pending`, `ready` and
    `failed`. It exits 2 while any row is not ready. On test 2026-10-06 it counted a row `absent`
    and exited 2 with the split identities; as `demi-identity-test` alone it failed the row. Not yet
-   run as written with a granted identity:
+   run as written with `BACKUP_CLIENT_ID` set:
 
    ```
    node src/scripts/restore-originals.js status --ids ids.txt --manifest objects.jsonl.gz --account <account>
@@ -121,7 +125,7 @@ in `restore` are removed by the lifecycle rule 30 days after creation.
 - It refuses a row whose object is missing from the bucket, and a row whose record has an in-flight
   title.
 - The `restored` status offers the file for titling again if the document is eligible.
-- No identity holds the Azure Storage roles and the Cosmos access by default; the owner grants them.
+- Blob storage uses `BACKUP_CLIENT_ID` and Cosmos uses `AZURE_CLIENT_ID`; see "Before starting".
 
 Cost: about $0.001 for a 3 MB file. A full restore of 1 TB is about $22.50 for the read-back and
 about $82 in operations, plus Cool storage while the copies are held. Egress back to the object store
