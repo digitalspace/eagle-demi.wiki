@@ -143,6 +143,35 @@ separate flags; see "Deploy infrastructure" in [[Operating-DEMI-in-Azure]].
 `semanticSearch: 'disabled'` — the free tier latches off after a 402 and silently drops that worker
 to BM25.
 
+## Edge gate
+
+Setting `EDGE_GATE` on `demi-api-fc-<env>` (Bicep param `edgeGate`) refuses requests that did not come
+through Front Door. The check is in `dispatch` in `src/http/router.js`, after the route match.
+
+| `EDGE_GATE` | Behaviour | Set on |
+|---|---|---|
+| empty | Off | Prod, until the rollout |
+| `log` | Serves the request and writes one warn line | Test |
+| `enforce` | Answers 403 | |
+
+A request passes when it came through the APIM gateway (the gateway secret is present) and also has one
+of: the Front Door edge secret, a non-empty `X-APIM-Subscription` (eagle-api's keyed `/machine` push), or
+an `X-Api-Key` header (the app then authenticates the key). Paths under `/health` always pass. Function
+admin endpoints and timers do not go through `dispatch`.
+
+In `log` and `enforce` mode a refused request writes `[demi-api] edge gate: request did not come through
+Front Door` with `evt: 'edge-gate'`, `path` and `reason`. `reason` is `no-gateway` (the request skipped
+APIM) or `no-edge` (it came through APIM without an edge secret, subscription or key). APIM Consumption
+keeps no gateway logs, so this line is the only count of direct traffic:
+
+```kusto
+AppTraces
+| where Message has "edge gate: request did not come through Front Door"
+| summarize count() by tostring(Properties.path), tostring(Properties.reason)
+```
+
+Run it on `demi-logs-<env>`. Every row should be a known caller.
+
 ## Cost
 
 Month-to-date, measured 2026-08-26 over 2026-08-01 onward, in CAD.
