@@ -62,6 +62,7 @@ with its own database, which other EPIC frontends consume.
 | [[Public-Read-Backfill]] | Filling and repairing the comment period, comment, notification and list containers |
 | [[Connecting-an-Application-to-DEMI]] | How another application gets a credential |
 | [[Recent-Uploads]] | `GET /api/documents/recent-uploads` — the eagle-public homepage panel |
+| [[Reports]] | The comment export and BCGW CSV reads (planned routes) |
 | [[User-Data]] | Saved map areas and preferences, `/me` routes, the `userdata` container |
 | [[Azure-Environments]] | Subscriptions, estates, Bicep, and what it costs |
 | [[Document-Backup]] | The Azure archive backup of document originals: account, access, run, check |

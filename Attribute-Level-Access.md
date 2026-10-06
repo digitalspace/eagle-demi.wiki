@@ -104,6 +104,11 @@ has no policy and can't be redacted.
 | `documents` | `catalog/documents.js` | stored Cosmos `documents` doc | `nosql/document.js` (CRUD), `search.js` (parent documents) |
 | `index-projects` | `catalog/index-projects.js` | AI Search `projects` index names (renamed by source, e.g. `proponentName AS proponent`) | `search.js` (project hits) |
 | `index-documents` | `catalog/index-documents.js` | AI Search `documents` index names | `search.js` (document hits) |
+| `users` | `catalog/users.js` | stored Cosmos `users` doc | `nosql/user.js` |
+| `groups` | `catalog/groups.js` | stored Cosmos `groups` doc | `nosql/group.js` |
+| `inspections` | `catalog/inspections.js` | stored `inspections` container row, `kind: 'Inspection'` | `nosql/inspection.js` |
+| `inspectionElements` | `catalog/inspections.js` | same container, `kind: 'InspectionElement'` | `nosql/inspection.js` |
+| `inspectionItems` | `catalog/inspections.js` | same container, `kind: 'InspectionItem'` | `nosql/inspection.js` |
 
 The two `index-*` catalogs exist because AI Search renames columns on the way into the index, so a
 hit doesn't share field names with the stored Cosmos row it came from.
@@ -113,6 +118,29 @@ Redaction runs through `src/vis/redact.js`: `redactForAccess(entity, doc, access
 unknown entity throws rather than returning an unfiltered record. On writes,
 `refusedWriteKeys(entity, changes, access, existing)` rejects body keys the caller can't currently
 see, plus `vis` itself at every level.
+
+### Fields of the Eagle user, group and inspection entities
+
+Level 4 is public, level 2 is staff only. Row-plane fields (`read[]` and the like) are not listed.
+Eagle's `password` and `salt` are never stored, so no catalog lists them.
+
+| Entity | Level 4 (public) | Level 2 (staff only) |
+|---|---|---|
+| `users` | `firstName`, `middleName`, `lastName`, `displayName`, `salutation`, `title`, `department`, `org`, `orgName` | `email`, `phoneNumber`, `cellPhoneNumber`, `faxNumber`, `address1`, `address2`, `city`, `province`, `country`, `postalCode`, `notes` |
+| `groups` | `projectId`, `name` | `members`, `links` |
+| `inspections` | `kind`, `projectId`, `inspection`, `dateAdded`, `dateUpdated`, `updatedAt`, `inspectionId`, `name`, `label`, `case`, `startDate`, `endDate`, `customProjectName`, `elements` | `addedBy`, `updatedBy`, `email` |
+| `inspectionElements` | `kind`, `projectId`, `inspection`, `dateAdded`, `dateUpdated`, `updatedAt`, `elementId`, `title`, `requirement`, `description`, `timestamp`, `items` | `addedBy`, `updatedBy` |
+| `inspectionItems` | `kind`, `projectId`, `inspection`, `dateAdded`, `dateUpdated`, `updatedAt`, `element`, `itemId`, `type`, `uri`, `geo`, `caption`, `timestamp` | `addedBy`, `updatedBy`, `internalURL`, `internalExt`, `internalSize`, `internalMime` |
+
+A user row that Eagle published still hides its contact fields from the public. The row itself is
+level 2 unless Eagle's read says otherwise.
+
+An Eagle record whose `read[]` has no ladder token, such as `['sysadmin']`, gains the `staff` token
+when it is stored and so lands at level 2. Eagle's `staff` role skips every read check, and this
+keeps that behaviour. Under a parent, the parent's level still caps the row. The rule and its
+exceptions are in
+[`docs/rbac-architecture.md`](https://github.com/digitalspace/eagle-demi/blob/main/docs/rbac-architecture.md)
+(Eagle-mirror exception).
 
 ## `POST /api/access/simulate`
 
