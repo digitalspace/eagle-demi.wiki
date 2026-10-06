@@ -12,15 +12,16 @@ finds a matching backup blob.
 
 ## Status
 
-Measured 2026-10-05, test only.
+Measured 2026-10-06, test only.
 
 | Step | State |
 |---|---|
 | Account deployed on test (`c4b0a8-test-rg`) | Done, nine setting checks pass |
-| Copy and verify of a 255-object sample on test | Passed, 0 gaps |
+| Copy and verify of a 255-object sample on test | Passed 2026-10-05, 0 gaps |
 | Copy rerun skips existing blobs | Passed |
-| Restore drill read-back check | Not run. The 20 drill copies were started and are still rehydrating |
-| Full copy of the test bucket | Not run |
+| Restore drill read-back check | Passed 2026-10-06, 20 of 20 matched |
+| Full copy of the test bucket | Passed 2026-10-06: 69,153 objects, 207.0 GB, 0 failed, verify 0 gaps |
+| Revert tool reads (`plan`, `status`, dry runs) | Ran 2026-10-06; needs two identities, see [[Document-Backup-Restore]] |
 | Revert tool writing back to the object store | Not run. Unit tests use fakes only |
 | Anything on prod | Nothing deployed |
 
@@ -117,11 +118,13 @@ value. Define `ACCT` as the account name and `WRITER_CLIENT_ID` as the writer id
 
 4. Copy. Run it as the writer identity: set `AZURE_CLIENT_ID=$WRITER_CLIENT_ID`. Run it once without
    `--live` and read `planned` and `failed`. Then add `--live`. A full copy outlasts one
-   run-command call, so start it detached and write to a log. The test run copied a sample with the
-   same command without `--exclude-prefix`; the form below with it has not been run as written.
+   run-command call, so start it detached and write to a log. Run as written on test 2026-10-06
+   in 93 minutes at about 37 MB/s: `total=69566 present=255
+   copied=68898 bytes=204986000381 missingInSource=413 mismatch=0 failed=0`, and 28,393 objects
+   (131.0 GB) excluded. The dry run took 52 seconds.
 
    ```
-   sudo -u demi /usr/local/bin/demi-run 'cd /opt/eagle-demi && . /home/demi/backup-run/env.sh && export AZURE_CLIENT_ID=$WRITER_CLIENT_ID && nohup node src/scripts/backup-originals.js copy --bucket <bucket> --account $ACCT --bucket-list /home/demi/backup-run/bucket.jsonl --rows /home/demi/backup-run/rows.jsonl --missing-out /home/demi/backup-run/missing.txt --exclude-prefix DO_NOT_DELETE_restic_backup/ --live > /home/demi/backup-run/full-copy.log 2>&1 &'
+   sudo -u demi /usr/local/bin/demi-run 'cd /opt/eagle-demi && . /home/demi/backup-run/env.sh && export AZURE_CLIENT_ID=$WRITER_CLIENT_ID && setsid nohup node src/scripts/backup-originals.js copy --bucket <bucket> --account $ACCT --bucket-list /home/demi/backup-run/bucket.jsonl --rows /home/demi/backup-run/rows.jsonl --missing-out /home/demi/backup-run/missing.txt --exclude-prefix DO_NOT_DELETE_restic_backup/ --live > /home/demi/backup-run/full-copy.log 2>&1 &'
    ```
 
    Follow the log with `tail -n 2 /home/demi/backup-run/full-copy.log`. The summary line has
@@ -134,8 +137,10 @@ value. Define `ACCT` as the account name and `WRITER_CLIENT_ID` as the writer id
    ETag and the size matches, and only if no blob of that name exists. An ETag with a `-N` suffix
    (multipart upload) is also checked by reading the source twice and comparing sha256.
 
-5. Verify. Run as the writer, with `--live` so the manifest is written to `manifests`. The test run
-   used this command without `--exclude-prefix`; the form below has not been run as written.
+5. Verify. Run as the writer, with `--live` so the manifest is written to `manifests`. Run as
+   written on test 2026-10-06 in 33 seconds: exit 0, `bucket=69153/207039917276
+   blobs=69153/207039917276 cosmosKeys=61684 cosmosBacked=61271 missingInSource=413 gaps=0`, manifest
+   `test/2026-10-06T22-39-24-502Z/objects.jsonl.gz`.
 
    ```
    sudo -u demi /usr/local/bin/demi-run 'cd /opt/eagle-demi && . /home/demi/backup-run/env.sh && export AZURE_CLIENT_ID=$WRITER_CLIENT_ID && node src/scripts/backup-originals.js verify --env <env> --account $ACCT --bucket-list /home/demi/backup-run/bucket.jsonl --rows /home/demi/backup-run/rows.jsonl --bucket-missing /home/demi/backup-run/missing.txt --exclude-prefix DO_NOT_DELETE_restic_backup/ --live'
@@ -161,8 +166,8 @@ value. Define `ACCT` as the account name and `WRITER_CLIENT_ID` as the writer id
    4. Redeploy with `grantWriter=false`, the step 1 command with that value. This puts the lock back.
 
 8. Check the writer holds nothing. `az role assignment list --assignee` needs a Graph token that the
-   devbox login does not have, so ask ARM directly with a `principalId` filter. Not yet run as
-   written:
+   devbox login does not have, so ask ARM directly with a `principalId` filter. Run on test
+   2026-10-06 from a workstation login; it lists the assignment names while the grant is on:
 
    ```
    az rest --method get --url "https://management.azure.com/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Storage/storageAccounts/<account>/providers/Microsoft.Authorization/roleAssignments?api-version=2022-04-01&\$filter=principalId eq '<writerPrincipalId>'" --query "value[].id"
@@ -175,7 +180,8 @@ Blobs written by a run cannot be deleted until retention ends (about a month on 
 
 ## Check that a document is backed up
 
-Three ways, from least to most access. None has been run as written.
+Three ways, from least to most access. Way 1 ran on test 2026-10-06 as `demi-identity-test` and
+answered `unchanged`; ways 2 and 3 are not yet run as written.
 
 1. Ask the revert tool. `plan` is read-only and needs the manifest (step 1 in
    [[Document-Backup-Restore]]). The row for the document says `unchanged` when the bucket object

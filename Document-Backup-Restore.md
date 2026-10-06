@@ -3,10 +3,10 @@
 How to put documents back from the Azure archive backup, and how to run the restore drill. The
 account, access rules and backup run are in [[Document-Backup]].
 
-Measured 2026-10-05: the revert tool has not written to any bucket. It is covered by unit tests
-with fake stores. The drill started 20 copies on test; its read-back check has not passed. The
-commands below come from the scripts' argument parsing and unit tests, and any command marked "not
-yet run as written" has not been run on a real environment.
+Measured 2026-10-06, test only. The revert tool has not written to any bucket. Its read-only steps
+(`plan`, `status`, and the dry runs of `rehydrate` and `apply`) ran against the test account; the
+writes are covered by unit tests with fake stores only. The drill passed on test: 20 of 20 copies
+matched. Any command marked "not yet run as written" has not been run on a real environment.
 
 The object store honours the two headers the tool relies on. `If-Match` returns 412 on a mismatch,
 also as an unsigned header on a presigned PUT, and a wrong `Content-MD5` returns 400
@@ -22,10 +22,15 @@ Before starting:
 
 - The PDF title worker is not deployed, so there is nothing to stop. The tool re-reads each
   document's lease before it writes and refuses a leased row.
-- Get the owner to grant Data Reader on `originals` and `manifests` and Data Contributor on
-  `restore` to the identity you run as. The tool picks its identity from `AZURE_CLIENT_ID`. The same
-  process also reads and writes Cosmos, so run it on the devbox with the environment's object-store
-  settings from the backup env file (see "Run a backup" in [[Document-Backup]]).
+- The tool uses one identity, picked from `AZURE_CLIENT_ID`, for both blob storage and Cosmos. No
+  identity holds both by default. Tested on test 2026-10-06: as `demi-identity-<env>` (the devbox
+  default), `plan` works but `status` fails on `restore`, where that identity has no role; as the
+  writer, `plan` stops with a Cosmos RBAC error. With Cosmos as `demi-identity-<env>` and blob
+  storage as the writer in one process (a test wrapper, not a script flag), `plan`, `status` and the
+  `rehydrate` and `apply` dry runs all worked. Until the script can do that, the owner grants Data
+  Reader on `originals` and `manifests` and Data Contributor on `restore` to `demi-identity-<env>` for
+  the incident, and removes them after. That grant has not been tried. Run on the devbox with the
+  object-store settings from the backup env file (see "Run a backup" in [[Document-Backup]]).
 - The tool needs `STORAGE_BACKEND=minio` and an empty `MINIO_KEY_PREFIX`, because blob names are the
   stored `s3Key`. It refuses to run otherwise.
 
@@ -36,7 +41,10 @@ mode also takes `--max N`, `--concurrency N` (default 8), `--container` and `--r
 
 1. Download the manifest of the verify run and run `plan`. The manifest path in `manifests` is
    `<env>/<runId>/objects.jsonl.gz`. The tool logs the manifest's sha256; compare it with the
-   manifest line in `summary.json`. Not yet run as written:
+   manifest line in `summary.json`. `plan --id` ran on test 2026-10-06 as `demi-identity-test`
+   (decision `unchanged`, exit 0, logged sha256 equal to `summary.json`). The manifest was fetched
+   with the storage SDK; the `az storage blob download` line and `--all-changed` are not yet run as
+   written:
 
    ```
    az storage blob download --auth-mode login --account-name <account> -c manifests -n <env>/<runId>/objects.jsonl.gz -f objects.jsonl.gz
@@ -54,8 +62,9 @@ mode also takes `--max N`, `--concurrency N` (default 8), `--container` and `--r
    | `refused` | The row is not touched. Reasons include `no-backup`, `backup-not-verified:<status>`, `missing-in-bucket`, a lease or in-flight title, and `record-original-differs` |
 
 2. Rehydrate. Archived blobs cannot be read. This copies each `restore` row into the `restore`
-   container at Cool tier, standard priority. Run it without `--live` first, then with it. Not yet
-   run as written:
+   container at Cool tier, standard priority. Run it without `--live` first, then with it. The dry
+   run worked on test 2026-10-06 (outcome `planned`) with the split identities above; `--live` is
+   not yet run as written:
 
    ```
    node src/scripts/restore-originals.js rehydrate --ids ids.txt --manifest objects.jsonl.gz --account <account> --live
@@ -64,7 +73,9 @@ mode also takes `--max N`, `--concurrency N` (default 8), `--container` and `--r
    Rerunning is safe: pending and ready copies are skipped and failed ones start again.
 
 3. Wait up to 15 hours, then check. `status` counts rows as `absent`, `pending`, `ready` and
-   `failed`. It exits 2 while any row is not ready. Not yet run as written:
+   `failed`. It exits 2 while any row is not ready. On test 2026-10-06 it counted a row `absent`
+   and exited 2 with the split identities; as `demi-identity-test` alone it failed the row. Not yet
+   run as written with a granted identity:
 
    ```
    node src/scripts/restore-originals.js status --ids ids.txt --manifest objects.jsonl.gz --account <account>
@@ -72,7 +83,8 @@ mode also takes `--max N`, `--concurrency N` (default 8), `--container` and `--r
 
 4. Apply. The dry run prints `would write N rows; rerun with --live --confirm N`. Run it, then
    repeat with `--live --confirm N`, using that N. A missing or different count writes nothing and
-   exits 1. Not yet run as written:
+   exits 1. The dry run on test 2026-10-06 held a not-yet-rehydrated row as `pending` and exited 2.
+   `--live` is not yet run as written:
 
    ```
    node src/scripts/restore-originals.js apply --ids ids.txt --manifest objects.jsonl.gz --account <account>
@@ -132,7 +144,10 @@ has run: the check reads and deletes in `restore`.
 
 2. Check, after rehydration ends. With `--live` it deletes each copy that matches. Exit 0 means all
    matched, 2 means some are still rehydrating (rerun later), 1 means a mismatch or a failed copy.
-   Not yet run as written to a pass:
+   Passed on test 2026-10-06, about 22 hours after the start: 20 matched, 0 mismatch, 0 pending,
+   0 failed, and the 20 copies were deleted. The first attempt, a minute after the grant was
+   deployed, failed all 20 because the role had not reached the storage service yet; a rerun two
+   minutes later passed:
 
    ```
    node src/scripts/backup-originals.js drill --account $ACCT --drill-list /home/demi/backup-run/drill.jsonl --check --live
