@@ -1,13 +1,12 @@
 # Reports
 
 Two CSV reads replace eagle-api's comment export and BCGW report. Both have handlers in
-`eagle-demi`. Neither route is wired yet: the paths below are planned. Rows and fields follow
-DEMI's access rules, see [[Attribute-Level-Access]].
+`eagle-demi`. Rows and fields follow DEMI's access rules, see [[Attribute-Level-Access]].
 
-| Route | State | Caller | Replaces in eagle-api |
-|---|---|---|---|
-| `GET /commentperiods/:periodId/comments/export` | not yet wired | signed in | `GET /api/comment/export/{periodId}` |
-| `GET /reports?type=bcgw` | not yet wired | public | `GET /api/reports?type=bcgw` |
+| Route | Caller | Replaces in eagle-api |
+|---|---|---|
+| `GET /commentperiods/:periodId/comments/export` | signed in | `GET /api/comment/export/{periodId}` |
+| `GET /reports?type=bcgw` | public | `GET /api/reports?type=bcgw` |
 
 ## Comment export
 

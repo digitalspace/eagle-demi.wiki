@@ -53,8 +53,8 @@ the authority on the field meanings.
 
 ## Containers
 
-Eight containers, declared in `azure/modules/cosmos-nosql.bicep` and owned one-to-one by a module
-under `src/repositories/`.
+The table lists the containers this page names. `azure/modules/cosmos-nosql.bicep` declares all of
+them, each owned by a module under `src/repositories/`.
 
 | Container | Partition key | Why |
 |---|---|---|
@@ -66,6 +66,9 @@ under `src/repositories/`.
 | `apikeys` | `/id` | Service-credential store, see [[ADR-007-Service-to-Service-Credentials]] |
 | `config` | `/id` | Runtime config documents |
 | `userdata` | `/userId` | One partition per user; every read and write of a user's own data is single-partition. See [[User-Data]] |
+| `users` | `/id` | Eagle user mirror. The partition key is also the scope field, so a project-scoped key reads no user |
+| `groups` | `/projectId` | Eagle project contact groups. Indexes `projectId` |
+| `inspections` | `/inspection` | Eagle inspections, elements and items, told apart by `kind`. One inspection and everything under it is one partition. Indexes `kind`, `projectId`, `element` |
 
 `boundaries` and `wildfires` are enrichment data and carry rows in test only; prod serves Eagle and
 Track data alone. [[Sources-and-Status]] owns that contract.

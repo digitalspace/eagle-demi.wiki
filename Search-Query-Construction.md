@@ -416,3 +416,39 @@ gets `search.score() desc, id asc` instead — relevance made explicit so it can
 alphabetical default would sort the ranking away. `chunks` gets no `$orderby` at all: every field in
 it is `sortable: false`, so deep chunk pages are not stable, and `$orderby` would override semantic
 reranking on the one index that has it.
+
+### Eagle mirror datasets, `_schemaName` and `x-total-count`
+
+`dataset` also accepts `User`, `Group`, `Inspection`, `InspectionElement` and `InspectionItem`.
+These are Cosmos list reads of the Eagle mirrors under the caller's access, not index queries. They
+take no keywords: `q` answers 400. `User` has no project axis, so a `project` filter answers no
+rows. `and[inspection]` filters `InspectionElement` and `InspectionItem` by the parent
+inspection's Eagle id, and `and[element]` filters `InspectionItem` by its element.
+
+`dataset=Item` fetches one record by Eagle id. It requires `_id` and `_schemaName` (one of the
+model names above, plus `Comment`, `CommentPeriod`, `ProjectNotification` and `RecentActivity`)
+and takes nothing else. It answers a bare array of zero or one record, not the search envelope.
+`_schemaName` on any other dataset answers 400.
+
+`and[eaoStatus]` applies to `dataset=Comment` and takes `Pending`, `Published`, `Rejected` or
+`Deferred`, comma-separated for several. Any other value answers 400.
+
+Every search response carries an `x-total-count` header with the measured total, the same number
+as `meta[0].searchResultsTotal`. On `dataset=Item` it is the length of the array. The header is
+exposed to CORS. `HEAD /search` returns the headers with no body.
+
+### Reads of the user, group and inspection mirrors
+
+These routes take `passiveAuthMiddleware` and `credentialsMiddleware`, the same as
+`GET /documents`. Each list route has a by-id route at `/:id`.
+
+| Route | Filter |
+|---|---|
+| `GET /users` | none |
+| `GET /groups` | `project` |
+| `GET /inspections` | `project` |
+| `GET /inspection-elements` | `inspection` |
+| `GET /inspection-items` | `inspection`, `element` |
+
+By-id reads of groups take `?project=`. The other by-id reads of inspection kinds take
+`?inspection=`, the partition key.

@@ -68,26 +68,13 @@ mirror row's `read[]`/`isPublished` from it, the same as project and document:
 | `organization` | `Organization` | `PUT /api/eagle/organizations/{eagleId}` | `lists` (`kind: 'Organization'`) | `/kind` |
 | `projectNotification` | `ProjectNotification` | `PUT /api/eagle/notifications/{eagleId}` | `notifications` | `/id` |
 
-Five more kinds mirror Eagle users, groups and inspections. eagle-api sends a kind only when
-`DEMI_PUSH_OPT_IN_KINDS` names it. The routes are not yet wired: the handlers exist, the routes,
-swagger entries and containers do not.
-
-| Kind | DEMI route | Cosmos container | Partition key |
-|---|---|---|---|
-| user | `PUT /api/eagle/users/{eagleId}` | `users` | `/id` |
-| group | `PUT /api/eagle/groups/{eagleId}` | `groups` | `/projectId` |
-| inspection | `PUT /api/eagle/inspections/{eagleId}` | `inspections` (`kind: 'Inspection'`) | `/inspection` |
-| inspection element | `PUT /api/eagle/inspection-elements/{eagleId}` | `inspections` (`kind: 'InspectionElement'`) | `/inspection` |
-| inspection item | `PUT /api/eagle/inspection-items/{eagleId}` | `inspections` (`kind: 'InspectionItem'`) | `/inspection` |
-
-The three inspection kinds share one container and one partition, the inspection's DEMI id, and
-are told apart by `kind`. A child that arrives before its parent gets a 503, which eagle-api
-retries once. Each row's `read[]` is capped by its parent: a group and an inspection by the
-project, an element by its inspection, an item by its element. A project level change re-derives
-its groups and inspections. eagle-api does not publish these kinds, so `reconcile-eagle.js`
-checks each row against the rule applied to its stored Eagle read and its stored parent, and
-reports `aclMismatch` and `missingParent`. Field levels:
-[[Attribute-Level-Access]].
+Five more kinds mirror users, groups and inspections, sent only when `DEMI_PUSH_OPT_IN_KINDS` names
+the kind: `PUT /api/eagle/users/{eagleId}`, `/groups/`, `/inspections/`, `/inspection-elements/`
+and `/inspection-items/`. Containers: [[Architecture]]. A child that arrives before its parent gets
+a 503, which eagle-api retries once. A row's `read[]` is capped by its parent (group and
+inspection by the project, element by its inspection, item by its element). `reconcile-eagle.js`
+checks each row against its stored Eagle read and parent, and reports `aclMismatch` and
+`missingParent`. Field levels: [[Attribute-Level-Access]]. Reads: [[Search-Query-Construction]].
 
 A comment period's `read[]` is `constrainToProject`-ed against its parent project's, the same
 formula documents use, so a period can never out-rank its project. A comment period whose parent
