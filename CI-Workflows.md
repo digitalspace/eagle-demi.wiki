@@ -13,6 +13,7 @@ at the Azure end is [[Operating-DEMI-in-Azure]]. How a version number gets cut a
 | Deploy DEMI API to Azure staging | `azure-deploy-staging-api.yaml` | push to `main` under API paths, or `workflow_dispatch` | `deploy-azure-staging-api`, queues |
 | Deploy DEMI Frontend to Azure staging | `azure-deploy-staging-frontend.yaml` | push to `main` under `frontend/**`, or `workflow_dispatch` | `deploy-azure-staging-frontend`, queues |
 | Deploy DEMI secret sync to Azure staging | `azure-deploy-staging-secret-sync.yaml` | push to `main` under `src/secret-sync/**` (plus the shared logger/config paths), or `workflow_dispatch` | `deploy-azure-staging-secret-sync`, queues |
+| Deploy DEMI PDF title worker to Azure staging | `azure-deploy-staging-pdf-title.yaml` | push to `main` under `pdf-title/**` (not `pdf-title/test_*.py`), `scripts/package-pdf-title.sh` or the workflow file, or `workflow_dispatch` | `deploy-azure-staging-pdf-title`, queues |
 | Deploy DEMI to Azure production | `azure-deploy-prod.yaml` | `workflow_dispatch` with a `vX.Y.Z` tag | `deploy-azure-prod`, queues |
 | Tag and draft release | `draft-release.yaml` | push to `main`, or `workflow_dispatch` | `draft-release`, queues |
 | CodeQL Advanced | `codeql.yml` | `pull_request` → `main`, weekly (`25 1 * * 0` UTC) | `codeql-<ref>`, cancels in progress |
@@ -133,6 +134,23 @@ workflow only ships its code.
    rotations silently undelivered with no other signal.
 
 Identity: same UAMI, `demi-cicd-test`.
+
+## Deploy DEMI PDF title worker to Azure staging
+
+Deploys `pdf-title/` to the Flex Consumption app `demi-pdf-title-test`. What the app does is
+[[PDF-Titles]]; where it is defined is [[Operating-DEMI-in-Azure]]. This workflow only ships its code.
+
+1. `azure/login@v3` as `demi-cicd-test`, in the `test` environment.
+2. Probe the app with `az functionapp show`. If the app does not exist, or CI lacks Website
+   Contributor on it, the workflow prints a notice and skips the later steps. Any other error fails
+   the run.
+3. `scripts/package-pdf-title.sh . /tmp/pdf-title.zip`, then
+   `az functionapp deployment source config-zip`.
+4. `scripts/wait-for-function.sh` for the timer `pdf_title_run`. A host that registers no function
+   loads without error, so the wait is the only signal.
+
+Identity: same UAMI, `demi-cicd-test`. Its Website Contributor role on `demi-pdf-title-test` is
+granted by hand, per app.
 
 ## Deploy DEMI to Azure production
 

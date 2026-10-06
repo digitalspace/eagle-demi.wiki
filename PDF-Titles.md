@@ -10,11 +10,14 @@ The archive backup the job depends on is in [[Document-Backup]]. Putting a docum
 
 ## What the job changes
 
-The title goes in as an appended incremental update: new bytes added after the end of the file. The
-update sets Info `/Title` (Chromium reads this) and, when the file has an XMP packet, `dc:title`
-(Firefox prefers this). The original bytes stay an exact prefix of the stored object. Page content is
-never changed. After titling, every route that serves the file (view, download, bulk zip, sealed link)
-serves the titled bytes.
+The title goes in as an appended incremental update: new bytes added after the end of the file.
+The update revises Info with only `/Title` changed (Chromium reads this). When the file has an XMP
+packet, it also writes the XMP stream with `dc:title` (Firefox prefers this) at a new object number,
+at or above the original's next free number. The Catalog is revised so only `/Metadata` changes,
+and it points at the new stream. The original `/Metadata` object is never rewritten, because it may
+also serve as another object. The API refuses any other shape of update. The original bytes stay an
+exact prefix of the stored object. Page content is never changed. After titling, every route that
+serves the file (view, download, bulk zip, sealed link) serves the titled bytes.
 
 The API records the result on the document row in the field `pdfTitle`: the original length and
 sha256, the title, the titled length and sha256, a status and a reason. The status is `titled`,
@@ -43,7 +46,9 @@ table says otherwise.
 | `check-qpdf-source-errors` | qpdf reports errors in the original. Warnings alone do not skip. |
 
 The titler also skips with `no-title`, `xmp-direct`, `xmp-unreadable`, `xmp-unrecognised`,
-`no-startxref` and `bad-startxref`. If one of its own output checks fails, the reason is
+`no-startxref`, `bad-startxref` and `info-unsafe`. `info-unsafe` means Info is a stream, is the
+Catalog, is written directly in the trailer, or holds a value that is not a string (other than
+`/Trapped`). If one of its own output checks fails, the reason is
 `check-prefix`, `check-reopen`, `check-pages`, `check-title`, `check-qpdf-open`, `check-qpdf`,
 `check-qpdf-pages` or `check-qpdf-title`. The worker skips with `prefix-mismatch` and
 `increment-too-large`. The API refuses an increment that is not the titler's own with reasons that
@@ -98,8 +103,8 @@ The gate checks the live object on first titling, and the recorded original on l
 
 ## Run the worker on test
 
-The worker is `pdf-title/run.py`. A scheduled host for it (an Azure Function timer) is planned and
-not deployed. Run it by hand.
+The worker is `pdf-title/run.py`. Its scheduled host is in [[Operating-DEMI-in-Azure]] and is not
+deployed. Run it by hand.
 
 1. Install the pinned libraries: `pip install -r pdf-title/requirements.txt`. qpdf comes through
    pikepdf.
@@ -185,5 +190,5 @@ reference run are in `scripts/pdf-title-check/README.md`.
 | Environment | State |
 |---|---|
 | Test | `run.py` is started by hand. |
-| Worker host | The Azure Function timer is planned and not deployed. |
+| Worker host | `demi-pdf-title-test` is defined in bicep ([[Operating-DEMI-in-Azure]]) and is not deployed. |
 | Prod | Not run. It runs only after the prod archive backup exists ([[Document-Backup]]) and with the owner's go. |

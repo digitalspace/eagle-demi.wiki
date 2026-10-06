@@ -86,6 +86,26 @@ declared for the container in `azure/modules/cosmos-nosql.bicep` with the live o
 also needs `CONFIRM_PROD=yes`. Use it for an index-only change instead of a `--foundation --live`
 run. Cosmos rebuilds the index in the background after the update. Queries that filter on a newly added path may scan until the rebuild finishes.
 
+## Deploy the PDF title worker
+
+The worker is the Function app `demi-pdf-title-<env>`: Python 3.11 on Flex Consumption, defined in
+`azure/modules/pdf-title-worker.bicep`. What it does to a PDF is [[PDF-Titles]].
+
+- It has its own user-assigned identity and its own storage account. It does not use `demi-identity`.
+- A timer runs `pdf-title/run.py` on the schedule in `PDF_TITLE_SCHEDULE`, default every 10 minutes
+  (`0 */10 * * * *`).
+- It is a dry run unless `PDF_TITLE_LIVE` is `true`.
+- `host.json` sets `functionTimeout` to 20 minutes. `PDF_TITLE_MAX_MINUTES` stops new rows from
+  starting and must stay under 15; the host refuses a larger value or an unset one.
+- `maximumInstanceCount` is 1.
+- It calls the API at `DEMI_API_URL` with `DEMI_API_KEY`, a Key Vault reference to the secret
+  `pdf-title-worker-api-key`. Its identity can read only that secret.
+- The module deploys when `deployPdfTitleWorker` is `true` and `pdf-title-worker-api-key` is in
+  `optionalSecretNames`. Prod's param file sets neither, so prod has no worker.
+- It is not deployed on test.
+
+The code is shipped by `azure-deploy-staging-pdf-title.yaml` ([[CI-Workflows]]).
+
 ## Restart the API
 
 1. `az functionapp restart` does not recycle the Node worker. Use `stop`, then `start`.
