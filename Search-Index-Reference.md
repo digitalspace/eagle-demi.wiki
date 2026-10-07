@@ -353,11 +353,11 @@ rules above (Edm type gates, analyzers, `UNMAPPED_KEYS`) apply to them.
 | `Organization` | `lists` (`kind: 'Organization'`) | `/kind` | `companyType` |
 | `CommentPeriod` | `commentPeriods` | `/projectId` | `_id`; or `and[project]=<Eagle project id>` (translated to the DEMI project id first), paged and sorted within that project; or, with no project, every period this caller may see — `keywords`/`q` (substring match on the period label, or on its project's name for keywords of 2+ characters), `and[status]=open\|upcoming\|closed` (one value, never repeated or empty), `sortBy=dateStarted\|dateCompleted\|dateAdded` (`+`/`-`, default `-dateStarted`), paged by `pageNum`/`pageSize` across the whole filtered set. Deleted periods are excluded from the list, its count and the rail. Rows whose parent project or notification the caller cannot see are withheld — after a failed publish cascade the count can briefly exceed the rows returned. `and[status]=open` with no `sortBy`, no keywords and no `pageNum` answers the capped home-rail read instead (soonest to close first, plus `closedCount`) |
 | `Comment` | `comments` | `/periodId` | `_id`, or `and[period]=<id>` — required; a bare list with neither is refused, not answered empty |
-| `RecentActivity` | `updates` | `/id` | `top=true` (the home strip: at most 4 rows, pinned first, no paging), or `and[project]=<Eagle project id>` plus `keywords`/`q`. Below staff level, drafts and not-yet-due Updates are withheld here and on the `activities` index; see [[Sync-Architecture]] § Updates |
+| `RecentActivity` | `updates` | `/id` | `top=true` (the home strip: at most 4 rows, pinned first, no paging), or `and[project]=<Eagle project id>` plus `keywords`/`q`. Below staff level, drafts and not-yet-due Updates are withheld here and on the `activities` index; see [[Eagle-Mirror-Reference]] § Updates |
 | `ProjectNotification` | `notifications` | `/id` | `_id`, or `and[type]`, `and[region]`, `and[pcp]`, `and[decision]` |
 
 `List` and `Organization` share one container, told apart by `kind`; `List` has no eagle-api push —
-see [[Sync-Architecture]]. A `CommentPeriod` row's `project` field and a `RecentActivity` row's
+see [[Eagle-Mirror-Reference]] § Migration re-push rule. A `CommentPeriod` row's `project` field and a `RecentActivity` row's
 `projectId` are the Eagle project id, resolved from the stored DEMI id under the caller's own
 access, because eagle-public's models read the Eagle id. A `ProjectNotification` row's `proponent`
 is resolved from an Organization id to its name when one matches; sent through unchanged otherwise.

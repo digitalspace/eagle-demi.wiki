@@ -172,7 +172,7 @@ Mongo). Any other 4xx is dropped.
 
 - A landed push of a project, notification or comment period in the same pod retries the records parked on it.
 - Otherwise the retry runs after 30 s, then after 5 min, for a parent another pod pushed.
-- Parked records count toward `DEMI_PUSH_QUEUE_MAX`; a full queue drops the record.
+- Parked records have their own map, capped at `DEMI_PUSH_QUEUE_MAX`; a full map drops the refused record.
 - A record still refused after the second retry, or still parked at a clean shutdown, logs `push-dropped <kind> <id>: rejected 404 (parent not found)`. A pod killed without the shutdown path loses parked records silently.
 
 The durable backstop is the `push-missed-parent-in-demi` class below.
