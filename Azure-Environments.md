@@ -59,7 +59,7 @@ environment has a legacy App Service:
 `demi-api-test`/`demi-plan-test` and
 `demi-api-prod`/`plan-eagle-search-prod` are deleted, and access to the private data planes goes
 through a devbox VM instead — see [[Environment-Reality-and-Operational-Gotchas]] and
-[[Operating-DEMI-in-Azure]]. Prod's devbox is `demi-devbox-prod` (subnet `snet-servers`, Bastion
+[[Operating-DEMI-Data-Plane]]. Prod's devbox is `demi-devbox-prod` (subnet `snet-servers`, Bastion
 `bastion-prod`). `rg-eagle-search-prod` holds only `eagle-search-identity-prod`.
 
 `demi-cosmos-prod`'s `projects`, `documents` and `chunks` containers are a copy of test's, made with
@@ -249,6 +249,7 @@ as the literal string `"None"` on these subscriptions.
 ## See also
 
 - [[Environment-Reality-and-Operational-Gotchas]] — what is deployed, and how it behaves
-- [[Operating-DEMI-in-Azure]] — deploying, restarting, verifying and probing
+- [[Operating-DEMI-in-Azure]] — deploying, restarting and verifying
+- [[Operating-DEMI-Data-Plane]] — devbox access, probes, audit and cost reads
 - [[BC-Gov-Azure-Landing-Zone]] — platform constraints, private DNS, tagging, AI Services Hub
 - [[Secret-Sync]] — Key Vault, the secret-sync Function app, required secret names

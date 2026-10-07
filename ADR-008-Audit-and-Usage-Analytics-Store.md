@@ -242,4 +242,4 @@ Traps, each one paid for once:
 - `azure/modules/audit-logs.bicep`, `src/utils/audit.js`
 - [[Environment-Reality-and-Operational-Gotchas]] — deploy verification and the Power BI licensing gate
 - [[Azure-Environments]] — spend and budgets
-- [[Operating-DEMI-in-Azure]] — `GET /admin/audit` and `GET /admin/analytics`, the read path off this store
+- [[Operating-DEMI-Data-Plane]] — `GET /admin/audit` and `GET /admin/analytics`, the read path off this store

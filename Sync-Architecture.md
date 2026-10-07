@@ -305,7 +305,7 @@ wildcard.
 ## The seed, for context
 
 `src/scripts/seed-nosql.js` is the only bulk Eagle→Cosmos path: full-corpus, dry-run by default,
-run by hand on the devbox VM ([[Operating-DEMI-in-Azure]] § Reach the data plane), invoked by no
+run by hand on the devbox VM ([[Operating-DEMI-Data-Plane]] § Reach the data plane), invoked by no
 workflow, keeping no cursor. It reads
 eagle-api's **public** HTTP API at `EAGLE_API_BASE`, not Mongo, and `--reconcile` deletes DEMI rows
 whose upstream is gone, under a ceiling. It preserves extraction state, so re-running it does not

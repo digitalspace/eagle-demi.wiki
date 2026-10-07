@@ -1,7 +1,7 @@
 # Environment reality and operational gotchas
 
 What is deployed and how it behaves. Where another page disagrees with the live system, the live
-system wins. Deploying, verifying and probing it is [[Operating-DEMI-in-Azure]].
+system wins. Deploying and verifying it is [[Operating-DEMI-in-Azure]]; probing it is [[Operating-DEMI-Data-Plane]].
 
 ## What exists
 
@@ -16,7 +16,7 @@ system wins. Deploying, verifying and probing it is [[Operating-DEMI-in-Azure]].
 | Database | `demi-cosmos-test` — Cosmos DB for **NoSQL**, serverless, keyless (`disableLocalAuth: true`), `publicNetworkAccess: Disabled` |
 | Search | `demi-search-test` — Azure AI Search **Basic**, one replica, one partition, keyless, `publicNetworkAccess: Disabled` |
 | Summariser | `demi-foundry-test` — Azure AI Foundry in canadaeast, deployment `gpt-4.1-mini`, behind a private endpoint. Test only; there is no Foundry account in prod |
-| Dev access | VM `demi-devbox-test`, deallocated when idle. The only route to the private Cosmos/Search data planes from a laptop — see [[Operating-DEMI-in-Azure]] § Reach the data plane |
+| Dev access | VM `demi-devbox-test`, deallocated when idle. The only route to the private Cosmos/Search data planes from a laptop — see [[Operating-DEMI-Data-Plane]] § Reach the data plane |
 | Private endpoints | `pe-cosmos-nosql-test`, `pe-demi-search-test`, `pe-demi-foundry-test`, `pe-demi-cosmos-prod-copy`. All load-bearing |
 | Object store | `nrs.objectstore.gov.bc.ca`, S3 API via the MinIO client. Test reads bucket `zdspnb` with no key prefix; prod reads bucket `ozwdez` with no prefix. Bucket `asnpnn/ozwdez/` holds a copy of prod used only as a backfill source, not read by the app. There is no MinIO in OpenShift — this is the shared BC Gov store |
 
@@ -266,7 +266,8 @@ analytics and Azure spend screens, no portal access needed. [[Azure-Environments
 
 ## See also
 
-- [[Operating-DEMI-in-Azure]] — deploying, restarting, verifying and probing
+- [[Operating-DEMI-in-Azure]] — deploying, restarting and verifying
+- [[Operating-DEMI-Data-Plane]] — devbox access, probes, audit and cost reads
 - [[Architecture]] — what the application does with all this
 - [[Search-and-Retrieval]] — AI Search, including its private-endpoint traps
 - [[Azure-Environments]] — subscriptions, estates, Bicep, cost

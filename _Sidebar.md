@@ -33,8 +33,11 @@
 - [Document Backup: Revert and Drill](Document-Backup-Restore) — put documents back from the archive
 - [PDF Titles](PDF-Titles) — public name written into stored PDFs, run, restore
 - [Secret Sync](Secret-Sync) — Key Vault, secret-sync Function app, required names
-- [Operating DEMI in Azure](Operating-DEMI-in-Azure) — deploy, verify, probe
+- [Operating DEMI in Azure](Operating-DEMI-in-Azure) — deploy, verify
+  - [Operating the DEMI Data Plane](Operating-DEMI-Data-Plane) — devbox access, probes, audit and cost reads
 - [CI Workflows](CI-Workflows) — every GitHub Actions workflow, trigger, identity, roles
+  - [CI Deploy Workflows](CI-Deploy-Workflows) — eagle-demi staging and production deploys
+  - [CI Admin Frontend Workflows](CI-Admin-Frontend-Workflows) — eagle-demi-admin checks and deploys
 - [Release Process](Release-Process) — cutting, tagging, shipping and rolling back a version
 - [Runbook: Search Outage](Runbook-Search-Outage) — index/app schema drift, diagnose, fix, roll back
 - [BC Gov Landing Zone](BC-Gov-Azure-Landing-Zone)

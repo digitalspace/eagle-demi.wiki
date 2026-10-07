@@ -22,7 +22,7 @@ not written, since a stale index would misfile documents into the wrong partitio
 
 Cosmos is behind a private endpoint, so a full seed runs on the devbox VM, detached with a log
 file, since a 60k-document run outlasts a single run-command invocation. Reaching the devbox:
-[[Operating-DEMI-in-Azure#reach-the-data-plane]].
+[[Operating-DEMI-Data-Plane#reach-the-data-plane]].
 
 ## Seeding the public config document
 

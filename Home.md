@@ -47,8 +47,11 @@ with its own database, which other EPIC frontends consume.
 | Page | What it covers |
 |---|---|
 | [[Environment-Reality-and-Operational-Gotchas]] | What exists in Azure, app settings, and the traps. Read this before trusting anything else |
-| [[Operating-DEMI-in-Azure]] | Deploy the API and frontend, wire Front Door and CORS, verify, probe, what CI deploys |
+| [[Operating-DEMI-in-Azure]] | Deploy the API and frontend, wire Front Door and CORS, verify, what CI deploys |
+| [[Operating-DEMI-Data-Plane]] | Reach Cosmos and Search from the devbox, probe a change, read audit and cost |
 | [[CI-Workflows]] | Every GitHub Actions workflow: trigger, path filters, identity and Azure roles |
+| [[CI-Deploy-Workflows]] | eagle-demi staging and production deploy workflows: steps, identity, rollback |
+| [[CI-Admin-Frontend-Workflows]] | eagle-demi-admin PR checks and test and production deploys |
 | [[Release-Process]] | How a version is cut, tagged, deployed to production and rolled back |
 | [[Frontend]] | React shell: screens, routes, backend calls, sign-in gate, styling |
 | [[Architecture]] | Containers, the merge model, authorization, deletion semantics, storage |

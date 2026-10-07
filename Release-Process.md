@@ -8,7 +8,7 @@ in [[CI-Workflows]]; deploying and verifying the Azure side is [[Operating-DEMI-
 `draft-release.yaml` ("Tag and draft release") runs on every push to `main` (also
 `workflow_dispatch`, guarded to `main` at the job level so a manual run cannot tag an unmerged
 branch). It computes the next version, pushes an annotated git tag for it, and refreshes a single
-draft GitHub release to match. The two staging deploy workflows in [[CI-Workflows]] deploy that
+draft GitHub release to match. The two staging deploy workflows in [[CI-Deploy-Workflows]] deploy that
 same push to `demi-api-fc-test` and `$web` on their own path filters — together the three are the
 "test" half of the release model. `azure-deploy-prod.yaml` is the other half: it deploys one of
 these tags and, only on a fully green deploy, flips that tag's draft to published.
@@ -96,7 +96,7 @@ hand once):
   token carrying Cosmos and AI Search data access.
 - On the `prod` GitHub environment: secrets `AZURE_CLIENT_ID` / `AZURE_TENANT_ID`, variables
   `AZURE_SUBSCRIPTION_ID` / `AZURE_RESOURCE_GROUP` (`rg-demi-prod`), and a deployment tag policy
-  restricting dispatches to the pattern `v*` — see [[CI-Workflows]] for the live settings.
+  restricting dispatches to the pattern `v*` — see [[CI-Deploy-Workflows]] for the live settings.
 
 Checklist before dispatching:
 
@@ -113,7 +113,7 @@ Checklist before dispatching:
 Five jobs run in this order:
 
 1. **verify-search-schema** — probes the live index with the incoming tag's index definitions
-   (`/health/search-schema`) and stops the release on a 503; see [[CI-Workflows]] and
+   (`/health/search-schema`) and stops the release on a 503; see [[CI-Deploy-Workflows]] and
    [[Runbook-Search-Outage]].
 2. **deploy-extractor** (waits on verify-search-schema) — checks out `refs/tags/<version>`,
    deploys the extractor if `eagle-extractor-prod` exists, otherwise skips.
@@ -151,5 +151,5 @@ leaves a release record behind rather than a gap in the history of what has been
 ## See also
 
 - [[CI-Workflows]] — every workflow, its trigger, identity and roles
-- [[Operating-DEMI-in-Azure]] — deploying by hand, verifying, probing
+- [[Operating-DEMI-in-Azure]] — deploying by hand, verifying
 - [[Azure-Environments]] — subscriptions, Bicep, cost

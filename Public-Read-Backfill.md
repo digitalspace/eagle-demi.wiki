@@ -15,7 +15,7 @@ pushes them.
 
 ## eagle-demi: `db:seed-public-reads`
 
-`src/scripts/seed-public-reads.js`, run on the devbox: [[Operating-DEMI-in-Azure#reach-the-data-plane]]
+`src/scripts/seed-public-reads.js`, run on the devbox: [[Operating-DEMI-Data-Plane#reach-the-data-plane]]
 or the repo README's "Running anything against the database". Reads eagle-api over HTTPS
 (`EAGLE_API_BASE`), writes Cosmos (`COSMOS_ENDPOINT`, `COSMOS_NOSQL_DATABASE`) through the same
 `mirrorFromEagle` function the push handlers call, so a backfilled row and a pushed row are

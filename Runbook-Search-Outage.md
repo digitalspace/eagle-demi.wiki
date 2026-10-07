@@ -2,7 +2,7 @@
 
 Neither deploy workflow applies index definitions, so the live AI Search index and the deployed app
 can disagree at any time. When they do, every query that touches the missing field fails. This page
-is the response, in the order to do it. Background on why: [[CI-Workflows]] and
+is the response, in the order to do it. Background on why: [[CI-Deploy-Workflows]] and
 `azure/search/README.md` in the repo.
 
 ## Symptom
@@ -131,7 +131,7 @@ Prerequisites, if the script stops early:
 
 Faster than a fix when the previous release was healthy, and it is the right move if the index
 change is a rebuild rather than a widening. Deploy the last known-good tag through "Deploy DEMI to
-Azure production" ([[CI-Workflows]]) — deploy source is always a tag, never a branch:
+Azure production" ([[CI-Deploy-Workflows]]) — deploy source is always a tag, never a branch:
 
 ```bash
 gh release list -R digitalspace/eagle-demi --limit 5
@@ -175,7 +175,7 @@ fix, not the flag.
 
 Because the data probe is skipped too, follow up by hand: run the same document and project search
 queries the deploy's own smoke test runs (see "Deploy DEMI to Azure production" in
-[[CI-Workflows]]) and confirm both return results, not just 200.
+[[CI-Deploy-Workflows]]) and confirm both return results, not just 200.
 
 Example, 2026-09-22: production tag `v0.114.1` shipped without `azure/search/data-checks.json`, so
 both health routes returned 500 and the fix could not pass the gate.
