@@ -176,6 +176,16 @@ python3 pdf-title/restore.py --file titled.pdf --length <originalLength> --sha25
 
 `--out` must not exist. A wrong hash, or a file shorter than the length, exits 1 and writes nothing.
 
+Restore drill on test: on 2026-10-07 (UTC), `restore.py --id <id> --live` restored document
+`58868f2be036fb0105767ea5`. It ran on `demi-devbox-test` through `az vm run-command`. `DEMI_API_URL`
+was the test API. `DEMI_API_KEY` was read on the devbox from `demi-kv-test` secret
+`pdf-title-worker-api-key`, so no key left the vault network. The `--id` path imports `run.py` and
+`titler.py`, so they must sit beside it, with `pypdf` and `pikepdf` from `pdf-title/requirements.txt`.
+The devbox has no `python3-venv`; `python3-pip` was installed on 2026-10-07 and the libraries went
+into a temp dir with `pip install --target`. Result: `result=restored` after about 2.5 minutes. The
+served file went from 88612 bytes with one `/Title` to 84031 bytes with none, equal to the record's
+`fileSize`, a byte-exact prefix of the titled copy. The worker re-titles it on a later tick.
+
 If a document is in `needs-review`, its backup is still in `pdf-title-backup/<key>` and the row
 holds the reason. A person decides what to do; the job does not retry it.
 
