@@ -85,7 +85,7 @@ Azure roles, are in [[CI-Admin-Frontend-Workflows]].
 
 ## Why infrastructure has no CI path
 
-None of the six identities in [[CI-Deploy-Workflows]] and [[CI-Admin-Frontend-Workflows]] hold
+None of the four identities in [[CI-Deploy-Workflows]] and [[CI-Admin-Frontend-Workflows]] hold
 anything at resource-group scope. `demi-cicd-test` and
 `demi-cicd-prod` each hold Website Contributor on one Function App; the two admin/frontend
 identities hold two Storage roles on one storage account. That is what makes "CI cannot run an ARM

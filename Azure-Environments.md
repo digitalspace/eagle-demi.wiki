@@ -50,7 +50,7 @@ into this group. `eagle-public` reaches DEMI through `demi-apim-prod`, the same 
 | Logging | `demi-logs-prod`, `demi-insights-prod`, `demi-audit-prod`, `demi-audit-dcr-prod` | Log Analytics, App Insights, audit workspace and its data collection rule |
 | Alerts / budget | `demi-alerts-prod`, `demi-budget-prod` | Action group; monthly budget 400 CAD. Alerts `demi-reconcile-drift-prod`, `demi-cosmos-ru-prod`, `demi-chunk-ingest-failures-prod` and webtest `demi-search-availability-prod` fire into the action group |
 | Storage | `demistgproduvtikwlcqtpga` | The Flex app's own storage account. No `$web` |
-| Admin frontend | `demiadmproduvtikwlcqtpga` | Static website for `eagle-demi-admin`; origin `demiadmproduvtikwlcqtpga.z9.web.core.windows.net`, published behind Front Door endpoint `demi-admin-prod-hfgebphjbucqd5bt.a01.azurefd.net`. CI, roles and identity are [[CI-Workflows]] |
+| Admin frontend | `demiadmproduvtikwlcqtpga` | Static website for `eagle-demi-admin`; origin `demiadmproduvtikwlcqtpga.z9.web.core.windows.net`, published behind Front Door endpoint `demi-admin-prod-hfgebphjbucqd5bt.a01.azurefd.net`. CI, roles and identity are [[CI-Admin-Frontend-Workflows]] |
 
 Both namespaces carry a `demi-app-secrets` (`ADMIN_API_KEY`, `DOCLING_API_KEY`,
 `TRACK_CLIENT_SECRET`, `ROLE_SYNC_CLIENT_SECRET`, `NOTIFY_API_KEY`, `DEVBOX_SSH_PUBLIC_KEY`,
