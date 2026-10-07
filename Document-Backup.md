@@ -12,7 +12,7 @@ finds a matching backup blob.
 
 ## Status
 
-Measured 2026-10-06, test only.
+Measured 2026-10-06 and 2026-10-07, test only.
 
 | Step | State |
 |---|---|
@@ -23,7 +23,7 @@ Measured 2026-10-06, test only.
 | Full copy of the test bucket | Passed 2026-10-06: 69,153 objects, 207.0 GB, 0 failed, verify 0 gaps |
 | Revert tool reads (`plan`, `status`, dry runs) | Ran 2026-10-06; needs two identities, see [[Document-Backup-Restore]] |
 | Revert tool writing back to the object store | Not run. Unit tests use fakes only |
-| Grant removal (step 7 under Run a backup) | Run on test 2026-10-07 in the order lock, role assignments, `grantWriter=false`. Afterwards the writer held none of its three assignments, the lock was back as `CanNotDelete`, and the devbox carried no writer identity |
+| Grant removal (step 7 under Run a backup) | Run on test 2026-10-07 in the order identity detach, lock, role assignments, `grantWriter=false`. Afterwards the writer held none of its three assignments, the lock was back as `CanNotDelete`, and the devbox carried no writer identity |
 | Anything on prod | Nothing deployed |
 
 ## What is backed up and where
