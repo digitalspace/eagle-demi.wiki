@@ -23,6 +23,7 @@ Measured 2026-10-06, test only.
 | Full copy of the test bucket | Passed 2026-10-06: 69,153 objects, 207.0 GB, 0 failed, verify 0 gaps |
 | Revert tool reads (`plan`, `status`, dry runs) | Ran 2026-10-06; needs two identities, see [[Document-Backup-Restore]] |
 | Revert tool writing back to the object store | Not run. Unit tests use fakes only |
+| Grant removal (step 7 under Run a backup) | Run on test 2026-10-07 in the order lock, role assignments, `grantWriter=false`. Afterwards the writer held none of its three assignments, the lock was back as `CanNotDelete`, and the devbox carried no writer identity |
 | Anything on prod | Nothing deployed |
 
 ## What is backed up and where
@@ -164,6 +165,11 @@ value. Define `ACCT` as the account name and `WRITER_CLIENT_ID` as the writer id
       `az lock delete -n eagle-backup-nodelete -g <rg> --resource-name $ACCT --resource-type Microsoft.Storage/storageAccounts`
    3. Delete the grants: `az role assignment delete --ids <the three writerGrantIds>`
    4. Redeploy with `grantWriter=false`, the step 1 command with that value. This puts the lock back.
+
+   Run on test 2026-10-07 in this order. Afterwards the role assignment list held none of the
+   writer's three assignments, the lock was back as `CanNotDelete`, and the devbox carried no writer
+   identity. Deleting the lock needs a person with the owner role. The CLI run under automation was
+   refused, so the owner runs the lock delete line (sub-step 2) and automation does the rest.
 
 8. Check the writer holds nothing. `az role assignment list --assignee` needs a Graph token that the
    devbox login does not have, so ask ARM directly with a `principalId` filter. Run on test
