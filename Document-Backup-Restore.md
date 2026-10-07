@@ -20,7 +20,9 @@ only the last one writes. Each mode is a dry run unless given `--live`.
 
 Before starting:
 
-- The PDF title worker is not deployed, so there is nothing to stop. The tool re-reads each
+- Stop the PDF title worker. On test, disable the function `pdf_title_run` on `demi-pdf-title-test`
+  (or set `PDF_TITLE_LIVE` off), then wait for the running tick to finish; a tick takes about 3
+  minutes. Prod has no worker yet. Re-enable the worker after the restore. The tool re-reads each
   document's lease before it writes and refuses a leased row.
 - Blob storage and Cosmos need different identities, and no one identity holds both. Cosmos
   clients sign in as `AZURE_CLIENT_ID`. Blob storage clients sign in as `BACKUP_CLIENT_ID` when it

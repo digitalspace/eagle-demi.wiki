@@ -103,7 +103,7 @@ The worker is the Function app `demi-pdf-title-<env>`: Python 3.11 on Flex Consu
   `pdf-title-worker-api-key`. Its identity can read only that secret.
 - The module deploys when `deployPdfTitleWorker` is `true` and `pdf-title-worker-api-key` is in
   `optionalSecretNames`. Prod's param file sets neither, so prod has no worker.
-- It is not deployed on test.
+- It runs on test as `demi-pdf-title-test` on the 10-minute timer. Prod has no worker yet.
 
 The code is shipped by `azure-deploy-staging-pdf-title.yaml` ([[CI-Deploy-Workflows]]).
 
