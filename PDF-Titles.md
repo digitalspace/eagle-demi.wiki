@@ -101,10 +101,17 @@ reasons:
 
 The gate checks the live object on first titling, and the recorded original on later titlings.
 
+The API reads the archive account and container from the app settings `BACKUP_ACCOUNT` and
+`BACKUP_CONTAINER` (`src/config.js`, `backupAccount` and `backupContainer`). Bicep sets them from the
+params `backupAccountName` (default empty) and `backupContainerName` (default `originals`) in
+`azure/main.bicep`, passed to `azure/modules/api-function-flex.bicep`. On test,
+`azure/main.test.bicepparam` sets `backupAccountName` to `eaglebaktestvymaysch2agd`. With the account
+unset, every lease is refused with `backup-unconfigured`.
+
 ## Run the worker on test
 
-The worker is `pdf-title/run.py`. Its scheduled host is in [[Operating-DEMI-in-Azure]] and is not
-deployed. Run it by hand.
+The worker is `pdf-title/run.py`. On test it also runs on a schedule as the app `demi-pdf-title-test`
+(see "Where it runs"). Run it by hand for a dry run or a single document set.
 
 1. Install the pinned libraries: `pip install -r pdf-title/requirements.txt`. qpdf comes through
    pikepdf.
@@ -172,6 +179,27 @@ python3 pdf-title/restore.py --file titled.pdf --length <originalLength> --sha25
 If a document is in `needs-review`, its backup is still in `pdf-title-backup/<key>` and the row
 holds the reason. A person decides what to do; the job does not retry it.
 
+## Test rollout ticks
+
+Measured 2026-10-07, UTC. Dry-run ticks were clean. After `BACKUP_ACCOUNT` was set at 20:39, the live
+ticks were:
+
+| Tick | Titled | Skipped |
+|---|---|---|
+| 20:40 | 19 | 1 |
+| 20:50 | 20 | 0 |
+| 21:00 | 18 | 2 |
+
+There were no refusals and no API exceptions. Every lease and commit request returned 200 or 201.
+A tick takes about 3 minutes. The API traces a skip as "lease ended with no write"; the cause is not
+logged.
+
+To read a tick, query Log Analytics `demi-logs-test`, table `AppTraces`:
+
+- `AppRoleName` `demi-pdf-title-test`: the `work list`, `sweep` and `done:` lines.
+- `demi-api-fc-test`: messages that start `[pdf-title]` (`lease issued`, `write signed`, `titled`,
+  `backup deleted`).
+
 ## Pass-rate check
 
 `scripts/pdf-title-check/pass_rate.py` runs the titler and the API's own checks over a folder of real
@@ -185,10 +213,24 @@ python3 scripts/pdf-title-check/pass_rate.py <folder of PDFs> --csv results.csv
 Exit code 0 means every check passed, 1 a check failed, 2 the run broke. The acceptance rules and a
 reference run are in `scripts/pdf-title-check/README.md`.
 
+## Worker key on test
+
+The worker's registry key is minted on the devbox `demi-devbox-test`. The break-glass `admin-api-key`
+is read from `demi-kv-test` on that box, so no key leaves the vault network.
+
+1. `POST /admin/api-keys` with the body
+   `{"name":"pdf-title-worker test","roles":["demi-service-write"],"allowWrite":true}`. The response
+   has `id` and `key`.
+2. Store the key in `demi-kv-test` as the secret `pdf-title-worker-api-key`. The Key Vault policy
+   `Enforce-GR-KeyVault` rejects `az keyvault secret set` without `--content-type` and `--expires`.
+   Use 89 days, because the key itself expires in 90 days.
+3. Add the key `id` to `DEMI_PDF_TITLE_WORKER_PRINCIPALS` on the API. The worker app reads the secret
+   as a Key Vault reference in `DEMI_API_KEY`.
+4. To revoke, call `DELETE /admin/api-keys/<id>`.
+
 ## Where it runs
 
 | Environment | State |
 |---|---|
-| Test | `run.py` is started by hand. |
-| Worker host | `demi-pdf-title-test` is defined in bicep ([[Operating-DEMI-in-Azure]]) and is not deployed. |
+| Test | `demi-pdf-title-test` runs `run.py` on a timer every 10 minutes with `PDF_TITLE_MAX_ROWS` 20 and `PDF_TITLE_LIVE` on. It is defined in bicep ([[Operating-DEMI-in-Azure]]). The full backfill proceeds at 20 documents per tick. |
 | Prod | Not run. It runs only after the prod archive backup exists ([[Document-Backup]]) and with the owner's go. |
