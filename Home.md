@@ -62,6 +62,7 @@ with its own database, which other EPIC frontends consume.
 | [[Extraction-Quality]] | Corpus coverage, word-joining, tiling, and what the quality metrics miss |
 | [[Identity-Model]] | Which id means what, across Track, Eagle and DEMI |
 | [[Sync-Architecture]] | How records get into DEMI, and what happens on delete |
+| [[Eagle-Mirror-Reference]] | Mirrored kinds, refusal codes, parked retry, drift classes, stored report, migration re-push rule |
 | [[Public-Read-Backfill]] | Filling and repairing the comment period, comment, notification and list containers |
 | [[Connecting-an-Application-to-DEMI]] | How another application gets a credential |
 | [[Recent-Uploads]] | `GET /api/documents/recent-uploads` — the eagle-public homepage panel |

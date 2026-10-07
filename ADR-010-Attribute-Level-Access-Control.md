@@ -55,7 +55,7 @@ and notifies the C&E lead.
 
 > Amendment, 2026-09-26 (eagle-demi #454): a level-0 row without `sealedAt` was sealed by an Eagle
 > push, not by DEMI, and heals on its own next Eagle push rather than through release. See
-> [[Attribute-Level-Access#level-0-sealed-compartment]] and [[Sync-Architecture#other-mirrored-kinds]].
+> [[Attribute-Level-Access#level-0-sealed-compartment]] and [[Eagle-Mirror-Reference#mirrored-kinds]].
 
 **Selected Credentials (planned, Phase 3).** A named party — a BCeID Business login (proponents,
 consultants) or a registry API key — gets a time-bound, revocable grant to specific records at

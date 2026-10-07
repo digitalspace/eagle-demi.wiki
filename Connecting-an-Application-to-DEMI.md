@@ -184,7 +184,10 @@ project that lands runs the cascade again and clears the marker.
 
 A comment period, comment, organization or notification push whose required parent is not yet in
 DEMI (a comment period's project, a comment's period) is refused with a **404**: push the parent
-first. `List` has no push and no route — Eagle has no write controller for it, so DEMI's only writer
+first. The 404 body is `{ error, code }`: `code` is `PARENT_NOT_FOUND` when no admissible parent
+row exists (retry once the parent lands) and `PARENT_REF_INVALID` when the parent reference is empty
+or not a 24-character hex id (retry cannot help). Details: [[Eagle-Mirror-Reference#refusal-codes]].
+`List` has no push and no route — Eagle has no write controller for it, so DEMI's only writer
 of `List` rows is the backfill — see [[Public-Read-Backfill]].
 
 What DEMI decides, not the push:
@@ -197,4 +200,4 @@ What DEMI decides, not the push:
 - **Extraction state.** Carried off the row already in DEMI, never from the push.
 - **Enrichment.** Source blocks DEMI adds itself, such as `sources.wildfire`, survive a push.
 
-A document push whose parent project is not in DEMI returns **404**: push the project first.
+A document push whose parent project is not in DEMI returns **404** with the same `code` field: push the project first.

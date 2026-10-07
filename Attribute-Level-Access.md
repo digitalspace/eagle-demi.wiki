@@ -59,7 +59,7 @@ holds `compliance` (`POST /admin/api-keys` answers 400 otherwise).
 Release is the only exit for a DEMI seal: the body carries `caseNumber` and `decision`, the record
 lands at level 1 (`team`), and the audit row is the record of the release. A second, narrower exit
 exists for a level-0 row sealed by an Eagle push, not by DEMI: it heals on its own next Eagle push,
-taking that push's read minus `compliance`; see [[Sync-Architecture#other-mirrored-kinds]]. Pulling
+taking that push's read minus `compliance`; see [[Eagle-Mirror-Reference#mirrored-kinds]]. Pulling
 a record back from level 4 is separate: `sysadmin`-only, audited, incident response via the
 takedown runbook.
 

@@ -17,6 +17,7 @@
 - [Identity Model](Identity-Model) — which id means what
 - [Attribute-Level Access](Attribute-Level-Access) — field-visibility levels, catalog
 - [Sync Architecture](Sync-Architecture) — how records get in
+- [Eagle Mirror Reference](Eagle-Mirror-Reference) — mirrored kinds, refusals, drift classes
 - [Public-Read Backfill](Public-Read-Backfill) — filling and repairing the mirror containers
 - [Short Links](Short-Links) — `/s/{code}` redirect and `/api/links`
 - [Recent Uploads](Recent-Uploads) — `/api/documents/recent-uploads`, eagle-public homepage panel
