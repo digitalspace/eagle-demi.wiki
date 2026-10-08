@@ -228,8 +228,7 @@ API. Archive has a 180-day minimum storage charge. Revert costs: [[Document-Back
 | 200 GB | 100,000 | $4.60 | $0.84 | $5.00 |
 | 1 TB | 500,000 | $23 | $4.30 | $26 |
 
-Prod holds 61,737 documents and 171.8 GB (measured 2026-10-05); a year of Archive storage for that is
-about USD 12.
+Prod (2026-10-07): 61,746 documents, 68,168 objects, 204.6 GB excl. restic; a year in Archive is about USD 14.
 
 ## Known limits
 
