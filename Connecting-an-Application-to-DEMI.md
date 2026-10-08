@@ -119,8 +119,8 @@ principal gets 403 on this route, and `apim:engage` gets 403 on `/api/eagle/*`.
   "pushedAt": "2026-10-08T17:00:00Z",
   "engagement": {
     "id": 42, "projectId": "588511d0aaecd9001b825604", "trackingId": null,
-    "name": "...", "description": "...", "status": "...",
-    "start": "2026-10-10T07:00:00Z", "end": "2026-11-10T07:00:00Z",
+    "name": "...", "description": "...", "status": 2,
+    "start": "2026-10-10 07:00:00", "end": "2026-11-10 07:00:00",
     "metURL": "...", "metURLAdmin": "...", "bannerUrl": "...",
     "isPublished": true, "isDeleted": false
   }
@@ -128,7 +128,9 @@ principal gets 403 on this route, and `apim:engage` gets 403 on `/api/eagle/*`.
 ```
 
 `engagement.id` must equal `engagementId` in the path. `projectId` is the Eagle id of the parent
-project or notification. `trackingId` is the Eagle comment period the engagement already has, if any;
+project. `status` is ENGAGE's `status_id`. `start` and `end` are UTC; text with no zone is read as
+UTC. `metURL` is required unless the engagement is unpublished or deleted.
+`trackingId` is the Eagle comment period the engagement already has, if any;
 the first push adopts that row. `pushedAt` is an ISO 8601 time, not the millisecond number the Eagle
 push uses. A push older than the stored `engagePushedAt` is refused; an equal one writes again.
 Field storage and ownership: [[ENGAGE-Rows-Reference]].
@@ -137,12 +139,14 @@ Field storage and ownership: [[ENGAGE-Rows-Reference]].
 |---|---|---|
 | 200 | | An existing row was updated. |
 | 201 | | A row was created. |
-| 400 | `ENGAGEMENT_ID_MISMATCH`, `PUSHED_AT_INVALID`, `TRACKING_ID_INVALID` | The body is wrong. Retrying does not help. |
+| 400 | `ENGAGEMENT_ID_MISMATCH`, `PUSHED_AT_INVALID`, `TRACKING_ID_INVALID`, `PUSHED_DATES_INVALID`, `METURL_REQUIRED` | The body is wrong. Retrying does not help. |
 | 403 | | The caller is not in `DEMI_ENGAGE_PRINCIPALS`. |
 | 404 | `PARENT_NOT_FOUND`, `PARENT_REF_INVALID` | The parent is in neither `projects` nor `notifications`. Retry only for `PARENT_NOT_FOUND`. |
-| 409 | `STALE_PUSH` | A newer push already landed. The body carries `id` and `engagePushedAt`. |
-| 409 | `TRACKING_ID_CLAIMED` | Another engagement owns that Eagle period. |
-| 500 | | The row is stored and queued; the comments under it were not all re-derived. |
+| 409 | `STALE_PUSH` | A newer push already landed. The body carries `id` and `engagePushedAt`. The only 409: treat it as already current. |
+| 422 | `TRACKING_ID_CLAIMED` | Another engagement owns that Eagle period. |
+| 422 | `PARENT_KIND_UNSUPPORTED` | The parent is a project notification. Send that engagement to Eagle directly. |
+| 500 | `DUPLICATE_ID` | The engagement is stored in more than one row. Nothing was written. |
+| 500 | | The row is stored and queued; the comments under it were not all re-derived. Or the write failed. |
 | 503 | | The row changed while the push retried. Push it again. |
 
 A 200 or 201 body is `{ id, engagementId, eagleId, engagePushedAt, queued }`. `eagleId` is null until

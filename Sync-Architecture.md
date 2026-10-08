@@ -78,16 +78,24 @@ reconcile: [[ENGAGE-Rows-Reference]]. The request: [[Connecting-an-Application-t
   credentials and calls eagle-api: `PUT /commentperiod/{id}` when the row has an `eagleId`;
   otherwise it looks for a period under the project with the same `metURL` and updates it, or
   creates one with `POST /commentperiod`. It stores the created period's `eagleId` on the row. A deleted row
-  sends `DELETE`. A claim written to the row before the `POST` stops two deliveries from both
-  creating the period.
-- **Idempotency.** `engagePushedAt` is the row's version. After a send the worker records it as
-  `syncOut.eagle.sentVersion`, and a message for a row already sent at that version or later is
-  skipped.
+  sends `DELETE`. A claim written to the row before the lookup stops two deliveries from both
+  creating the period. The claim holds for 180 s and is renewed just before the `POST`.
+- **Create guards.** A row with no `metURL` is never created in Eagle: it is recorded `skipped` and
+  logged as an error. A `metURL` match that DEMI already holds as an Eagle-owned row is not adopted:
+  the row is recorded `conflict` with the `candidateEagleId`, and `reconcile-engage` reports it.
+- **Project move.** The consumer records the Eagle project it sent under in
+  `syncOut.eagle.projectId`. When the row's `eagleProjectId` differs, it deletes the Eagle period and
+  creates one under the new project, because eagle-api's `PUT` keeps a period's project.
+- **Idempotency.** `syncVersion` is the row's version; every ENGAGE write raises it. After a send the
+  worker records the version it sent as `syncOut.eagle.sentVersion`, and a message for a row already
+  sent at that version or later is skipped. If the row's version rose during the send, the worker
+  queues a resend that skips this check. `sentVersion` never moves back.
 - **Retry.** A failed send is queued again with a visibility timeout of 30 s, doubled for each
-  attempt. The last attempt (`SYNC_OUT_MAX_ATTEMPTS`, default 3) throws, so the message reaches the
-  poison queue, and logs `[sync-out] job failed`. The alert `demi-sync-out-failed-<env>` fires on
-  that line. A failed enqueue at ingest is logged and the push still succeeds;
-  `reconcile-engage.js --repair` queues the row again.
+  attempt. Attempts per message are host.json's `maxDequeueCount` (3). The last attempt does not
+  throw: it records `failed` on the row, moves the message to `<queue>-poison` itself, then logs
+  `[sync-out] job failed` once. The alert `demi-sync-out-failed-<env>` fires on that line. A failed
+  enqueue at ingest is logged and the push still succeeds; `reconcile-engage.js --repair` queues the
+  row again.
 - **Echo.** eagle-api pushes the period back through `PUT /api/eagle/commentperiods/{eagleId}`. The
   mirror writes only the Eagle-owned fields onto an ENGAGE-owned row and queues nothing.
 - **Flags.** `SYNC_OUT_QUEUE` turns the queue on. `SYNC_OUT_EAGLE_ENABLED=true` turns the Eagle

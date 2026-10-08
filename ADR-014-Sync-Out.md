@@ -25,7 +25,8 @@ Engagements flow **ENGAGE → DEMI → Eagle**. DEMI is the source of truth for 
   when it runs, so a late or repeated message sends the current state.
 - **Consumer registry.** `src/sync-out/index.js` lists consumers, each with `name`, `enabled()`,
   `wants(row)` and `send(row)`. Eagle is the first. Removing it means deleting
-  `src/sync-out/eagle.js`, one line in the registry and the `syncOut.eagle` settings.
+  `src/sync-out/eagle.js`, one line in the registry, the `syncOut.eagle` settings and their bicep
+  app settings, and the Eagle half of `reconcile-engage.js`.
 - **Eagle writes go through eagle-api's HTTP API.** DEMI signs in as the Keycloak client
   `demi-sync-out`. Nothing writes Eagle Mongo directly.
 - **Ownership by `sourceSystem`.** A row with `sourceSystem: 'engage'` belongs to ENGAGE. The Eagle
@@ -37,8 +38,8 @@ Engagements flow **ENGAGE → DEMI → Eagle**. DEMI is the source of truth for 
 
 ## Consequences
 
-- A failed Eagle write is retried, then lands in a poison queue that has an alert. A failed ENGAGE
-  push gets an HTTP error that ENGAGE can log.
+- A failed Eagle write is retried, then the worker moves it to a poison queue and logs the line the
+  alert reads. A failed ENGAGE push gets an HTTP error that ENGAGE can log.
 - A second system that needs these rows is one more consumer in the registry.
 - `staff` is a bypass role in eagle-api (`JWT_BYPASS_ROLES` in `api/helpers/auth.js`). The
   `demi-sync-out` secret is therefore broad write access to Eagle and lives only in Key Vault.
