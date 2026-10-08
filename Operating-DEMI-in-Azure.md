@@ -112,11 +112,12 @@ The code is shipped by `azure-deploy-staging-pdf-title.yaml` ([[CI-Deploy-Workfl
 ## Stream document downloads
 
 `GET /api/documents/<id>/download?inline=1` sends the file from DEMI instead of redirecting to the
-object store. The mode is described in [[ADR-011-Public-Read-Surface]]. Three settings control it.
+object store. The mode is described in [[ADR-011-Public-Read-Surface]]. Four settings control it.
 
 | Setting | Where | Effect |
 |---|---|---|
 | `DOWNLOAD_STREAM_MAX_BYTES` | Function app setting, default `33554432` (32 MiB) | Largest file DEMI streams. A larger file gets the `302`. `0` turns streaming off. |
+| `DOWNLOAD_STREAM_MAX_CONCURRENT` | Function app setting, default `8` per instance | Streams one instance serves at once. Above it the signed redirect `302` is sent. `0` means no limit. |
 | `enableHttpStream` | `api/index.js`, `app.setup({ enableHttpStream: true })` | The Functions host passes the response body through instead of buffering it. Ships with the API package. |
 | `buffer-response="false"` | APIM policy on `forward-request` (`apim.bicep`) | APIM passes the body through. Needs a `--foundation` run of `deploy-infra.sh` (see "Deploy infrastructure"). |
 
@@ -125,9 +126,9 @@ inline link then gets the `302` again. The edge keeps cached copies for up to 5 
 `deploy-infra.sh` run puts the setting back, because it writes `appSettings` as a whole collection.
 Change the default in the Bicep parameters, not only on the app.
 
-Pending as of 2026-10-08: `enableHttpStream` and the APIM policy are on `main`; the handler and
-`DOWNLOAD_STREAM_MAX_BYTES` are in eagle-demi PR 560 and the edge route in eagle-edge PR 63, both
-unmerged. Nothing is deployed to prod.
+eagle-demi PR 560 (the handler and `DOWNLOAD_STREAM_MAX_BYTES`, in the build after v0.171.0) and
+eagle-edge PR 63 (the `demi-documents` route) are merged and deployed to test (2026-10-08). Nothing
+is on prod.
 
 ## Restart the API
 
@@ -218,7 +219,7 @@ CI runs the post-deploy check.
 
 ### Verify document streaming
 
-After a deploy that touches the API, APIM or the edge, check a public test document. The id
+After a deploy that touches the API, APIM or the edge, check a public test document. After an edge deploy, wait 10 minutes before the curl check: Front Door edges converge unevenly, and until they do some answer 404 for every document download. The id
 `5887d0df3fa55712b70aaf38` is a public PDF on test.
 
 1. Fetch the file:

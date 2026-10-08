@@ -36,6 +36,8 @@ pattern routes it.
   with `Content-Type`, `Content-Disposition: inline`, `Content-Length`, `Accept-Ranges`,
   `Last-Modified` and an `ETag`.
 
+`Last-Modified` is the later of the object's date and the record's `updatedAt`, because a rename or a visibility change moves the record, not the object, and Front Door revalidates by date alone.
+
 Stream mode applies to the inline types above, up to `DOWNLOAD_STREAM_MAX_BYTES` (32 MiB by
 default). A larger file, another type, a stat or read failure on the store, or a limit of 0 gets
 the redirect `302`, never JSON. Without `inline=1` the file downloads as an attachment.
