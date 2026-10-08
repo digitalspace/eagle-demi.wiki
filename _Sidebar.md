@@ -18,6 +18,7 @@
 - [Attribute-Level Access](Attribute-Level-Access) — field-visibility levels, catalog
 - [Sync Architecture](Sync-Architecture) — how records get in
 - [Eagle Mirror Reference](Eagle-Mirror-Reference) — mirrored kinds, refusals, drift classes
+- [ENGAGE Rows Reference](ENGAGE-Rows-Reference) — ENGAGE-owned comment periods, reconcile
 - [Public-Read Backfill](Public-Read-Backfill) — filling and repairing the mirror containers
 - [Short Links](Short-Links) — `/s/{code}` redirect and `/api/links`
 - [Recent Uploads](Recent-Uploads) — `/api/documents/recent-uploads`, eagle-public homepage panel
@@ -63,6 +64,7 @@
 - [011: Public Read Surface](ADR-011-Public-Read-Surface)
 - [012: Public Config Surface](ADR-012-Public-Config-Surface)
 - [013: Stored Project Summaries](ADR-013-Stored-Project-Summaries) — proposed
+- [014: Sync-out to Eagle](ADR-014-Sync-Out)
 
 ### History
 

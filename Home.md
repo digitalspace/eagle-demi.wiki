@@ -9,8 +9,9 @@ documents, chunks and administrative boundaries. It holds a merged model across 
 (Flex Consumption), Cosmos DB for NoSQL and Azure AI Search, all private-endpoint only.
 
 Track project ids are the master project ids — see [[Identity-Model]]. eagle-api pushes every
-record it writes into DEMI, and nothing writes back into Eagle's MongoDB — see
-[[Sync-Architecture]].
+record it writes into DEMI, and ENGAGE pushes its engagements into DEMI. Nothing in DEMI writes
+Eagle's MongoDB; DEMI's sync-out writes the ENGAGE comment periods into Eagle through eagle-api's
+HTTP API — see [[Sync-Architecture]] and [[ADR-014-Sync-Out]].
 
 ## Environments
 
@@ -63,6 +64,7 @@ with its own database, which other EPIC frontends consume.
 | [[Identity-Model]] | Which id means what, across Track, Eagle and DEMI |
 | [[Sync-Architecture]] | How records get into DEMI, and what happens on delete |
 | [[Eagle-Mirror-Reference]] | Mirrored kinds, refusal codes, parked retry, drift classes, stored report, migration re-push rule |
+| [[ENGAGE-Rows-Reference]] | ENGAGE-owned comment periods: field ownership, join rules, tombstones, `reconcile-engage` report, sync-out settings |
 | [[Public-Read-Backfill]] | Filling and repairing the comment period, comment, notification and list containers |
 | [[Connecting-an-Application-to-DEMI]] | How another application gets a credential |
 | [[Recent-Uploads]] | `GET /api/documents/recent-uploads` — the eagle-public homepage panel |
@@ -95,6 +97,7 @@ Each ADR page owns its own status detail.
 | [[ADR-011-Public-Read-Surface]] | Accepted |
 | [[ADR-012-Public-Config-Surface]] | Accepted |
 | [[ADR-013-Stored-Project-Summaries]] | Proposed |
+| [[ADR-014-Sync-Out]] | Accepted |
 
 ## History
 

@@ -10,8 +10,9 @@ page is procedure only.
 
 | You are | Use |
 |---|---|
-| An application that can hold a Keycloak client (eagle-api, Track, Submit, ENGAGE…) | **A Keycloak service account.** This is the standard |
+| An application that can hold a Keycloak client (Track, Submit…) | **A Keycloak service account.** This is the standard |
 | A machine that genuinely cannot hold a Keycloak client (the extraction host) | A registry API key |
+| ENGAGE, pushing engagements | An APIM subscription; see [Pushing engagements from ENGAGE](#pushing-engagements-from-engage) |
 | A person | Your own IDIR login. Nothing on this page applies |
 
 If you are reaching for a registry key because obtaining a CSS client is slower, ask for the client
@@ -95,6 +96,66 @@ where you have no working credential.
 Revocation is **immediate on the instance that processed it and takes up to 60 seconds elsewhere**,
 because verified lookups are cached. If a key is believed compromised, revoke it and treat that
 minute as real.
+
+## Pushing engagements from ENGAGE
+
+ENGAGE reaches DEMI through API Management, not Keycloak. `azure/modules/apim.bicep` creates one
+subscription per machine consumer, `eagle-api` and `engage`, so each key rotates or revokes alone.
+APIM asserts the caller as the registry principal `apim:engage`. The route is behind
+`authMiddleware`, `requireWrite` and `requireEngageWriter`, which admits only:
+
+- a registry identity whose id is in `DEMI_ENGAGE_PRINCIPALS` (default `apim:engage`; set but empty
+  refuses everyone);
+- that holds `demi-service-write`;
+- with no project scope.
+
+The registry row `apim:engage` therefore holds `demi-service-write` and carries no project scope. eagle-api's
+principal gets 403 on this route, and `apim:engage` gets 403 on `/api/eagle/*`.
+
+`PUT /api/engage/engagements/{engagementId}`:
+
+```json
+{
+  "pushedAt": "2026-10-08T17:00:00Z",
+  "engagement": {
+    "id": 42, "projectId": "588511d0aaecd9001b825604", "trackingId": null,
+    "name": "...", "description": "...", "status": 2,
+    "start": "2026-10-10 07:00:00", "end": "2026-11-10 07:00:00",
+    "metURL": "...", "metURLAdmin": "...", "bannerUrl": "...",
+    "isPublished": true, "isDeleted": false
+  }
+}
+```
+
+`engagement.id` must equal `engagementId` in the path. `projectId` is the Eagle id of the parent
+project. `status` is ENGAGE's `status_id`. `start` and `end` are ISO 8601 or
+`YYYY-MM-DD HH:MM:SS`; a time with no zone is read as UTC, and any other text is refused. `metURL`
+is required unless the engagement is unpublished or deleted.
+`trackingId` is the Eagle comment period the engagement already has, if any;
+the first push adopts that row. `pushedAt` is an ISO 8601 time, not the millisecond number the Eagle
+push uses. A push older than the stored `engagePushedAt` is refused; an equal one writes again.
+Field storage and ownership: [[ENGAGE-Rows-Reference]].
+
+| Status | `code` | Meaning |
+|---|---|---|
+| 200 | | An existing row was updated. |
+| 201 | | A row was created. |
+| 400 | `ENGAGEMENT_ID_MISMATCH`, `PUSHED_AT_INVALID`, `TRACKING_ID_INVALID`, `PUSHED_DATES_INVALID`, `METURL_REQUIRED` | The body is wrong. Retrying does not help. |
+| 403 | | The caller is not in `DEMI_ENGAGE_PRINCIPALS`. |
+| 404 | `PARENT_NOT_FOUND`, `PARENT_REF_INVALID` | The parent is in neither `projects` nor `notifications`. Retry only for `PARENT_NOT_FOUND`. |
+| 409 | `STALE_PUSH` | A newer push already landed. The body carries `id` and `engagePushedAt`. The only 409: treat it as already current. |
+| 422 | `TRACKING_ID_CLAIMED` | Another engagement owns that Eagle period. |
+| 422 | `PARENT_KIND_UNSUPPORTED` | The parent is a project notification. Send that engagement to Eagle directly. |
+| 500 | `DUPLICATE_ID` | The engagement is stored in more than one row. Nothing was written. |
+| 500 | | The row is stored and queued; the comments under it were not all re-derived. Or the write failed. |
+| 503 | | The row changed while the push retried. Push it again. |
+
+A 200 or 201 body is `{ id, engagementId, eagleId, engagePushedAt, queued }`. `eagleId` is null until
+sync-out creates the Eagle period. `queued` names the consumers the row was queued for; it is empty
+when none is enabled or the enqueue failed ([[Sync-Architecture]]).
+
+To rotate the key, read the subscription's keys with `az apim subscription list-keys`, give ENGAGE the
+second key, then regenerate the first. The key lives in ENGAGE's secret store, never in a repo.
 
 ## Reading the public config (no credential)
 
