@@ -73,12 +73,16 @@ The worker holds no storage credential. It asks the API for permission one docum
 4. Commit. `POST /api/documents/:id/pdf-title/commit` sends the new length and hashes. The API
    re-checks that the stored object is unchanged, hashes the backup itself, and on first titling
    records the original length and sha256 once. It returns an upload link for exactly the leased
-   key, valid 120 seconds, with the headers to send (`Content-Type`, `Content-MD5`, `If-Match`).
-5. The worker sends one PUT. The store keeps the old object whole if the PUT fails.
+   key, valid 120 seconds, with the headers to send (`Content-Type`, `Content-MD5`).
+5. The worker sends one PUT with `Content-Type` and `Content-MD5`. The MD5 is signed into the link,
+   so the store refuses any other bytes. The PUT carries no `If-Match`, because the NRS store
+   answers 412 to it on objects stored years ago, even when the ETag matches.
 6. Report. `PUT /api/documents/:id/pdf-title` ends the lease. Until the upload link has expired, the
-   API answers 409 `put-window-open`. After that the API reads the store and decides: a verified
-   new object is recorded `titled`, the unchanged original releases the lease, anything else is
-   copied back from the backup and set to `needs-review`.
+   API answers 409 `put-window-open`. After that the API reads the store and checks the written
+   object: size, ETag, content type, whole-file sha256, sha256 of the original prefix, and the
+   appended tail. Only an object that passes every check is recorded `titled`. The unchanged
+   original releases the lease. Anything else is copied back from the backup and set to
+   `needs-review`.
 7. The per-document backup is deleted, by version, only when the outcome is final, so after the
    PUT window closes. A row in `needs-review` keeps its backup.
 
