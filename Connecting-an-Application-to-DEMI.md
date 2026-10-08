@@ -128,8 +128,9 @@ principal gets 403 on this route, and `apim:engage` gets 403 on `/api/eagle/*`.
 ```
 
 `engagement.id` must equal `engagementId` in the path. `projectId` is the Eagle id of the parent
-project. `status` is ENGAGE's `status_id`. `start` and `end` are UTC; text with no zone is read as
-UTC. `metURL` is required unless the engagement is unpublished or deleted.
+project. `status` is ENGAGE's `status_id`. `start` and `end` are ISO 8601 or
+`YYYY-MM-DD HH:MM:SS`; a time with no zone is read as UTC, and any other text is refused. `metURL`
+is required unless the engagement is unpublished or deleted.
 `trackingId` is the Eagle comment period the engagement already has, if any;
 the first push adopts that row. `pushedAt` is an ISO 8601 time, not the millisecond number the Eagle
 push uses. A push older than the stored `engagePushedAt` is refused; an equal one writes again.

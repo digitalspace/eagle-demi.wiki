@@ -26,7 +26,8 @@ Rules that follow:
   when the stored `read` holds `public`. A notification parent is refused with
   `PARENT_KIND_UNSUPPORTED`; those engagements go to Eagle from ENGAGE directly.
 - `start` and `end` arrive as `YYYY-MM-DD HH:MM:SS` with no zone. DEMI reads them as UTC and stores
-  `dateStarted` and `dateCompleted` as ISO 8601 with `Z`.
+  `dateStarted` and `dateCompleted` as ISO 8601 with `Z`. ISO 8601 is also taken, a time with no
+  zone read as UTC. Any other text is refused with `PUSHED_DATES_INVALID`.
 - Each source orders its own pushes. ENGAGE pushes are compared on `engagePushedAt` and Eagle
   pushes on `eaglePushedAt`, so one source's clock never refuses the other's push.
 - Every ENGAGE write adds 1 to `syncVersion`, even when no field changed. Sync-out compares it with
@@ -58,7 +59,9 @@ An Eagle push (`PUT /api/eagle/commentperiods/{eagleId}`) writes to the first of
 
 This is the id miss case: the echo of a period that sync-out has just created can reach DEMI before
 sync-out stores the created period's `eagleId`. Join 3 ties the echo to the ENGAGE row. A row that already has
-another `eagleId` is never taken. With no match, the Eagle push creates an ordinary Eagle row.
+another `eagleId` is never taken. With no match, the Eagle push creates an ordinary Eagle row,
+except a delete: a delete for a period DEMI holds no row for writes nothing and answers 200 with
+`action: 'ignored'`.
 
 Join 2 across partitions covers a project move: the row sits under the new project while Eagle still
 files the period under the old one. The Eagle-owned fields are written where the row is.
@@ -67,6 +70,8 @@ A delete of an Eagle id that the row no longer names changes nothing. It is the 
 removing the old period after a project move, and must not tie the row back to it.
 
 A comment push whose period is stored as `engage-<engagementId>` finds the period by its `eagleId`.
+Only an ENGAGE-owned row that a system read can see is taken this way, so a sealed or read-less
+period still refuses its comments with 404. An `eagleId` stored on two period rows is a 500.
 
 ## Deletes
 
@@ -94,7 +99,8 @@ rows checked against Eagle.
 
 | Report field | Meaning |
 |---|---|
-| `neverSynced` | A live row with no `eagleId`. |
+| `neverSynced` | A live row with no `eagleId`, other than the `skipped` ones. |
+| `skipped` | A live row with no `eagleId` that sync-out will not create in Eagle: it has no `metURL`, or sync-out recorded `skipped` at its current `syncVersion`. |
 | `missingInEagle` | The row has an `eagleId` and Eagle holds no such period. |
 | `drift` | Eagle's copy differs in `dateStarted`, `dateCompleted` (compared to the minute), `isPublished` or `metURL`; or the row is deleted and Eagle still holds the period (`isDeleted`). |
 | `duplicates` | An Eagle project with more than one period on the same `metURL`. |
@@ -104,9 +110,10 @@ rows checked against Eagle.
 | `warnings` | Checks that could not run, such as an unset setting or an HTTP error. |
 
 `--repair` clears the row's sent version and queues the `neverSynced`, `missingInEagle` and `drift`
-rows again, so DEMI's copy wins. It queues nothing when `SYNC_OUT_EAGLE_ENABLED` is not `true`. The
-script never writes to Eagle itself. `conflicts`, `engageMissingInDemi` and `duplicates` are report
-only.
+rows again, so DEMI's copy wins. Its messages carry `repair: true`, so the worker never drops one as
+an already-failed redelivery. It queues nothing when `SYNC_OUT_EAGLE_ENABLED` is not `true`. The
+script never writes to Eagle itself. `skipped`, `conflicts`, `engageMissingInDemi` and `duplicates`
+are report only.
 
 ENGAGE's public list shows published engagements only and leaves out internal ones, so a DEMI row
 missing from it is not checked. Metadata reads that fail are one warning per HTTP status, listing

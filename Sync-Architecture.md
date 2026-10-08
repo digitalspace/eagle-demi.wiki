@@ -84,16 +84,22 @@ reconcile: [[ENGAGE-Rows-Reference]]. The request: [[Connecting-an-Application-t
   logged as an error. A `metURL` match that DEMI already holds as an Eagle-owned row is not adopted:
   the row is recorded `conflict` with the `candidateEagleId`, and `reconcile-engage` reports it.
 - **Project move.** The consumer records the Eagle project it sent under in
-  `syncOut.eagle.projectId`. When the row's `eagleProjectId` differs, it deletes the Eagle period and
-  creates one under the new project, because eagle-api's `PUT` keeps a period's project.
+  `syncOut.eagle.projectId`; before the first send it reads the project from the Eagle copy in
+  `sources.eagle`. When the row's `eagleProjectId` differs, it deletes the Eagle period and creates
+  one under the new project, because eagle-api's `PUT` keeps a period's project.
 - **Idempotency.** `syncVersion` is the row's version; every ENGAGE write raises it. After a send the
   worker records the version it sent as `syncOut.eagle.sentVersion`, and a message for a row already
   sent at that version or later is skipped. If the row's version rose during the send, the worker
   queues a resend that skips this check. `sentVersion` never moves back.
 - **Retry.** A failed send is queued again with a visibility timeout of 30 s, doubled for each
   attempt. Attempts per message are host.json's `maxDequeueCount` (3). The last attempt does not
-  throw: it records `failed` on the row, moves the message to `<queue>-poison` itself, then logs
-  `[sync-out] job failed` once. The alert `demi-sync-out-failed-<env>` fires on that line. A failed
+  throw, whether it failed in the send or before it, such as an unreadable message or a failed row
+  read: it records `failed` on the row, moves the message to `<queue>-poison` itself, then logs
+  `[sync-out] job failed` once. The alert `demi-sync-out-failed-<env>` fires on that line. When a
+  newer send is already recorded, or another delivery holds a live create claim, the last attempt
+  records nothing and logs a warning instead, since that other send settles the row. The host
+  redelivering a last attempt that already failed at the same version is dropped with a warning,
+  unless the message is a resend or a `--repair` message. A failed
   enqueue at ingest is logged and the push still succeeds; `reconcile-engage.js --repair` queues the
   row again.
 - **Echo.** eagle-api pushes the period back through `PUT /api/eagle/commentperiods/{eagleId}`. The
