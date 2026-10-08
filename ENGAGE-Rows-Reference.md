@@ -15,7 +15,7 @@ It is written by `PUT /api/engage/engagements/{engagementId}`
 |---|---|
 | ENGAGE | `projectId`, `engagementId`, `eagleProjectId`, `isMet`, `metURL`, `metURLAdmin`, `metBannerImageUrl`, `informationLabel`, `instructions`, `dateStarted`, `dateCompleted`, `dateAdded` (set once, on create), `isDeleted`, `isPublished`, `read`, `sources.engage`, `engagePushedAt`, `syncVersion`, `movedFromProjectId` |
 | Eagle | `eagleId` (after the first Eagle push), `sources.eagle`, `eaglePushedAt`, and the staff fields the Eagle mirror copies (`staffFields` in `comment-period.js`), except `metURLAdmin` |
-| Sync-out | `syncOut` (per consumer: `sentVersion`, `sentAt`, `status`, `error`, `projectId` sent under, `failedVersion` after a failure, `candidateEagleId` on a conflict, and a short-lived create claim), and `eagleId` once the consumer creates the Eagle period |
+| Sync-out | `syncOut` (per consumer: `sentVersion`, `sentAt`, `status`, `error`, `projectId` sent under, `failedVersion` after a failure, `candidateEagleId` on a conflict, `droppedIds`: the last 20 old Eagle ids a project move deleted, and a short-lived create claim), and `eagleId` once the consumer creates the Eagle period |
 
 Rules that follow:
 
@@ -60,8 +60,10 @@ An Eagle push (`PUT /api/eagle/commentperiods/{eagleId}`) writes to the first of
 This is the id miss case: the echo of a period that sync-out has just created can reach DEMI before
 sync-out stores the created period's `eagleId`. Join 3 ties the echo to the ENGAGE row. A row that already has
 another `eagleId` is never taken. With no match, the Eagle push creates an ordinary Eagle row,
-except a delete: a delete for a period DEMI holds no row for writes nothing and answers 200 with
-`action: 'ignored'`.
+except a delete: a delete for a period DEMI holds no row for writes a staff-only tombstone and
+answers 200. It writes nothing, and answers 200 with `action: 'ignored'`, only when an ENGAGE row
+lists that Eagle id in `syncOut.eagle.droppedIds`. Sync-out's project-move path adds the old Eagle id
+there before it sends the `DELETE`, so the echo of that delete is ignored.
 
 Join 2 across partitions covers a project move: the row sits under the new project while Eagle still
 files the period under the old one. The Eagle-owned fields are written where the row is.
