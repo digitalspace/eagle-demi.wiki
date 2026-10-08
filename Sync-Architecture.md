@@ -9,13 +9,16 @@ page is right.
 not a poller; both were considered and rejected below.
 
 ```
-Track  ──(static file, no live feed)──▶ DEMI Cosmos ──(indexers, PT5M)──▶ Azure AI Search
-Eagle  ──(push on write)─────────────▶      ▲
-                                            └── seed / --reconcile, run by hand
+Track   ──(static file, no live feed)──▶ DEMI Cosmos ──(indexers, PT5M)──▶ Azure AI Search
+Eagle   ──(push on write)─────────────▶      ▲   │
+ENGAGE  ──(push on write)─────────────▶      │   └──(sync-out queue)──▶ eagle-api HTTP API
+                                             └── seed / --reconcile, run by hand
 ```
 
-Nothing writes back into Eagle Mongo. Eagle's MongoDB is being retired; until then its projects and
-document metadata are mirrored into DEMI Cosmos, and indexing runs against Cosmos.
+Nothing in DEMI writes Eagle Mongo. DEMI writes ENGAGE-owned comment periods into Eagle only
+through eagle-api's HTTP API ([sync-out](#sync-out-from-engage-to-eagle)). Eagle's MongoDB is being retired;
+until then its projects and document metadata are mirrored into DEMI Cosmos, and indexing runs
+against Cosmos.
 
 ## The push
 
@@ -58,6 +61,57 @@ The merge reads every `legislation_YYYY` key on the pushed project, so a new Act
 
 Other mirrored kinds, refusal codes, the parked retry and the migration re-push rule:
 [[Eagle-Mirror-Reference]].
+
+## Sync-out from ENGAGE to Eagle
+
+ENGAGE pushes each engagement to `PUT /api/engage/engagements/{engagementId}`. DEMI stores it as a
+comment period it owns (`sourceSystem: 'engage'`) and queues the row for every enabled consumer. The
+Eagle consumer writes the period into eagle-api. Why: [[ADR-014-Sync-Out]]. Fields, join rules and
+reconcile: [[ENGAGE-Rows-Reference]]. The request: [[Connecting-an-Application-to-DEMI]].
+
+- **Queue.** A Storage queue named by `SYNC_OUT_QUEUE`, with a `<queue>-poison` queue beside it. A
+  message carries the consumer name, the row id, the project id and the attempt number, never row
+  data. Empty `SYNC_OUT_QUEUE` registers no worker and queues nothing.
+- **Worker.** The `syncOutWorker` storage queue trigger (`api/index.js`) calls `src/sync-out`. It
+  re-reads the row, so the newest state is sent whatever the message order.
+- **Consumer.** `src/sync-out/eagle.js` signs in to Keycloak as `demi-sync-out` with client
+  credentials and calls eagle-api: `PUT /commentperiod/{id}` when the row has an `eagleId`;
+  otherwise it looks for a period under the project with the same `metURL` and updates it, or
+  creates one with `POST /commentperiod`. It stores the created period's `eagleId` on the row. A deleted row
+  sends `DELETE`. A claim written to the row before the `POST` stops two deliveries from both
+  creating the period.
+- **Idempotency.** `engagePushedAt` is the row's version. After a send the worker records it as
+  `syncOut.eagle.sentVersion`, and a message for a row already sent at that version or later is
+  skipped.
+- **Retry.** A failed send is queued again with a visibility timeout of 30 s, doubled for each
+  attempt. The last attempt (`SYNC_OUT_MAX_ATTEMPTS`, default 3) throws, so the message reaches the
+  poison queue, and logs `[sync-out] job failed`. The alert `demi-sync-out-failed-<env>` fires on
+  that line. A failed enqueue at ingest is logged and the push still succeeds;
+  `reconcile-engage.js --repair` queues the row again.
+- **Echo.** eagle-api pushes the period back through `PUT /api/eagle/commentperiods/{eagleId}`. The
+  mirror writes only the Eagle-owned fields onto an ENGAGE-owned row and queues nothing.
+- **Flags.** `SYNC_OUT_QUEUE` turns the queue on. `SYNC_OUT_EAGLE_ENABLED=true` turns the Eagle
+  consumer on; the queue can run with it off. All settings: [[ENGAGE-Rows-Reference#settings]].
+
+### Cutover order
+
+Never two systems send periods to Eagle at once. A gap of a few minutes with none is acceptable.
+
+1. Deploy DEMI with the queue on and `SYNC_OUT_EAGLE_ENABLED=false`.
+2. ENGAGE pushes to both Eagle and DEMI. A backfill pushes every engagement that has a project;
+   rows adopt their Eagle period through `trackingId`.
+3. Run `reconcile-engage.js` until it reports no drift against Eagle. The consumer is still off.
+4. Outside ENGAGE's scheduled publish and close-out jobs: switch ENGAGE to DEMI only, set
+   `SYNC_OUT_EAGLE_ENABLED=true`, then run `reconcile-engage.js --repair` once.
+
+Test is cut over before prod.
+
+### Rollback
+
+1. Set `SYNC_OUT_EAGLE_ENABLED=false`.
+2. Run the ENGAGE backfill job so each engagement carries its current Eagle period id as
+   `trackingId`.
+3. Switch ENGAGE back to pushing to Eagle.
 
 ## Why not a change-stream worker
 
@@ -166,4 +220,6 @@ regenerable from public endpoints plus two checked-in files. `chunks` is not —
 - [[Eagle-Mirror-Reference]] — mirrored kinds, refusals, drift classes, migration re-push rule
 - [[Architecture]] — containers, the merge, the ACL model
 - [[Public-Read-Backfill]] — filling the four containers, and the `misfiledParent` repair
-- [[ADR-002-Async-Processing-MongoDB-Queue]] — why there is no queue
+- [[ADR-014-Sync-Out]] — why ENGAGE flows through DEMI to Eagle
+- [[ENGAGE-Rows-Reference]] — ENGAGE-owned rows: fields, joins, reconcile
+- [[ADR-002-Async-Processing-MongoDB-Queue]] — the superseded Mongo queue design

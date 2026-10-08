@@ -152,6 +152,13 @@ second email when the rescheduled date passes.
 Wire contract, request/response shapes and the credential this push authenticates with:
 [[Connecting-an-Application-to-DEMI]].
 
+## ENGAGE-owned comment periods
+
+A comment period with `sourceSystem: 'engage'` is written by the ENGAGE ingest, not by this mirror.
+An Eagle push to such a row writes only the Eagle-owned fields, and `reconcile-eagle.js` leaves the
+row out of its diff. Fields, join rules, tombstones and the `reconcile-engage` report:
+[[ENGAGE-Rows-Reference]].
+
 ## Refusal codes
 
 A child push whose parent is not admitted gets a 404 with body `{ error, code }`. The `code` tells

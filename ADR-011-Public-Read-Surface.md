@@ -52,10 +52,11 @@ runs links out to ENGAGE, and any other open period shows "Comments are not acce
 The one POST the site sends is the gate password check, to DEMI `/gate`. eagle-api keeps the push, so
 the mirror containers still follow it.
 
-**A model DEMI is missing reaches it through eagle-api's push, never a direct write from ENGAGE or
-any other source.** eagle-api is the one writer of Eagle Mongo and the one pusher into DEMI; a
-second writer into the mirror containers would let DEMI and Eagle disagree with no way to tell which
-is right.
+**A model DEMI is missing reaches it through eagle-api's push.** eagle-api is the one writer of
+Eagle Mongo and the one pusher of Eagle records into DEMI; a second writer of those records would
+let DEMI and Eagle disagree with no way to tell which is right. The exception is ENGAGE
+engagements: DEMI owns those rows and writes them into Eagle through eagle-api's HTTP API
+([[ADR-014-Sync-Out]]).
 
 **`/api/config` stayed on eagle-api and was the kill switch.** Moving configuration itself onto
 DEMI was considered and set aside: it would make the switch that turns DEMI reads off depend on the

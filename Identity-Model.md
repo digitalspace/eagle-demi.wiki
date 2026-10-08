@@ -77,6 +77,17 @@ The general rule: **one field per id-space, never one derived from the other.** 
 carries `id` (DEMI/Track), `trackProjectId`, `legacyEagleId` and `_id` (Eagle), and each has exactly
 one meaning. `trackProjectId` is null — never the DEMI id — on a row whose id starts with `eagle-`.
 
+## Machine callers
+
+| Principal | Direction | Credential | Grants |
+|---|---|---|---|
+| `apim:eagle-api` | eagle-api → DEMI | APIM subscription `eagle-api` | `demi-service-write`, no project scope; the Eagle mirror |
+| `apim:engage` | ENGAGE → DEMI | APIM subscription `engage` | `demi-service-write`, no project scope; the ENGAGE ingest only |
+| `demi-sync-out` | DEMI → eagle-api | Keycloak client in realm `eao-epic`, client credentials | Realm role `staff` in eagle-api; secret in Key Vault as `eagle-sync-out-client-secret` |
+
+Each DEMI route family admits only its own principal. Registry rows and the ingest contract:
+[[Connecting-an-Application-to-DEMI]]. Why DEMI writes to eagle-api: [[ADR-014-Sync-Out]].
+
 ## The gap
 
 **`trackProjectId` is empty in Eagle.** The field exists on Eagle's `Project` model as
@@ -86,7 +97,8 @@ middleware that 301-redirects an ObjectId path segment to it
 **0 of 200 sampled projects, in both test and prod.**
 
 So the Eagle↔Track mapping exists only inside DEMI (via `track.epic_guid`) and inside Track itself.
-**By decision, DEMI keeps that mapping and nothing writes back into Eagle Mongo** — which leaves
+**By decision, DEMI keeps that mapping and writes nothing into Eagle Mongo.** Sync-out sends comment
+periods to eagle-api's HTTP API and carries no `trackProjectId` ([[ADR-014-Sync-Out]]). That leaves
 eagle-api's redirect middleware dormant. That is the intended state, not an oversight.
 
 ## The other gap
