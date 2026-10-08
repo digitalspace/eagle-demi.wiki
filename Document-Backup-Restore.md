@@ -8,9 +8,10 @@ Measured 2026-10-06, test only. The revert tool has not written to any bucket. I
 writes are covered by unit tests with fake stores only. The drill passed on test: 20 of 20 copies
 matched. Any command marked "not yet run as written" has not been run on a real environment.
 
-The object store honours the two headers the tool relies on. `If-Match` returns 412 on a mismatch,
-also as an unsigned header on a presigned PUT, and a wrong `Content-MD5` returns 400
-`InvalidDigest`. Both were tested against the test bucket on 2026-10-05.
+The object store honours the `Content-MD5` header the tool relies on: a wrong value returns 400
+`InvalidDigest`, tested against the test bucket on 2026-10-05. The tool does not send `If-Match`,
+because the NRS store answers 412 to it on objects stored years ago, even when the ETag matches.
+Each write is verified afterwards by reading the object back.
 
 ## Revert documents to the backup
 
@@ -101,8 +102,9 @@ mode also takes `--max N`, `--concurrency N` (default 8), `--container` and `--r
 
    1. Downloads the rehydrated blob and checks its size, MD5 and sha256 against the manifest.
    2. Re-reads the documents and skips the row if one has been leased since the plan.
-   3. Sends a signed PUT with `If-Match` set to the ETag seen at plan time and a `Content-MD5`
-      header. If the object changed since the plan, the row is reported as `changed` and skipped.
+   3. Reads the object's ETag just before the write. If it differs from the ETag seen at plan
+      time, the row is reported as `changed` and skipped. Otherwise it sends a signed PUT with a
+      `Content-MD5` header and no `If-Match`, because the store rejects `If-Match` on older objects.
    4. Reads the whole object back and checks size, MD5 and sha256. A mismatch is
       `failed: read-back-mismatch` and the record is left alone.
    5. Updates each stale record: `pdfTitle.status` is `restored`, `reason` is `archive-restore`,
