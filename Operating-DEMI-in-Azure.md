@@ -109,6 +109,26 @@ The worker is the Function app `demi-pdf-title-<env>`: Python 3.11 on Flex Consu
 
 The code is shipped by `azure-deploy-staging-pdf-title.yaml` ([[CI-Deploy-Workflows]]).
 
+## Stream document downloads
+
+`GET /api/documents/<id>/download?inline=1` sends the file from DEMI instead of redirecting to the
+object store. The mode is described in [[ADR-011-Public-Read-Surface]]. Three settings control it.
+
+| Setting | Where | Effect |
+|---|---|---|
+| `DOWNLOAD_STREAM_MAX_BYTES` | Function app setting, default `33554432` (32 MiB) | Largest file DEMI streams. A larger file gets the `302`. `0` turns streaming off. |
+| `enableHttpStream` | `api/index.js`, `app.setup({ enableHttpStream: true })` | The Functions host passes the response body through instead of buffering it. Ships with the API package. |
+| `buffer-response="false"` | APIM policy on `forward-request` (`apim.bicep`) | APIM passes the body through. Needs a `--foundation` run of `deploy-infra.sh` (see "Deploy infrastructure"). |
+
+To turn streaming off without a deploy, set `DOWNLOAD_STREAM_MAX_BYTES=0` on the Function app. Every
+inline link then gets the `302` again. The edge keeps cached copies for up to 5 minutes. The next
+`deploy-infra.sh` run puts the setting back, because it writes `appSettings` as a whole collection.
+Change the default in the Bicep parameters, not only on the app.
+
+Pending as of 2026-10-08: `enableHttpStream` and the APIM policy are on `main`; the handler and
+`DOWNLOAD_STREAM_MAX_BYTES` are in eagle-demi PR 560 and the edge route in eagle-edge PR 63, both
+unmerged. Nothing is deployed to prod.
+
 ## Restart the API
 
 1. `az functionapp restart` does not recycle the Node worker. Use `stop`, then `start`.
@@ -195,6 +215,49 @@ CI runs the post-deploy check.
   hostname, not `$web`. The security headers come from the AFD rule set, so the origin fails them.
 - `/api/config` returning 200 proves nothing about a build — every build answers it.
   `/api/search/summary` tells builds apart: **404** before the summariser, **401** once it exists.
+
+### Verify document streaming
+
+After a deploy that touches the API, APIM or the edge, check a public test document. The id
+`5887d0df3fa55712b70aaf38` is a public PDF on test.
+
+1. Fetch the file:
+   ```
+   curl -s -o /dev/null -D - "https://test.projects.eao.gov.bc.ca/demi-search/documents/5887d0df3fa55712b70aaf38/download?inline=1"
+   ```
+   Expect `200`, `Content-Type: application/pdf`, a `Content-Length`, a `Last-Modified` and
+   `Cache-Control: public, max-age=300`. A `302` means the file is over the limit, the setting is `0`,
+   or the store could not be read.
+2. Fetch a range:
+   ```
+   curl -s -o /dev/null -D - -H "Range: bytes=0-1023" "https://test.projects.eao.gov.bc.ca/demi-search/documents/5887d0df3fa55712b70aaf38/download?inline=1"
+   ```
+   Expect `206` and `Content-Range: bytes 0-1023/<size>`.
+3. A second identical request through Front Door shows `X-Cache: TCP_HIT` once the edge route is
+   deployed.
+
+### Count views and egress
+
+In the Front Door log workspace, `AzureDiagnostics` holds one row per request:
+
+```
+AzureDiagnostics
+| where Category == "FrontDoorAccessLog"
+| where requestUri_s has "/demi-search/documents/" and requestUri_s has "inline=1"
+| summarize requests = count(), bytes = sum(tolong(responseBodyBytes_s)) by bin(TimeGenerated, 1d), cacheStatus_s
+```
+
+`cacheStatus_s` separates edge hits from requests that reached DEMI. A hit never reaches DEMI, so
+the `document.download` analytics event undercounts views by the hit share.
+
+### Cost of streamed downloads
+
+Front Door Standard charges $0.083/GB to the client and $0.02/GB from the origin to the edge.
+Measured 2026-10-08 on prod: public documents average 2.78 MB (p95 9.7 MB), and 1.16% are over
+32 MiB. Human-like traffic is about 6,000 download requests a day, about 17 GB a day, so about
+$55 a month before cache hits. Scrapers that get past the edge rules can add 50 GB on a burst day.
+Rerun the log query above for the actual volume before any prod change. Prices are from the Azure
+pricing page; the Canada zone is assumed to be Zone 1.
 
 ## Data plane access and day-two tasks
 

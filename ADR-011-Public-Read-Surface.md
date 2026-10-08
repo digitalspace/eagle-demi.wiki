@@ -21,12 +21,32 @@ answer for that dataset therefore has no eagle-api fallback either.
 Two more routes complete the public surface. `POST /demi-search/gate` (DEMI `POST /api/gate`) checks
 the access gate password: 204 on match, 401 on mismatch, 503 when no password is configured. The
 password comes from Key Vault secret `access-gate-password`, set by `scripts/deploy-infra.sh test`
-from the OpenShift secret `demi-app-secrets`; nobody writes the value by hand. `GET
-/demi-search/documents/<id>/download?redirect=1` serves document download through DEMI, routed by
-eao-nginx v2.7.37 and the eagle-edge `/demi-search/documents/*` pattern.
-With `inline=1` (DEMI v0.133.0), pdf, png, jpeg, gif and webp are signed with `Content-Disposition: inline`
-and their real content type, so they open in the browser; every other type still downloads. Without
-it the file downloads as an attachment. eagle-public view links send `inline=1`; download actions do not.
+from the OpenShift secret `demi-app-secrets`; nobody writes the value by hand.
+
+`GET /demi-search/documents/<id>/download` (DEMI `GET /api/documents/<id>/download`) has three
+modes. All three run the same visibility check first. The eagle-edge `/demi-search/documents/*`
+pattern routes it.
+
+- **JSON** (no query): the signed object store URL in a JSON body.
+- **Redirect** (`redirect=1`, or an `Accept` starting `text/html`): `302` to the signed URL. With
+  `inline=1` as well, pdf, png, jpeg, gif and webp are signed with `Content-Disposition: inline`
+  and their real content type; every other type downloads.
+- **Stream** (`inline=1` without `redirect=1`): DEMI sends the file itself, so the address bar keeps
+  the DEMI host and the link does not expire. It answers `200`, a single-range `206`, `304` or `416`
+  with `Content-Type`, `Content-Disposition: inline`, `Content-Length`, `Accept-Ranges`,
+  `Last-Modified` and an `ETag`.
+
+Stream mode applies to the inline types above, up to `DOWNLOAD_STREAM_MAX_BYTES` (32 MiB by
+default). A larger file, another type, a stat or read failure on the store, or a limit of 0 gets
+the redirect `302`, never JSON. Without `inline=1` the file downloads as an attachment.
+
+Cache headers follow from who asked. An anonymous stream answer says `public, max-age=300`. A
+credentialed one says `private, no-store`. Every other answer on the route, including the `302`
+and every error, says `no-store`, because Front Door keeps an answer with no `Cache-Control` for
+one to three days. After an unpublish a cached copy can still be served for up to five minutes at
+the edge and five more in a browser that already holds it. The edge route is described in
+`Front-Door-Per-App-Split` in the eagle-dev-guides wiki. The setting and its checks are in
+[[Operating-DEMI-in-Azure]].
 
 Since eagle-public `v3.0.0-beta.30` the `react` line reads nothing from eagle-api at runtime except
 `/api/usage/events`, which is the analytics ingest path, not an eagle-api route.
