@@ -11,7 +11,7 @@ finds a matching backup blob.
 
 ## Status
 
-Measured 2026-10-06 and 2026-10-07, test and prod.
+Measured 2026-10-06 to 2026-10-08, test and prod.
 
 | Step | State |
 |---|---|
@@ -25,8 +25,9 @@ Measured 2026-10-06 and 2026-10-07, test and prod.
 | Account deployed on prod (`rg-demi-prod`) | Done 2026-10-07 22:15 UTC as `eagle-document-backup-prod` with `grantWriter=true`: Standard_GRS, shared key off, public access disabled, three containers, lock, private endpoint `eagle-backup-pe-prod` |
 | Full copy of the prod bucket | Done 2026-10-07 from tag v0.164.0. Bucket 96,561 objects (335.6 GB), 61,746 rows, 28,393 objects (131.0 GB) excluded; writer `eagle-backup-writer-prod` on `demi-devbox-prod`. Dry run planned 68,168, failed 0. Live copy 22:42 to 23:55 UTC at about 48 MB/s: copied 68,168 (204,587,151,962 bytes), mismatch 0, failed 0, missing in source 0 |
 | Verify on prod | Passed 2026-10-07 23:57 UTC: exit 0, runId `2026-10-07T23-57-15-271Z`, blobs 68,168 equal to the bucket, cosmosKeys 61,746 all backed, gaps 0, manifest sha256 `ea03ba96934d1bd842a5d016fad80b0bfdc404b2e16825a95386cceadcc7325a` |
-| Restore drill on prod | `--sample 10 --live` started 23:57 UTC. The `--check` run is pending until rehydration completes |
-| Grant removal on prod | Pending. Step 7 (detach writer, delete lock, remove the three writer grants, redeploy with `grantWriter=false`) runs after the drill check |
+| Restore drill on prod | `--sample 10 --live` started 2026-10-07 23:57 UTC. `restore-originals.js --check --live` passed 2026-10-08: 10 of 10 matched |
+| Prod backup and write gate | Prod archive backup complete and verified 2026-10-08. The API's backup gate (`BACKUP_ACCOUNT`, `BACKUP_CONTAINER`) is on in prod, so a title write is refused for any document with no backup copy |
+| Grant removal on prod | Done 2026-10-08 (step 7). The `eagle-backup-writer-prod` identity is detached, its three role grants are deleted, and the infra is redeployed with `grantWriter=false`. 0 writer assignments remain |
 
 ## What is backed up and where
 

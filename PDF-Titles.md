@@ -114,8 +114,8 @@ unset, every lease is refused with `backup-unconfigured`.
 
 ## Run the worker on test
 
-The worker is `pdf-title/run.py`. On test it also runs on a schedule as the app `demi-pdf-title-test`
-(see "Where it runs"). Run it by hand for a dry run or a single document set.
+The worker is `pdf-title/run.py`. On test and prod it also runs on a schedule as the app
+`demi-pdf-title-<env>` (see "Where it runs"). Run it by hand for a dry run or a single document set.
 
 1. Install the pinned libraries: `pip install -r pdf-title/requirements.txt`. qpdf comes through
    pikepdf.
@@ -247,4 +247,4 @@ is read from `demi-kv-test` on that box, so no key leaves the vault network.
 | Environment | State |
 |---|---|
 | Test | `demi-pdf-title-test` runs `run.py` on a timer every 10 minutes with `PDF_TITLE_MAX_ROWS` 20 and `PDF_TITLE_LIVE` on. It is defined in bicep ([[Operating-DEMI-in-Azure]]). The full backfill proceeds at 20 documents per tick. |
-| Prod | Not run. It runs only after the prod archive backup exists ([[Document-Backup]]) and with the owner's go. |
+| Prod | `demi-pdf-title-prod` runs `run.py` live (`PDF_TITLE_LIVE` `true`) on a timer every 10 minutes (`0 */10 * * * *`). It sets `PDF_TITLE_MAX_ROWS` 20, `PDF_TITLE_MAX_MINUTES` 5, `PDF_TITLE_CONCURRENCY` 4 and `DEMI_API_URL` `https://demi-api-fc-prod.azurewebsites.net/api`. The prod corpus is about 61,000 documents, so the backfill at 20 documents per tick takes about three weeks. The prod archive backup is complete ([[Document-Backup]]) and the API's backup gate is on, so a title write is refused for a document with no backup copy. Restore with [[Document-Backup-Restore]]. |
