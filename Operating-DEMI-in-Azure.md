@@ -249,7 +249,22 @@ AzureDiagnostics
 ```
 
 `cacheStatus_s` separates edge hits from requests that reached DEMI. A hit never reaches DEMI, so
-the `document.download` analytics event undercounts views by the hit share.
+`DemiEventsHourly_CL` counts origin fetches only. Once the edge route serves documents, the full
+view count comes from this Front Door log.
+
+To read `document.download` events, query `DemiEventsHourly_CL` in workspace `demi-audit-<env>`,
+as `GET /admin/analytics` does. `DemiEvents_CL` is an Auxiliary-plan table and `summarize` over it
+returns 0 rows. Prod recorded 95,012 `document.download` events in the 30 days to 2026-10-08.
+
+### Verified on test
+
+Checked with `curl` against `https://test.projects.eao.gov.bc.ca/demi-search` (2026-10-09):
+
+- A conditional request (`If-None-Match`) at a cache miss goes to the origin. A `304` answer is not cached.
+- A `Range` request at a miss stores the full object. Later requests without `Range` hit the cache.
+- Front Door ignores `Vary: Origin`. Requests with and without `Origin` share one cache entry. DEMI sets no CORS header, so nothing leaks.
+- `If-Modified-Since` or `If-None-Match` on a hit answers `304` from the edge.
+- `HEAD` requests and attachment downloads are `no-store` and never cached.
 
 ### Cost of streamed downloads
 
