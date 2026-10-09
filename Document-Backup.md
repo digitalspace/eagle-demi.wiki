@@ -74,6 +74,7 @@ allow-list, and sends it to the action group `demi-alerts-<env>`. The list cover
 - private endpoint connection write and delete
 - role assignment write and delete
 - resource lock write and delete
+- diagnostic setting write and delete
 
 Azure Policy evaluations, Defender for Storage settings writes, Event Grid subscription writes and
 the platform's private endpoint proxy validate action do not fire it. A Bicep deploy of the module
