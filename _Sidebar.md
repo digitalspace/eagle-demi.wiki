@@ -37,6 +37,7 @@
 - [Secret Sync](Secret-Sync) — Key Vault, secret-sync Function app, required names
 - [Operating DEMI in Azure](Operating-DEMI-in-Azure) — deploy, verify
   - [Operating the DEMI Data Plane](Operating-DEMI-Data-Plane) — devbox access, probes, audit and cost reads
+  - [Edge ban detector](Edge-Ban-Detector) — hourly timer, modes, kill switch, soak and promote
 - [CI Workflows](CI-Workflows) — every GitHub Actions workflow, trigger, identity, roles
   - [CI Deploy Workflows](CI-Deploy-Workflows) — eagle-demi staging and production deploys
   - [CI Admin Frontend Workflows](CI-Admin-Frontend-Workflows) — eagle-demi-admin checks and deploys

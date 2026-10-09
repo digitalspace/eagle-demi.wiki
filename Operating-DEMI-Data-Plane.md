@@ -139,3 +139,4 @@ runbook: `docs/prod-flip-runbook.md` in the `eagle-demi` repo.
 - [[Environment-Reality-and-Operational-Gotchas]] — what exists, network reality, app settings,
   indexer and runtime gotchas
 - [[Runbook-Search-Outage]] — index/app schema drift, diagnose, fix, roll back
+- [[Edge-Ban-Detector]] — the hourly timer that bans scraper addresses at Front Door
