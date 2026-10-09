@@ -62,10 +62,23 @@ bucket, not a document store (owner decision 2026-10-05). It is excluded with `-
 | Anyone doing a revert | Data Reader on `originals` and `manifests`, Data Contributor on `restore` | Granted by the owner per incident |
 
 No person holds standing access. Reads, writes and deletes go to the audit workspace
-`demi-audit-<env>`. The activity-log alert `eagle-backup-changes-<env>` sends every control-plane
-change on the account (settings, role assignments, retention, lock removal) to the action group
-`demi-alerts-<env>`. A subscription owner can still turn shared keys on or grant themselves a role;
-the alert reports it, nothing blocks it.
+`demi-audit-<env>`. The activity-log alert `eagle-backup-changes-<env>` fires once for each
+finished (Succeeded or Failed) Administrative operation on the account whose name is in an
+allow-list, and sends it to the action group `demi-alerts-<env>`. The list covers:
+
+- storage account write, delete and key regeneration
+- blob service and container write and delete
+- immutability policy write, delete, lock and extend
+- legal hold set and clear
+- lifecycle management policy write and delete
+- private endpoint connection write and delete
+- role assignment write and delete
+- resource lock write and delete
+
+Azure Policy evaluations, Defender for Storage settings writes, Event Grid subscription writes and
+the platform's private endpoint proxy validate action do not fire it. A Bicep deploy of the module
+still sends several mails, one per resource it writes. A subscription owner can still turn shared
+keys on or grant themselves a role; the alert reports it, nothing blocks it.
 
 Never change a blob's tier in place: that makes it readable to the API reader.
 
