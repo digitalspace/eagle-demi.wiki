@@ -127,8 +127,7 @@ inline link then gets the `302` again. The edge keeps cached copies for up to 5 
 Change the default in the Bicep parameters, not only on the app.
 
 Stream mode runs on test and prod (eagle-demi v0.172.2 and later; eagle-edge v1.4.6 and later, route
-`demi-documents`). Prod APIM still buffers responses: `buffer-response="false"` is not applied there,
-because it needs a manual prod `--foundation` run of `deploy-infra.sh`.
+`demi-documents`). The APIM policy `buffer-response="false"` is live on test and prod.
 
 ## Restart the API
 
