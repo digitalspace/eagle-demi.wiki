@@ -95,6 +95,39 @@ cached figure exists; see [[Environment-Reality-and-Operational-Gotchas]] for th
 [[ADR-008-Audit-and-Usage-Analytics-Store]] for what each table holds. `GET /admin/cost` caches one
 hour per API instance, so a spend change can take up to an hour to show.
 
+### Bytes per client
+
+Use this to find who pulled how much during a bulk scrape. The Front Door log ends at the 302, so
+it has no byte counts.
+
+`DemiEvents_CL` cannot be queried directly. It is on the Auxiliary plan, and a direct query returns
+no rows. Read the hourly rollup `DemiDownloadsHourly_CL` instead. The summary rule
+`demi-downloads-hourly` writes one row per document per hour, with `Downloads` and `Bytes`. `Bytes`
+is the sum of `Detail.bytes` on the `document.download` events, which is the file size recorded on
+the document.
+
+1. Open the `demi-audit-<env>` workspace in the portal, under Logs.
+2. Run the query below, with `test` swapped for the environment. It joins the rollup with the Front
+   Door access log in `eagle-logs-<env>` on document id and hour.
+
+```kusto
+let perDownload = DemiDownloadsHourly_CL
+  | where Downloads > 0 and isnotnull(Bytes)
+  | project Hour = _BinStartTime, DocumentId, BytesEach = Bytes / Downloads;
+workspace('eagle-logs-test').AzureDiagnostics
+| where Category == 'FrontDoorAccessLog' and requestUri_s has '/download'
+| where httpStatusCode_s in ('200', '302')
+| extend DocumentId = extract(@'/documents/([^/?]+)/download', 1, requestUri_s),
+         Hour = bin(TimeGenerated, 1h)
+| join kind=inner perDownload on Hour, DocumentId
+| summarize Downloads = count(), Bytes = sum(BytesEach) by Day = bin(Hour, 1d), clientIp_s
+| top 50 by Bytes
+```
+
+The result is an estimate. It uses the recorded file size, not the bytes sent. A download with no
+recorded size adds nothing to `Bytes`. `clientIp_s` follows `X-Forwarded-For` when the caller sends
+one; `socketIp_s` is the address Front Door accepted the connection from.
+
 ## Flip prod search between backends
 
 Which backend eagle-public calls in prod is one field in eagle-api's Mongo `Config`, with its own

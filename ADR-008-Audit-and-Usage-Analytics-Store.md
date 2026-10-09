@@ -43,9 +43,9 @@ demi-api (UAMI demi-identity-<env>)
 Direct DCR ── transform masks SourceIp to two octets
   ├─ DemiAudit_CL    Analytics plan,  730d queryable / 2556d total
   └─ DemiEvents_CL   Auxiliary plan,  400d
-                          │ summary rule, hourly
-                          ▼
-                 DemiEventsHourly_CL   Analytics plan, 730d
+                          │ two summary rules, hourly
+                          ├─▶ DemiEventsHourly_CL     Analytics plan, 730d  (events, users)
+                          └─▶ DemiDownloadsHourly_CL  Analytics plan, 730d  (downloads, bytes per document)
 ```
 
 ### What gets a row
