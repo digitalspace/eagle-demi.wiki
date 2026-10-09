@@ -126,9 +126,9 @@ inline link then gets the `302` again. The edge keeps cached copies for up to 5 
 `deploy-infra.sh` run puts the setting back, because it writes `appSettings` as a whole collection.
 Change the default in the Bicep parameters, not only on the app.
 
-eagle-demi PR 560 (the handler and `DOWNLOAD_STREAM_MAX_BYTES`, in the build after v0.171.0) and
-eagle-edge PR 63 (the `demi-documents` route) are merged and deployed to test (2026-10-08). Nothing
-is on prod.
+Stream mode runs on test and prod (eagle-demi v0.172.2 and later; eagle-edge v1.4.6 and later, route
+`demi-documents`). Prod APIM still buffers responses: `buffer-response="false"` is not applied there,
+because it needs a manual prod `--foundation` run of `deploy-infra.sh`.
 
 ## Restart the API
 
@@ -219,7 +219,7 @@ CI runs the post-deploy check.
 
 ### Verify document streaming
 
-After a deploy that touches the API, APIM or the edge, check a public test document. After an edge deploy, wait 10 minutes before the curl check: Front Door edges converge unevenly, and until they do some answer 404 for every document download. The id
+After a deploy that touches the API, APIM or the edge, check a public document. After an edge deploy, wait 10 minutes before the curl check: Front Door edges converge unevenly, and until they do some answer 404 for every document download. The id
 `5887d0df3fa55712b70aaf38` is a public PDF on test.
 
 1. Fetch the file:
@@ -256,7 +256,7 @@ To read `document.download` events, query `DemiEventsHourly_CL` in workspace `de
 as `GET /admin/analytics` does. `DemiEvents_CL` is an Auxiliary-plan table and `summarize` over it
 returns 0 rows. Prod recorded 95,012 `document.download` events in the 30 days to 2026-10-08.
 
-### Verified on test
+### Verified on test and prod
 
 Checked with `curl` against `https://test.projects.eao.gov.bc.ca/demi-search` (2026-10-09):
 
@@ -265,6 +265,14 @@ Checked with `curl` against `https://test.projects.eao.gov.bc.ca/demi-search` (2
 - Front Door ignores `Vary: Origin`. Requests with and without `Origin` share one cache entry. DEMI sets no CORS header, so nothing leaks.
 - `If-Modified-Since` or `If-None-Match` on a hit answers `304` from the edge.
 - `HEAD` requests and attachment downloads are `no-store` and never cached.
+
+Checked on prod (`https://projects.eao.gov.bc.ca`, 2026-10-09, after a 25-minute convergence wait):
+
+- `/api/public/document/<id>/download` answers `302` to `/demi-search/documents/<id>/download?inline=1`.
+- The first fetch of that URL is `TCP_MISS`, the second `TCP_HIT`.
+- A `Range` request answers `206`.
+- `redirect=1&inline=1` answers `302` to `inline=1`.
+- Scraper user agents answer `302` to `/robots.txt`.
 
 ### Cost of streamed downloads
 
