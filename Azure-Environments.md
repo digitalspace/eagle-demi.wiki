@@ -204,11 +204,16 @@ Two lines are worth reading carefully:
 platform or security policy rather than by this team. Ask the platform team before changing any plan
 other than the storage override below, and treat it as a question rather than a saving to take.
 
-Defender for Storage is off on all 10 storage accounts in `c4b0a8-test-rg`, through a per-account
-override. The override was set by hand and is not in Bicep, so a storage account added to test has
-Defender for Storage on until someone sets the override on it. Defender for Cloud cost about 7 CAD a
+Defender for Storage is off on 10 of the 13 storage accounts in `c4b0a8-test-rg` (measured
+2026-10-13), through a per-account override set by hand. The other three (`demipt…`, `eaglebak…`, `eagleadm…`)
+inherit the subscription plan at about 0.63 CAD a day each. Every storage module in `azure/modules/`
+declares the override (`Microsoft.Security/defenderForStorageSettings`, `isEnabled: false`), so
+the next deploy of a module sets it on that module's account; `eagleadm…` comes from eagle-edge and
+still needs it set there. Defender for Cloud cost about 7 CAD a
 day across the group; the saving is not measured (read the Defender for Cloud meter in Cost
-Management after 2026-10-04). Nothing in this page records a Defender for Storage override on prod.
+Management after 2026-10-04). On prod all 8 storage accounts inherit the plan with no override
+(measured 2026-10-13), so a prod deploy of these modules turns Defender for Storage off on the DEMI
+accounts.
 
 **The Virtual Network line is per private endpoint**, not a single charge. Test carries four and
 prod two, all load-bearing, so this does not shrink.
