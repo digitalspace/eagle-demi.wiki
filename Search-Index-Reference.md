@@ -89,6 +89,22 @@ missing value: `p.status` is undefined there, so a `|| 'Active'` default fires o
 registry asserts every project is Active. `address` is the one column the index cannot emit at all,
 so the Cosmos branch alone returns `location`.
 
+### searchVis on documents
+
+`documents.searchVis` is `Edm.Int32`, filterable only: not retrievable, searchable, sortable or
+facetable. A native `GET /documents` with `q` filters `searchVis ge <caller level>`, so a keyword
+cannot count a row whose searched field the caller may not see.
+
+Value: the highest level from 4 to 0 at which all three dials (`displayName`, `documentFileName`,
+`description`) allow the row, else -1. A dial allows a level when it is absent, or is an integer at
+or above that level. A dial that is not an integer allows nothing, so the row gets -1. The integer
+guard keeps one odd value from stopping `documents-indexer`, which has `maxFailedItems: 0`.
+
+The data source `SELECT` in `azure/search/datasources/demi-documents-ds.json` computes it as nested
+ternaries `AS searchVis`. Nothing writes it to Cosmos. A dial change bumps `_ts`, so the next `PT5M`
+indexer pass carries it. Data check: the count of rows with `searchVis eq null` is 0 once the
+indexer has caught up.
+
 ### Proponent filter
 
 `projects` carries two proponent columns: `proponent`, the NAME the list renders and sorts on

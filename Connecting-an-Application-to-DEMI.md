@@ -18,10 +18,14 @@ page is procedure only.
 If you are reaching for a registry key because obtaining a CSS client is slower, ask for the client
 anyway. The key path exists for callers Keycloak cannot serve, not for callers in a hurry.
 
-An uncredentialed request to `GET /api/projects` or `GET /api/documents` is capped at 100 rows a
-page, and asking for more is refused with a 400 rather than quietly truncated. Any verified
-credential raises the cap to 1000, where a larger `pageSize` is clamped instead. Page past either
-cap with the `x-continuation-token` header.
+An uncredentialed request to `GET /api/projects` is capped at 100 rows a page, and asking for more
+is refused with a 400 rather than quietly truncated. Any verified credential raises the cap to 1000,
+where a larger `pageSize` is clamped instead. Page past either cap with the `x-continuation-token`
+header.
+
+`GET /api/documents` pages with `page` and `count=true` instead (`x-total-count` carries the total).
+Continuation tokens exist only on `GET /api/documents/scan`, which needs a credential. See
+[[Search-Query-Construction]] "Native GET /documents".
 
 ## Which roles do I ask for?
 

@@ -52,14 +52,15 @@ The corpus backfill runs off-platform on a GPU box that is **not part of DEMI**.
 client using the same public endpoints and admin key any client would:
 
 ```
-GET  /api/documents?extracted=false&pageSize=1000   build the work list
+GET  /api/documents/scan?extracted=false&pageSize=1000   build the work list
 GET  /api/documents/:id/download                    presigned URL, bytes come from the object store
 POST /api/documents/:id/chunks                      markdown back, JSON or application/x-ndjson
 ```
 
-`pageSize=1000` needs the key: an anonymous caller is capped at 100 and refused above it.
+`/documents/scan` requires a credential; an anonymous call is a 401. It pages with the
+`x-continuation-token` header.
 
-`GET /api/documents` leaves out documents with `documentSource: 'UPDATE'` — images uploaded through
+`GET /api/documents/scan` and `GET /api/documents` leave out documents with `documentSource: 'UPDATE'` — images uploaded through
 an Update's gallery or featured-image field — from both the `extracted=false` work list and any
 other listing. They never reach the host, so they are never extracted or chunked.
 

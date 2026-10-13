@@ -166,14 +166,55 @@ A bare project list is a read, not a search, so it stays on Cosmos in the reposi
 keywords or criteria go to AI Search. Both branches serve the same corpus: every row the caller's
 `read[]` ACL admits, whatever system the row came from.
 
-### Every document read goes to the index
+### Native document lists choose a store
 
-The Cosmos list read pages by overfetch-and-slice against a repository that clamps `maxItemCount`
-to 1000, so `&project=<id>&pageSize=500` — the shape eagle-public's project tabs send — serves pages
-2+ of a 2,488-document project as zero rows beside a full count. The index is the only backend that
-can page this dataset. The trade: list metadata is stale by up to the indexer's `PT5M` pass.
-Visibility is not — `setDocumentPublished` and the project cascade write ACLs straight into the
-index.
+`GET /documents` serves one project's plain list and an `ids=` read from Cosmos. That means a
+`project` or `ids` parameter with no `q`, no `sort`, and no `isFeatured`, `legislation` or date
+filter. Every other list, cross-project lists without `q` included, pages in the index. The Cosmos
+list reads by overfetch-and-slice against a repository that clamps `maxItemCount` to 1000, and the
+container indexes neither `datePosted` nor `displayName`, so it cannot page or order a large
+project. The trade for the index path: list metadata is stale by up to the indexer's `PT5M` pass.
+Visibility is not, because `setDocumentPublished` and the project cascade write ACLs straight into
+the index. Update-form images are left out on both paths.
+
+### Native GET /documents
+
+Paging: `page` (from 1), `pageSize`, `count=true`. The index returns the page and `@odata.count` in
+one request, and `x-total-count` is that count. On the index path a `pageSize` above 500 or a filter
+with no index column is a 400.
+
+The index returns only ids. The rows are re-read from Cosmos by id, which applies each record's own
+field dials, and put back in index order. A stale index makes a page short; it does not leak.
+
+Order, by `orderby`, always ending in `id` so pages do not overlap:
+
+| Request | Order |
+|---|---|
+| `sort` named | that column (`datePosted`, or `displayNameSort` for `displayName`), then `id` |
+| `q`, no `sort` | relevance (`search.score() desc`), then `id` |
+| no `q`, no `sort` | `datePosted desc`, then `id` |
+
+Filters: `project` (alias of `projectId`), `typeId`, `milestoneId`, `projectPhaseId` and
+`documentAuthorTypeId` take several values. `legislation` takes several values, each matching
+`^\d{1,4}$`. `isFeatured` takes one value, `true` or `false`. `datePostedStart` and `datePostedEnd`
+take one `YYYY-MM-DD` day each; the end day is included. These values reach the index as unquoted
+literals, so each is checked before any OData is built, and a bad value is a 400. Unchecked,
+`legislation=1) or (true` would close the ACL clause and expose `@odata.count`.
+
+The `searchVis` clause is sent only when `q` is present. Its definition:
+[[Search-Index-Reference]] "searchVis on documents".
+
+### Native GET /documents/passages
+
+One row per chunk hit, for keyword search inside documents. `q` is required. `pageSize` is at most
+100, `count=true` and `page` work as above, `ids=` and `sort` are not accepted. Filters: `project`,
+`documentId` and the four id filters above.
+
+The chunks index answers the query (`searchChunks`). The parent gate then drops chunks whose
+document the caller cannot read, and the count is net of what it dropped
+(`src/search/chunk-query.js`, see "The parent document is the chunk gate"). A parent-field filter
+on a scope the backfill has not fully stamped answers 503 with the reason, and logs a warning:
+a 200 with zero rows would read as "no such documents".
 
 ### Chunk filters answer on the chunk's own copy
 
@@ -206,7 +247,7 @@ for yet. The schema probe only answers "does the column exist" — it says nothi
 rows behind this scope have been written. A chunk `backfill-chunk-parent-fields.js` has not reached
 holds `null` in all four parent columns, so `typeId eq '<id>'` over it is not a narrower answer, it
 is a non-match, and a 200 built that way reads as "this project has no documents of that type"
-rather than as a backfill still running. `liveChunkFacets` in `src/controllers/search.js` measures
+rather than as a backfill still running. `liveChunkFacets` in `src/search/chunk-query.js` measures
 this directly, with a stale-chunk count taken over the caller's own ACL and project scope, and
 withholds all four facets together the moment that count comes back nonzero: one facet answering
 zero poisons the whole conjunction, so applying the carried columns and dropping the rest would be
