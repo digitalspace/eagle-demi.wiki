@@ -139,15 +139,16 @@ workspace named `eagle-logs-<env>`. The caller needs Log Analytics Reader on it.
 
 Each stage ends with an exit check. Each prod step needs explicit approval.
 
-1. Set `EDGE_BAN_MODE=shadow` with the rule in `count` and the list at the placeholder. Run 7 days,
-   including weekday peaks. Exit: every row in `edgeBans` has zero browser evidence, is in no
-   never-ban family, and either overlaps the scraper alert or has a reason a person reviewed.
-2. Set `EDGE_BAN_MODE=write`, rule still `count`. Run 3 days. Exit: in the soak query (see
+1. Set `EDGE_BAN_MODE=shadow` and leave the list at the placeholder. Run 7 days, including weekday
+   peaks. Exit: every row in `edgeBans` has zero browser evidence, is in no never-ban family, and
+   either overlaps the scraper alert or has a reason a person reviewed.
+2. Set `EDGE_BAN_MODE=write` on test. The edge action `edgeBanAction` is already `block`, so every
+   address the timer writes into `banauto` gets `302` to `/blocked.html` as soon as the rule
+   updates. There is no `count` stage. Run 3 days. Exit: in the soak query (see
    `Front-Door-Ban-Ladder`), `banauto` matches only listed addresses, matches start within 25
-   minutes of a write, and an expired ban stops matching.
-3. Publish `/blocked.html` on the public site, then set `edgeBanAction=block`: test first, then
-   prod from a `v*` tag. Exit: block-page hits come only from listed addresses for 7 days, with no
-   support reports.
+   minutes of a write, an expired ban stops matching, and block-page hits come only from listed
+   addresses, with no support reports.
+3. Set `EDGE_BAN_MODE=write` on prod, with approval. Same exit check for 7 days.
 
 Rollback at any stage: set `EDGE_BAN_MODE=off`. To stop turning requests away without waiting for a
 list change, set `edgeBanAction=count` and deploy.
