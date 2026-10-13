@@ -44,7 +44,7 @@ table says otherwise.
 | `signed` | The PDF has `/ByteRange` or an AcroForm with `/SigFlags`. |
 | `unreadable` | pypdf cannot read the file. |
 | `check-qpdf-source-errors` | qpdf reports errors in the original. Warnings alone do not skip. |
-| `no-report` | Three leases ended with no report from the worker. See the end of [Write sequence](#write-sequence). |
+| `no-report` | Ten leases ended with no report from the worker. See the end of [Write sequence](#write-sequence). |
 
 The titler also skips with `no-title`, `xmp-direct`, `xmp-unreadable`, `xmp-unrecognised`,
 `no-startxref`, `bad-startxref` and `info-unsafe`. `info-unsafe` means Info is a stream, is the
@@ -91,10 +91,15 @@ The worker holds no storage credential. It asks the API for permission one docum
 before a live run.
 
 A lease can end with no word from the worker, for example when the worker process is killed for
-memory on a large PDF. The API counts these releases in `pdfTitle.releases`. A report with a skip
-or a failure reason does not count, and a title clears the count. On the third such release the row
-is recorded as a skip with reason `no-report` (`needs-review` for a restore), so the file is not
-offered again.
+memory on a large PDF, or when a large PDF runs out of time. The API counts these releases in
+`pdfTitle.releases`. A report with a skip or a failure reason does not count, and a title clears
+the count. On the tenth such release the row is recorded as a skip with reason `no-report`
+(`needs-review` for a restore), so the file is not offered again. The cap is 10 because a large
+PDF can run out of time on many leases before it is titled: in prod, files of 98 to 238 MB ended
+10 to 54 leases this way. A file that crashes the worker every time still stops after 10 runs.
+
+The sweep response counts these skips in `outcomes.noReport`, and the API's `[pdf-title] sweep`
+log line carries the same count. They are also counted in `outcomes.skipped`.
 
 ### Archive backup gate
 
