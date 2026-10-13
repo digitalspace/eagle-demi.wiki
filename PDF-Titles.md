@@ -44,6 +44,7 @@ table says otherwise.
 | `signed` | The PDF has `/ByteRange` or an AcroForm with `/SigFlags`. |
 | `unreadable` | pypdf cannot read the file. |
 | `check-qpdf-source-errors` | qpdf reports errors in the original. Warnings alone do not skip. |
+| `no-report` | Three leases ended with no report from the worker. See the end of [Write sequence](#write-sequence). |
 
 The titler also skips with `no-title`, `xmp-direct`, `xmp-unreadable`, `xmp-unrecognised`,
 `no-startxref`, `bad-startxref` and `info-unsafe`. `info-unsafe` means Info is a stream, is the
@@ -88,6 +89,12 @@ The worker holds no storage credential. It asks the API for permission one docum
 
 `POST /api/documents/pdf-title/sweep` settles expired leases the same way. The worker calls it
 before a live run.
+
+A lease can end with no word from the worker, for example when the worker process is killed for
+memory on a large PDF. The API counts these releases in `pdfTitle.releases`. A report with a skip
+or a failure reason does not count, and a title clears the count. On the third such release the row
+is recorded as a skip with reason `no-report` (`needs-review` for a restore), so the file is not
+offered again.
 
 ### Archive backup gate
 
