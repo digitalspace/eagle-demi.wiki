@@ -480,8 +480,9 @@ exposed to CORS. `HEAD /search` returns the headers with no body.
 
 ### Reads of the user, group and inspection mirrors
 
-These routes take `passiveAuthMiddleware` and `credentialsMiddleware`, the same as
-`GET /documents`. Each list route has a by-id route at `/:id`.
+These routes take `passiveAuthMiddleware.strict` and `credentialsMiddleware`, the same as
+`GET /documents`. `strict` answers a rejected Bearer token with its 401 instead of serving the
+anonymous view; `GET /search` takes the lenient `passiveAuthMiddleware`. Each list route has a by-id route at `/:id`.
 
 | Route | Filter |
 |---|---|

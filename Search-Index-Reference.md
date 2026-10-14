@@ -13,6 +13,10 @@ fields are searchable, retrievable and filterable — read it, not the live serv
 | `documents` | `documents-indexer` | `demi-documents-ds` | `documents` |
 | `projects` | `projects-indexer` | `demi-projects-ds` | `projects` |
 
+Routes that read the `projects` index: `GET /search`, `GET /search/counts`, native `GET /projects` and
+native `GET /counts?kind=projects`. Native `GET /documents`, `GET /documents/passages` and
+`GET /counts?kind=documents` read `documents` and `chunks`; see [[Search-Query-Construction]].
+
 Index names come from `SEARCH_INDEX`, `SEARCH_INDEX_DOCUMENTS` and `SEARCH_INDEX_PROJECTS` and
 default to the names above. Each indexer runs on a `PT5M` schedule with `maxFailedItems: 0` and an
 `_ts` high-water mark.
@@ -325,10 +329,14 @@ reaches the index with `status` null. Until the reset, that row passes the gate 
 ### Project type spellings
 
 DEMI stores Track's `type_name` for a Track-backed project and Eagle's `type` for an Eagle-only one,
-while eagle-public's option list is Eagle's. Three spellings differ. `VALUE_ALIASES` matches both
-spellings rather than swapping one for the other, because both are stored: the index holds more
-projects than the 382-record Track export accounts for, and the surplus are Eagle-only. An unlisted
-value is matched as sent; Track can add a type without asking us.
+while eagle-public's option list is Eagle's. Three spellings differ. The pairs are in
+`PROJECT_TYPE_SPELLINGS` in `src/helpers/spellings.js`; `spellingsOf` returns a value with its
+other spelling. A filter matches both spellings rather than swapping one for the other, because both
+are stored: the index holds more projects than the 382-record Track export accounts for, and the
+surplus are Eagle-only. `GET /search` (`VALUE_ALIASES` in `src/search/eagle-query.js`) and the native
+`GET /projects` and `GET /counts?kind=projects` (`projectsKind` in
+`src/controllers/nosql/project.js`) share the one table. An unlisted value is matched as sent; Track
+can add a type without asking us.
 
 ### Project sub-type and the sector fallback
 
