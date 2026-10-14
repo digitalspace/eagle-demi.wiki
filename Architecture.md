@@ -165,6 +165,25 @@ exists. Update paths refuse to reassign a partition key (`id` on projects, `proj
 `resolveDocumentAcl()` is used by both document write paths, so an intake upload cannot be published
 under a private project.
 
+### Layering
+
+Writes served from `controllers/native` follow one import direction: `routes.js` -> `controllers/native/<kind>.js` -> `domain/<kind>.js` -> `repositories/`. No route uses the path yet. Organization create and update are the first planned.
+
+- Route: decides who may call, by role only. The guard admits the roles eagle-api lists for the route in its `x-security-scopes`.
+- Controller: an HTTP adapter. `writeHandler(domainFn)` resolves the caller's access, calls the domain function, maps its `status` to a response (200 or 201, 400, 403, 404, 409, or 503 when an etag race is lost after retries), and redacts the saved row. A controller that imports `domain/` never writes `res.status` or `res.json` and never imports `db/`.
+- Domain: the business rules. A function checks the body with `_schema.check`, loads the row through a repository with the caller's access (an unreadable row is not found), refuses fields the caller may not write with `refusedWriteKeys`, applies its named rules, then writes with `writeRow`. It never imports `http/` or `db/`.
+- Repository: storage only. It never imports the domain, the controllers, `utils/audit` or `vis/redact`.
+
+`_schema.check` compares a body to an allowlist of typed fields (string with a maximum length, boolean, enum, date, id, array of ids). An unknown key is an error. It returns `{status: 'ok', value}` or `{status: 'invalid', fields}` with every field error at once.
+
+`writeRow` writes through the etag-guarded retry loop. It returns `{status, value, created}`, writes one audit event when the save succeeds, and throws if the caller gave no audit description.
+
+Authorization sits in three places. The route guard checks the role. Record-level access is `resolveAccess` in the controller and the access-filtered repository read in the domain. Which fields a caller may change on a row is `refusedWriteKeys` in the domain. There is no separate authorization layer.
+
+Two tests keep the layers apart. `test/domain/layering.test.js` scans the source text for imports and `res` calls that break the rules above. `test/controllers/route-inventory.test.js` reads one inventory file per object under `test/controllers/route-inventory/`. Every non-GET route needs an audit action or a reason it is exempt. Ported routes also carry the eagle-api roles, and the test checks they match the route guard.
+
+The per-object tracker, with the eagle-api rules for each object, is `docs/eagle-api-port.md` in the eagle-demi repository.
+
 ## Deletion semantics
 
 | Action | What it does |
