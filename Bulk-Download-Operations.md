@@ -81,28 +81,50 @@ rollout above, in the same order, and the order matters more here:
    chunk backfill copies what the document row holds. A row seeded before that script kept only the
    List *label* and its four ids are null, so a chunk backfill started first stamps nulls, reports
    success, and checkpoints the partitions it did it to. Check that the List-id backfill's summary
-   reads `planned: 0` before starting step 1. That script now also re-stamps the chunks of every
+   reads `planned: 0` before starting step 1. That script also re-stamps the chunks of every
    document whose ids it moves, so on a fresh corpus most of step 3 is already done by the time it
    finishes; step 3 is still the sweep that proves it.
 
-1. **Index PUT.** Apply the `chunks` index definition carrying the four copied fields plus
-   `parentFieldsVersion` (`azure/search/indexes/chunks.json`) with
-   `src/scripts/apply-search-definitions.js --live --only chunks`. Widens the live index in place;
-   existing chunks keep their other values and read `null` on the new fields until backfilled.
-2. **Data source PUT.** Run `src/scripts/put-search-datasources.js` so `demi-chunks-ds`'s `SELECT`
-   projects the four new Cosmos columns and `parentFieldsVersion`. This step must land **before**
-   the backfill, not after — skipping it does not error anywhere. The indexer still re-pulls every
-   row the backfill patches, under the old `SELECT` with no such column, and its `_ts` high-water
-   mark advances past them anyway. The values are then stranded in Cosmos, reachable only by
-   resetting the indexer over the full ~1.1M chunk rows, and every PUT and indexer run in between
-   answered 200/green.
+Steps 1 and 2 are one command, `scripts/demi-devbox.sh apply --env <env> --only chunks
+--datasources demi-chunks-ds --no-wait`, run before the app that writes the fields is deployed.
+`apply` pulls and writes whatever the devbox checkout holds. It PUTs `demi-chunks-ds` first,
+behind its own prompt, then dry-runs and asks again; answering N there leaves the data source
+rewritten with no index PUT and no reset, so run `apply` again to finish. After the deploy,
+`scripts/demi-devbox.sh watch --env <env> --datasources demi-chunks-ds` waits for the indexer run;
+it gives up after `INDEXER_TIMEOUT_LONG` (80 minutes) with a warning, so run it again until the
+run ends.
 
-   **Both PUTs also have to land before the merge to `main`,** because the merge deploys the app and
-   the app starts writing the new fields on every chunk it touches. Those chunks are then right in
-   Cosmos and null in the index, and the ordinary backfill will never repair them: it skips a chunk
-   whose Cosmos copy already matches its document, so no `_ts` ever moves again. If the app did go
-   first, run step 3 once with `--force`, which re-patches every chunk regardless of whether it
-   already agrees.
+1. **Index PUT** (`apply-search-definitions.js --live --only chunks`). Applies the `chunks` index
+   definition carrying the four copied fields plus `parentFieldsVersion`
+   (`azure/search/indexes/chunks.json`). Widens the live index in place; existing chunks keep their
+   other values and read `null` on these five fields until backfilled.
+2. **Data source PUT and indexer reset** (`put-search-datasources.js`, then
+   `reset-and-run-indexers.js chunks-indexer`; the data-source script resets nothing). Writes
+   `demi-chunks-ds` so its `SELECT` projects the four Cosmos columns and `parentFieldsVersion`.
+   `--datasources` forces the reset; without it `apply` resets only a data source its dry run
+   reports as DIFFERS. The data-source PUT must land **before** the backfill, not after — skipping
+   it does not error anywhere. The indexer still re-pulls every row the backfill patches, under the
+   old `SELECT` with no such column, and its `_ts` high-water mark advances past them anyway. The
+   values are then stranded in Cosmos, reachable only by resetting the indexer over the full ~1.1M
+   chunk rows, and every PUT and indexer run in between answered 200/green.
+
+   **Both PUTs land before the app deploy.** On test the merge to `main` is the staging deploy, and
+   the PR gate ("Search Schema Change") probes the test indexes with the branch's definitions and
+   wants `Search-Schema: applied test` in the PR body. So on test, before the merge, put the devbox
+   checkout on the PR branch (`git remote set-branches --add origin <branch>`, fetch it, `git
+   checkout -B <branch> --track origin/<branch>` through `demi-devbox.sh run`), run `apply`, and put
+   the checkout back on `main` after the merge; `azure/search/README.md` has the commands. On prod
+   the deploy's schema probe checks the live index against the tag's definitions, so `apply --env
+   prod` runs after the release merge, while the devbox's `main` has nothing past the tag under
+   `azure/search/`, and before the `azure-deploy-prod.yaml` dispatch.
+
+   Chunks written between the PUT and the deploy come from the previous app and miss the fields in
+   Cosmos; step 3 stamps them, because their `parentFieldsVersion` is below the current one. If the
+   app went out first, the chunks it wrote before the PUT are right in Cosmos and null in the
+   index; the reset re-pulls every row and repairs them. A data-source PUT without the reset leaves
+   them null, and the ordinary backfill never repairs them: it skips a chunk whose Cosmos copy
+   already matches its document, so no `_ts` moves. Then run step 3 once with `--force`, which
+   re-patches every chunk regardless of whether it already agrees.
 3. **Backfill.** Run `npm run db:backfill-chunk-parent-fields` (dry run by default; add `--live` to
    write) to stamp the four fields and `parentFieldsVersion` onto every chunk whose stamped version
    is below the current `CHUNK_PARENT_FIELDS_VERSION`, including chunks that were stamped before
