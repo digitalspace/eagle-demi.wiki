@@ -2,9 +2,38 @@
 
 Reference for the pipeline that takes a new document from a browser, scans it for malware, and
 releases it to storage. The decision is in [[ADR-015-Malware-Scanning-on-Intake]]. The pipeline is
-defined in the `eagle-demi` repository; this page does not record which environment runs it.
-`deployDocumentIntake` is true in `azure/main.test.bicepparam` and false in
-`azure/main.prod.bicepparam`.
+defined in the `eagle-demi` repository.
+
+## Status
+
+The pipeline is built and merged (`eagle-demi` main 9dc8858, PRs #606 and #607) and parked, as
+of 2026-10-14. `deployDocumentIntake` is false in `azure/main.test.bicepparam` and
+`azure/main.prod.bicepparam`. No `INTAKE_*` app setting is set on test or prod, so
+`POST /intake/uploads` answers 503 and the sweep does nothing. How to resume is under Resume.
+
+The first test infra deploy (`infra-fnd-9dc8858-234425`) created the storage account
+`demiintestvymaysch2agdq`, the identity `demi-intake-test`, the Defender setting, the three alert
+rules and the Storage Blob Data Owner grant. It failed on two things.
+
+- Private endpoint `demi-intake-pe-test`. The subnet `c4b0a8-test-cond-ext-pe-subnet`
+  (10.46.52.32/28) is full: 7 live endpoints hold all 11 usable IPs, and none is orphaned. The
+  prod subnet has 5 free IPs. The `privateEndpoint` subnet (10.46.52.144/28) in the same vnet has
+  3 free IPs. It is the candidate for `privateEndpointSubnetId` on test.
+- Role assignment conditions. Azure rejected the Storage Blob Data Contributor conditions with
+  `InvalidRoleAssignmentCondition: Action pattern .../blobs/tags/write is not referenced in role
+  ba92f5b4-...`. A condition may only name actions its role grants. The fix is in a pending PR:
+  the Contributor grants deny only the `Blob.Write.WithTagHeaders` sub-operations, and the Owner
+  grant on `incoming` also denies `blobs/tags/write`.
+
+The deploy showed that Azure accepts a container-scoped Storage Blob Data Owner grant with a
+condition that has no OR branch.
+
+Not yet verified: the casing of the tag key `Malware scanning scan result`, the key and format of
+the scan time tag, and the rest of the API identity's condition. The EICAR proof on test checks
+them, and it needs the private endpoint first.
+
+While parked, the test account costs about 10 USD a month, because Defender scans on upload even
+when the account is idle. Deleting the account and the identity stops the cost.
 
 ## Flow
 
@@ -154,7 +183,7 @@ One alert fires when `scannedBytes` reaches 75% of `capBytes` (severity 2), one 
 
 `demi-intake-sweep-silent-<env>` checks every 30 minutes and fires when no such line has appeared
 for 2 hours. The sweep is then not running, so pending uploads are not decided or timed out and
-the cap alerts cannot fire. It fires once during rollout if the code deploy comes more than 2
+the cap alerts cannot fire. It fires once on resume if the code deploy comes more than 2
 hours after the infra pass.
 
 At the cap, new uploads receive no scan result. The sweep rejects them after 6 hours, so the
@@ -171,20 +200,29 @@ Measured from Eagle prod staff uploads, 2026-10-14: mean 1.06 GB and 130 files a
 | Test | about 9.80 USD a month | 10.55 USD |
 | Prod | about 9.96 USD a month, peak month about 10.60 USD | 13.55 USD |
 
-## Rollout order
+## Resume
 
 Infra goes before the code that reads it. Test first, then prod.
 
-1. Run the infra pass: `scripts/deploy-infra.sh <env> --foundation --live`.
-2. Deploy the API code.
-3. Apply the documents datasource:
-   `scripts/demi-devbox.sh apply --env <env> --datasources demi-documents-ds`.
-4. Prove the pipeline with an EICAR test file built at run time, never committed. The file must
-   be tagged `Malicious`, sit in `quarantine`, and its row must be `rejected`. A clean PDF must
-   reach the object store with its row `clean` and no blob left in `incoming`.
+1. Pick a private endpoint subnet with free IPs. Override `privateEndpointSubnetId` in
+   `azure/main.test.bicepparam`, or get the landing-zone subnet enlarged.
+2. Set `deployDocumentIntake = true` for test.
+3. Run the infra pass: `scripts/deploy-infra.sh test --foundation --live`.
+4. Set `INTAKE_STORAGE_ACCOUNT` through the normal code deploy.
+5. Apply the documents datasource:
+   `scripts/demi-devbox.sh apply --env test --datasources demi-documents-ds --yes`.
+6. Prove the pipeline with an EICAR test file built at run time, never committed. Upload it and a
+   clean file through `POST /intake/uploads` and watch `GET /intake/uploads/:id`. The EICAR file
+   must be tagged `Malicious`, sit in `quarantine`, and its row must be `rejected`. The clean file
+   must reach the object store with its row `clean` and no blob left in `incoming`.
 
 If a clean release returns 403, check the casing of the tag key first. Also check that the
 `Malware scanning scan time` tag parses as a date.
+
+Before prod:
+
+- Replace the Storage Blob Data Owner grant with a custom role that holds only `blobs/tags/read`.
+- The first prod foundation deploy after the merge reindexes the `documents` container online.
 
 ## See also
 
