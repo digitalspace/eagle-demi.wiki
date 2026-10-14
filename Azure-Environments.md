@@ -204,16 +204,22 @@ Two lines are worth reading carefully:
 platform or security policy rather than by this team. Ask the platform team before changing any plan
 other than the storage override below, and treat it as a question rather than a saving to take.
 
-Defender for Storage is off on 10 of the 13 storage accounts in `c4b0a8-test-rg` (measured
-2026-10-13), through a per-account override set by hand. The other three (`demipt…`, `eaglebak…`, `eagleadm…`)
-inherit the subscription plan at about 0.63 CAD a day each. Every storage module in `azure/modules/`
-declares the override (`Microsoft.Security/defenderForStorageSettings`, `isEnabled: false`), so
-the next deploy of a module sets it on that module's account; `eagleadm…` comes from eagle-edge and
-still needs it set there. Defender for Cloud cost about 7 CAD a
-day across the group; the saving is not measured (read the Defender for Cloud meter in Cost
-Management after 2026-10-04). On prod all 8 storage accounts inherit the plan with no override
-(measured 2026-10-13), so a prod deploy of these modules turns Defender for Storage off on the DEMI
-accounts.
+Defender for Storage is off on all 13 storage accounts in `c4b0a8-test-rg`, through a per-account
+override (measured 2026-10-14). An account that inherits the subscription plan
+costs about 0.63 CAD a day. Every storage module in `azure/modules/` declares the override
+(`Microsoft.Security/defenderForStorageSettings`, `isEnabled: false`), so a deploy of a module sets
+it on that module's account. Defender for Cloud cost about 7 CAD a day across the group; the saving
+is not measured (read the Defender for Cloud meter in Cost Management after 2026-10-04).
+
+The 5 accounts in `rg-demi-prod` have no override and inherit the plan (measured 2026-10-14).
+Defender goes off on an account when its module is next deployed: the foundation deploy covers
+`demifc…` and `demipt…`, the document-backup deploy covers `eaglebak…`. `demistg…` and `demiadm…`
+stay on until set by hand. The eagle-edge prod accounts, in another
+resource group, carry the override.
+
+The intake account `demiin<env>…` is meant to be the only account with Defender on, with a
+monthly scan cap and a 2 GB size filter. Its cost is in [[Document-Intake]] and the decision in
+[[ADR-015-Malware-Scanning-on-Intake]].
 
 **The Virtual Network line is per private endpoint**, not a single charge. Test carries four and
 prod two, all load-bearing, so this does not shrink.

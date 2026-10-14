@@ -26,6 +26,7 @@
 - [User Data](User-Data) — saved map areas, preferences, `/me` routes
 - [Bulk Download](Bulk-Download) — `/api/bulk-downloads`, zip jobs
 - [Bulk Download: Operations](Bulk-Download-Operations) — enable, poison-queue runbook
+- [Document Intake](Document-Intake) — upload link, malware scan, release
 - [Connecting an Application to DEMI](Connecting-an-Application-to-DEMI)
 
 ### Azure
@@ -66,6 +67,7 @@
 - [012: Public Config Surface](ADR-012-Public-Config-Surface)
 - [013: Stored Project Summaries](ADR-013-Stored-Project-Summaries) — proposed
 - [014: Sync-out to Eagle](ADR-014-Sync-Out)
+- [015: Malware scanning on intake](ADR-015-Malware-Scanning-on-Intake)
 
 ### History
 

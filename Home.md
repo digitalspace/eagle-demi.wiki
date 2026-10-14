@@ -67,6 +67,7 @@ with its own database, which other EPIC frontends consume.
 | [[Eagle-Mirror-Reference]] | Mirrored kinds, refusal codes, parked retry, drift classes, stored report, migration re-push rule |
 | [[ENGAGE-Rows-Reference]] | ENGAGE-owned comment periods: field ownership, join rules, tombstones, `reconcile-engage` report, sync-out settings |
 | [[Public-Read-Backfill]] | Filling and repairing the comment period, comment, notification and list containers |
+| [[Document-Intake]] | Upload link, Defender malware scan, release to the object store, scan cap |
 | [[Connecting-an-Application-to-DEMI]] | How another application gets a credential |
 | [[Recent-Uploads]] | `GET /api/documents/recent-uploads` — the eagle-public homepage panel |
 | [[Reports]] | The comment export and BCGW CSV reads |
@@ -99,6 +100,7 @@ Each ADR page owns its own status detail.
 | [[ADR-012-Public-Config-Surface]] | Accepted |
 | [[ADR-013-Stored-Project-Summaries]] | Proposed |
 | [[ADR-014-Sync-Out]] | Accepted |
+| [[ADR-015-Malware-Scanning-on-Intake]] | Accepted |
 
 ## History
 
