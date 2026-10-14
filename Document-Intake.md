@@ -29,13 +29,13 @@ defined in the `eagle-demi` repository; this page does not record which environm
 | Event Grid topic | `demi-intake-<env>` | Public network access on, local auth off. Defender publishes from outside the VNet. |
 | Identity | `demi-identity-<env>` | The API identity. Limited by the access rule below. |
 | Identity | `demi-intake-<env>` | Second identity on the API app. Writes the quarantine copy. |
-| Alerts | `demi-intake-scan-cap-75-<env>`, `demi-intake-scan-cap-100-<env>` | Notify `demi-alerts-<env>`. |
+| Alerts | `demi-intake-scan-cap-75-<env>`, `demi-intake-scan-cap-100-<env>`, `demi-intake-sweep-silent-<env>` | Notify `demi-alerts-<env>`. See Scan cap. |
 
 The subscription passes `Microsoft.Security.MalwareScanningResult` events only. The topic grants
 `EventGrid Data Sender` to `intakeDefenderPrincipalId`. That parameter is set to the
 subscription's `storageDataScanner` identity in `azure/main.test.bicepparam` and
-`azure/main.prod.bicepparam`, and the EICAR test confirms it. With a wrong principal Defender
-cannot publish and no event arrives.
+`azure/main.prod.bicepparam`, to be confirmed by the EICAR test on test. With a wrong principal
+Defender cannot publish and no event arrives.
 
 ## Defender settings
 
@@ -66,8 +66,16 @@ Defender off ([[Azure-Environments]]).
 | `Not scanned` | `rejected` | `not-scanned` | Copied to `quarantine`. |
 | Any other value | `rejected` | `unknown-result` | Copied to `quarantine`. |
 
-The function sets `scanStatus`, `scanResult` (the Defender value), `scanRejectReason`, `scannedAt`
-and, on a rejection, `malwareNames`. A rejected row has `read: []` and `isPublished: false`.
+The function sets `scanStatus`, `scanResult` (the Defender value), `scanRejectReason`, `scannedAt`,
+`scanSizeBytes` and, on a rejection, `malwareNames`. A rejected row has `read: []` and
+`isPublished: false`. Rejected rows are hidden from every read except the status route below. No
+admin list of rejected rows exists.
+
+## Upload status
+
+`GET /intake/uploads/:id` is for the uploader. It returns `documentId`, `scanStatus`,
+`scanRejectReason`, `scannedAt` and `createdAt`. It answers 404 for a row without a `scanStatus`,
+so it never reads an ordinary document, and 503 when intake is off.
 
 The function writes a row only while it is `pending`, so a repeated event changes nothing. A clean
 event for a blob overwritten after the scan is ignored; the new bytes get their own scan.
@@ -114,12 +122,15 @@ Set on `demi-api-fc-<env>` by `azure/modules/api-function-flex.bicep`. When
 | `INTAKE_QUARANTINE_CLIENT_ID` | client id of `demi-intake-<env>` |
 | `INTAKE_SWEEP_SCHEDULE` | `0 */30 * * * *` |
 | `INTAKE_PENDING_TIMEOUT_HOURS` | `6` |
+| `INTAKE_CAP_GB_PER_MONTH` | `intakeCapGBPerMonth`, the same cap Defender uses |
 
 ## Scan cap
 
 Defender stops scanning for the rest of the month when the cap is reached.
 
-The alerts read the newest log line that contains `[intake] month-to-date`:
+The sweep `intakeScanSweep` logs this line on every run, every 30 minutes. `scannedBytes` is the
+sum of `scanSizeBytes` over rows whose `scannedAt` is in the current UTC month. `capBytes` is
+`INTAKE_CAP_GB_PER_MONTH` in bytes. The cap alerts read the newest such line:
 
 ```
 [intake] month-to-date scannedBytes=<N> capBytes=<M>
@@ -127,6 +138,10 @@ The alerts read the newest log line that contains `[intake] month-to-date`:
 
 One alert fires when `scannedBytes` reaches 75% of `capBytes` (severity 2), one at 100%
 (severity 1). Both run hourly and notify `demi-alerts-<env>`.
+
+`demi-intake-sweep-silent-<env>` checks every 30 minutes and fires when no such line has appeared
+for 2 hours. The sweep is then not running, so pending uploads are not timed out and the cap
+alerts cannot fire. It fires once during rollout, between infra pass 1 and the first code deploy.
 
 At the cap, new uploads receive no scan result. The sweep rejects them after 6 hours, so the
 pipeline fails closed. To recover, raise `intakeCapGBPerMonth` in the environment's bicepparam and
@@ -149,7 +164,7 @@ Infra goes before the code that reads it. Test first, then prod.
 1. Run infra pass 1 with the subscription off:
    `DEPLOY_INTAKE_SUBSCRIPTION=false scripts/deploy-infra.sh <env> --foundation --live`. The
    subscription cannot exist before the function does.
-2. Deploy the API code.
+2. Deploy the API code (eagle-demi PR #603). The infra is PR #602.
 3. Run infra pass 2 without the variable. It defaults to true and creates the subscription.
 4. Apply the documents datasource:
    `scripts/demi-devbox.sh apply --env <env> --datasources demi-documents-ds`.
