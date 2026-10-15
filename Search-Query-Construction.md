@@ -169,8 +169,8 @@ keywords or criteria go to AI Search. Both branches serve the same corpus: every
 ### Native document lists choose a store
 
 `GET /documents` serves one project's plain list and an `ids=` read from Cosmos. That means a
-`project` or `ids` parameter with no `q`, no `sort`, and no `isFeatured`, `legislation` or date
-filter. Every other list, cross-project lists without `q` included, pages in the index. The Cosmos
+`project` or `ids` parameter with no `q`, no `sort`, no `displayNameContains`, and no
+`isFeatured`, `legislation` or date filter. Every other list, cross-project lists without `q` included, pages in the index. The Cosmos
 list reads by overfetch-and-slice against a repository that clamps `maxItemCount` to 1000, and the
 container indexes neither `datePosted` nor `displayName`, so it cannot page or order a large
 project. The trade for the index path: list metadata is stale by up to the indexer's `PT5M` pass.
@@ -180,8 +180,9 @@ the index. Update-form images are left out on both paths.
 ### Native GET /documents
 
 Paging: `page` (from 1), `pageSize`, `count=true`. The index returns the page and `@odata.count` in
-one request, and `x-total-count` is that count. On the index path a `pageSize` above 500 or a filter
-with no index column is a 400.
+one request, and `x-total-count` is that count. On the index path a `pageSize` above 500, a filter
+with no index column, or a contains filter with no index column is a 400. The re-read does not
+apply `CONTAINS`, so a text filter the index cannot match would otherwise vanish; it is refused.
 
 The index returns only ids. The rows are re-read from Cosmos by id, which applies each record's own
 field dials, and put back in index order. A stale index makes a page short; it does not leak.
@@ -190,19 +191,98 @@ Order, by `orderby`, always ending in `id` so pages do not overlap:
 
 | Request | Order |
 |---|---|
-| `sort` named | that column (`datePosted`, or `displayNameSort` for `displayName`), then `id` |
+| `sort` named | that key's index column (table below), then `id` |
 | `q`, no `sort` | relevance (`search.score() desc`), then `id` |
 | no `q`, no `sort` | `datePosted desc`, then `id` |
+
+Sort keys, each ascending or descending (`-` prefix): `datePosted`, `displayName` (column
+`displayNameSort`), `sortOrder`, `type`, `milestone`, `projectPhase`, `documentAuthorType`. Most
+rows hold `sortOrder` 0, so a `sortOrder` sort breaks ties by `datePosted desc`, then
+`displayNameSort asc`, then `id`. Any other key is a 400.
 
 Filters: `project` (alias of `projectId`), `typeId`, `milestoneId`, `projectPhaseId` and
 `documentAuthorTypeId` take several values. `legislation` takes several values, each matching
 `^\d{1,4}$`. `isFeatured` takes one value, `true` or `false`. `datePostedStart` and `datePostedEnd`
-take one `YYYY-MM-DD` day each; the end day is included. These values reach the index as unquoted
+take one `YYYY-MM-DD` day each; the end day is included. `displayNameContains` is a name match,
+described under "Contains filters". These values reach the index as unquoted
 literals, so each is checked before any OData is built, and a bad value is a 400. Unchecked,
 `legislation=1) or (true` would close the ACL clause and expose `@odata.count`.
 
 The `searchVis` clause is sent only when `q` is present. Its definition:
 [[Search-Index-Reference]] "searchVis on documents".
+
+### Native list filters, shared by every kind
+
+Every native list (`/projects`, `/documents`, `/updates`, `/notifications`) parses its query with
+`parseNativeQuery` (`src/helpers/native-query.js`). A parameter the kind does not declare, or a
+control parameter (`page`, `pageSize`, `count`, `sort`, `q`, `ids`) or single-value filter given
+twice, is a 400. A sort key outside the kind's list is a 400.
+
+Four filter shapes:
+
+| Shape | Wire | Rule |
+|---|---|---|
+| exact | `field=value` | A repeatable filter takes several values, at most 100, matched as `in`. Others take one. |
+| range | `fieldStart`, `fieldEnd` | One `YYYY-MM-DD` calendar day each, UTC. Start is from 00:00:00.000, end to 23:59:59.999, so the end day is included. A bad day is a 400. |
+| contains | `fieldContains` | Case-insensitive substring. Trimmed; an empty value is ignored; over 200 characters is a 400. |
+| presence | `hasField` | `true` or `false` only, else 400. `true` means the field holds a value other than null or `''`; `false` is the exact complement. |
+
+Every clause also honours the record's own dial on the field: a record that hides a field below the
+caller's level never matches a filter on it, so `count=true` cannot reveal that value.
+
+#### Contains filters
+
+On a Cosmos read the filter is `CONTAINS(c.<field>, text, true)`, a substring match. On the
+documents index path `displayNameContains` is a word match instead, as for `and[nameContains]`:
+the text splits into words, each word of two or more characters is a prefix, every word must match,
+and the columns are `displayName`, `documentFileName` and `fileNameTokens`
+(see "`and[nameContains]` matches a fragment of the name"). A filter the documents index has no
+column for is a 400, `cannot match text in <field> here`.
+
+#### Lists with `q=`
+
+On `/projects`, `/updates` and `/notifications` a list with `q` reads at most 250 ranked ids from
+the index and pages them in memory, so its total is capped at 250. The index returns ranked ids
+only. Filters with an index column also narrow the index request; every filter, range, contains and
+presence clause is then applied again in the Cosmos re-read of those ids, with the dials. A list
+without `q` is read from Cosmos alone. `/documents` is described above.
+
+### Native GET /projects
+
+Default order `name asc`. Sort keys: `name`, `dateUpdated`, `proponentName`, `projectType`,
+`sector`, `region`, `currentPhaseName.name`. Phase sorts on the phase's name, not its id.
+
+Repeatable filters: `projectType`, `region`, `projectState`, `proponentName`, `sector`, `eacDecision`,
+`currentPhaseName`, `CEAAInvolvement`. The last three name the List ref and match its `_id`.
+`sector` is an exact match. `projectType` matches both stored spellings
+(see [[Search-Index-Reference]] on `PROJECT_TYPE_SPELLINGS`). Single-value filters: `regionalDistrict`,
+`municipality`, `electoralDistrict`.
+
+Ranges: `decisionDateStart`, `decisionDateEnd`, `dateUpdatedStart`, `dateUpdatedEnd`. Contains:
+`nameContains` on `name`.
+
+Cosmos drops a row that lacks its `ORDER BY` field, so `upsert` writes every sort field it can fill
+(`sortFieldFills`, `src/repositories/projects.js`): `proponentName`, `projectType`, `sector` and
+`region` as null when absent; `dateUpdated` from `dateAdded` as an ISO time, or null when
+`dateAdded` is absent or does not parse; `currentPhaseName` as `{_id: null, name: null}`. A field
+the row already holds, null included, is left alone.
+
+### Native GET /updates
+
+Default order `dateAdded desc`. Sort keys: `dateAdded`, `dateUpdated`, `publishDate`, `headline`,
+`type`.
+
+Filters: `project` (alias of `projectId`, the Eagle project id as stored), `type` (repeatable),
+`dateAddedStart`, `dateAddedEnd`, and `hasDocumentUrl=true|false`. A null `documentUrl` and an empty
+string both count as no document. Callers below staff see published rows only.
+
+### Native GET /notifications
+
+Default order `notificationReceivedDate desc`. Sort keys: `notificationReceivedDate`, `name`, `type`,
+`region`, `decision`, `proponent`.
+
+Filters: `type`, `region` and `decision` are repeatable; `pcp` takes one value, and `none` is a real
+value. A notification has no project axis, so role ACL alone decides which rows a caller sees.
 
 ### Native GET /documents/passages
 
