@@ -259,7 +259,11 @@ Repeatable filters: `projectType`, `region`, `projectState`, `proponentName`, `s
 `municipality`, `electoralDistrict`.
 
 Ranges: `decisionDateStart`, `decisionDateEnd`, `dateUpdatedStart`, `dateUpdatedEnd`. Contains:
-`nameContains` on `name`.
+`nameContains` on `name`. Without `q` it is a substring match on a Cosmos read. With `q` the
+projects index path makes it a word match instead, as for `displayNameContains`: the text splits
+into words, each word of two or more characters is a prefix, every word must match, and the columns
+are `name` and `nameTokens`. The Cosmos re-read of the ranked ids then applies the substring check
+as well (see "Contains filters").
 
 Cosmos drops a row that lacks its `ORDER BY` field, so `upsert` writes every sort field it can fill
 (`sortFieldFills`, `src/repositories/projects.js`): `proponentName`, `projectType`, `sector` and
