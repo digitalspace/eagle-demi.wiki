@@ -11,9 +11,11 @@ of 2026-10-14. `deployDocumentIntake` is false in `azure/main.test.bicepparam` a
 `azure/main.prod.bicepparam`. No `INTAKE_*` app setting is set on test or prod, so
 `POST /intake/uploads` answers 503 and the sweep does nothing. How to resume is under Resume.
 
-The first test infra deploy (`infra-fnd-9dc8858-234425`) created the storage account
-`demiintestvymaysch2agdq`, the identity `demi-intake-test`, the Defender setting, the three alert
-rules and the Storage Blob Data Owner grant. It failed on two things.
+The first test infra deploy (`infra-fnd-9dc8858-234425`) failed on two things. The resources it
+created were deleted from test on 2026-10-15: the storage account `demiintestvymaysch2agdq`, the
+identity `demi-intake-test`, the Defender setting, the three alert rules and the Storage Blob Data
+Owner grant. Test holds no intake resources and nothing bills. The foundation deploy recreates
+them all when the module is turned back on.
 
 - Private endpoint `demi-intake-pe-test`. The subnet `c4b0a8-test-cond-ext-pe-subnet`
   (10.46.52.32/28) is full: 7 live endpoints hold all 11 usable IPs, and none is orphaned. The
@@ -31,9 +33,6 @@ condition that has no OR branch.
 Not yet verified: the casing of the tag key `Malware scanning scan result`, the key and format of
 the scan time tag, and the rest of the API identity's condition. The EICAR proof on test checks
 them, and it needs the private endpoint first.
-
-While parked, the test account costs about 10 USD a month, because Defender scans on upload even
-when the account is idle. Deleting the account and the identity stops the cost.
 
 ## Flow
 
