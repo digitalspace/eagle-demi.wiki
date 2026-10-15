@@ -232,12 +232,12 @@ caller's level never matches a filter on it, so `count=true` cannot reveal that 
 
 #### Contains filters
 
-On a Cosmos read the filter is `CONTAINS(c.<field>, text, true)`, a substring match. On the
-documents index path `displayNameContains` is a word match instead, as for `and[nameContains]`:
-the text splits into words, each word of two or more characters is a prefix, every word must match,
-and the columns are `displayName`, `documentFileName` and `fileNameTokens`
-(see "`and[nameContains]` matches a fragment of the name"). A filter the documents index has no
-column for is a 400, `cannot match text in <field> here`.
+On a Cosmos read the filter is `CONTAINS(c.<field>, text, true)`, a substring match. On an index
+path the match is the word match described in "`and[nameContains]` matches a fragment of the name".
+Two filters use it: documents `displayNameContains`, over the columns `displayName`,
+`documentFileName` and `fileNameTokens`, and projects `nameContains` with `q`, over `name` and
+`nameTokens`. A filter the documents index has no column for is a 400, `cannot match text in <field>
+here`.
 
 #### Lists with `q=`
 
@@ -259,11 +259,9 @@ Repeatable filters: `projectType`, `region`, `projectState`, `proponentName`, `s
 `municipality`, `electoralDistrict`.
 
 Ranges: `decisionDateStart`, `decisionDateEnd`, `dateUpdatedStart`, `dateUpdatedEnd`. Contains:
-`nameContains` on `name`. Without `q` it is a substring match on a Cosmos read. With `q` the
-projects index path makes it a word match instead, as for `displayNameContains`: the text splits
-into words, each word of two or more characters is a prefix, every word must match, and the columns
-are `name` and `nameTokens`. The Cosmos re-read of the ranked ids then applies the substring check
-as well (see "Contains filters").
+`nameContains` on `name`. With `q` the index applies the word match (see "Contains filters") and the
+Cosmos re-read of the ranked ids still applies the substring check; without `q` it is a substring
+match on Cosmos.
 
 Cosmos drops a row that lacks its `ORDER BY` field, so `upsert` writes every sort field it can fill
 (`sortFieldFills`, `src/repositories/projects.js`): `proponentName`, `projectType`, `sector` and
