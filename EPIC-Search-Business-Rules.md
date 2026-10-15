@@ -2,7 +2,7 @@
 
 EPIC.search is a separate EAO search product: a React web app, two Flask services (`search-api` for
 orchestration and model calls, `search-vector-api` for retrieval) and a Postgres/pgvector embedder.
-Its source sits at `/root/repos/EPIC.search`.
+Its source is the `EPIC.search` repository; a workspace clone goes in `EPIC.search/` beside `eagle-demi`.
 
 None of its rules govern DEMI. Nothing in `eagle-demi/src` references the product, and no rule read
 out of it has been promoted into DEMI policy. DEMI's rules are [[Business-Rules]] (BR-01 to BR-09),
