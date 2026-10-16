@@ -29,7 +29,7 @@ States:
 | `projects` container + `projects` index | Served | both frontends | 393 rows, 348 of them anonymously readable |
 | `documents` + index | Served | both frontends, download | 61,587 rows |
 | `chunks` + index | Served | deep search, `DocumentChunk` dataset, summariser | 1,128,576 rows, matching the index; the only extracted copy |
-| epictrack-api `GET /api/v1/projects` | Served | Track-sourced project identity and fields | read nightly by `sync-track-teams.js` with the `demi-track-reader` bearer; the mirror is `sync-track-projects.js` |
+| epictrack-api `GET /api/v1/projects` | Served | Track-sourced project identity and fields | read every five minutes by the `syncTrackProjects` timer and nightly by `sync-track-teams.js`, with the `demi-track-reader` bearer; the mirror is `sync-track-projects.js` |
 | epictrack-api `GET /api/v1/works` + `/works/<id>/phases` | Served | `phases` on project rows | same run, same bearer — § Track work phases below |
 | Track static file `src/data/track_projects_enriched.json` | Served (seed) | 382 Track-sourced projects | snapshot 2026-07-29; the fallback when no reader client is configured, and it carries no work phases |
 | eagle-api push | Served | project and document mirroring | `PUT /eagle/{projects,documents}/:eagleId` — [[Sync-Architecture]] |
@@ -77,10 +77,10 @@ Nothing else off the Track row leaves DEMI — staff, responsibility notes, mile
 counts stay upstream. The whole array is public (`src/vis/catalog/projects.js`, `defaultVis: 4`).
 
 `sync-track-teams.js` pulls the phases and `sync-track-projects.js` writes them alongside the other
-Track-owned fields. A run that pulls none leaves the stored ones alone, so a Track outage cannot
-blank the rail. `trackPhases=` in that run's summary line counts the projects it had phases for;
-`reconcile-eagle.js` reports the same count read-only, which is the only phase signal in prod,
-where the sync carries no schedule.
+Track-owned fields. The five-minute poll pulls none, so phases change only in the nightly run. A run
+that pulls none leaves the stored ones alone, so a Track outage cannot blank the rail.
+`trackPhases=` in the nightly run's summary line counts the projects it had phases for;
+`reconcile-eagle.js` reports the same count read-only.
 
 **`GET /api/projects/:id` accepts an Eagle id.** A 24-character hex `:id` is resolved through
 `eagleId`. A Track project number or `eagle-<ObjectId>` is a DEMI id and reads as before. The two

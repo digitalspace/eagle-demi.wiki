@@ -23,7 +23,7 @@ cascades, is [[Sync-Architecture]]. Which resources exist in which subscription 
 
 | Source | Content |
 |---|---|
-| Track (`src/data/track_projects_enriched.json`, checked in) | 382 project records. `track_project_id` is the master project id. There is no live Track feed — see [[Sync-Architecture]] |
+| Track (`GET /api/v1/projects` on epictrack-api) | Project records. `track_project_id` is the master project id. DEMI polls Track every five minutes and again nightly — see [[Sync-Architecture]]. The checked-in `src/data/track_projects_enriched.json` (382 records) is the seed's offline fallback |
 | Eagle (`/api/public/search` on eagle-api) | Projects, documents, and a 213-item `List` lookup for `type`, `milestone` and `projectPhase` |
 
 `buildRegistry` (`src/merge/project.js`) joins the two on `epic_guid`, the Eagle project `_id`: 348

@@ -101,12 +101,13 @@ So the Eagle↔Track mapping exists only inside DEMI (via `track.epic_guid`) and
 periods to eagle-api's HTTP API and carries no `trackProjectId` ([[ADR-014-Sync-Out]]). That leaves
 eagle-api's redirect middleware dormant. That is the intended state, not an oversight.
 
-## The other gap
+## Where the master id comes from
 
-**DEMI's Track data is a static file.** `src/data/track_projects_enriched.json` — 382 records,
-snapshot 2026-07-29, read off disk by `src/seed/sources.js`. There is no live Track feed, so the
-master id space comes from a snapshot rather than from Track. [[ADR-009-Track-Feed]] states what
-closing that would take, and from whom.
+**The master id space comes from Track.** DEMI polls `GET /api/v1/projects` every five minutes, with
+a nightly run as backstop ([[Sync-Architecture]] § The Track side). A project Track does not list is
+kept and counted as `orphaned`, never deleted. The seed's offline fallback,
+`src/data/track_projects_enriched.json` (382 records, snapshot 2026-07-29), is read only when no
+Track reader client is configured.
 
 ## See also
 

@@ -9,7 +9,7 @@ page is right.
 not a poller; both were considered and rejected below.
 
 ```
-Track   ──(static file, no live feed)──▶ DEMI Cosmos ──(indexers, PT5M)──▶ Azure AI Search
+Track   ──(5-min poll, nightly sweep)──▶ DEMI Cosmos ──(indexers, PT5M)──▶ Azure AI Search
 Eagle   ──(push on write)─────────────▶      ▲   │
 ENGAGE  ──(push on write)─────────────▶      │   └──(sync-out queue)──▶ eagle-api HTTP API
                                              └── seed / --reconcile, run by hand
@@ -202,17 +202,26 @@ non-public project.
 
 ## The Track side
 
-**There is no live Track feed.** DEMI's Track data is `src/data/track_projects_enriched.json` — 382
-records, snapshot 2026-07-29, read off disk by `src/seed/sources.js`.
+**DEMI pulls from Track; Track does not push.** Two Functions timers read `GET /api/v1/projects`
+from epictrack-api with the Track client credentials (`TRACK_API_BASE`, `TRACK_CLIENT_ID`,
+`TRACK_CLIENT_SECRET`) and write the Track-owned fields onto DEMI's project rows:
 
-The route Track would call already exists. DEMI's project `id` **is** the Track project id — `GET
-/api/projects` returns `id: "1", trackProjectId: 1` — so `PUT /api/projects/<trackProjectId>` is
-the existing update route, behind `authMiddleware` + `requireWrite`, and `createProject` rejects a
-project with no `trackProjectId`. Track needs only a key, which DEMI can issue.
+| Timer | Schedule setting | Does |
+|---|---|---|
+| `syncTrackProjects` | `SYNC_PROJECTS_SCHEDULE`, `0 */5 * * * *` in test and prod | Projects only, in poll mode: applies changed rows, heals no links, mints no short codes for Eagle-only projects, pulls no work phases. A run with no change writes nothing. Logs `[track-projects-poll] …` |
+| `syncTrackTeams` | `SYNC_TEAMS_SCHEDULE`, `0 0 11 * * *` UTC in prod, `0 0 10 * * *` in test | The nightly backstop: the same project mirror with link heal, short codes and work phases, plus the team and credential sync. Logs `[track-teams] …` |
 
-What closing this would take, and who has to answer it, is [[ADR-009-Track-Feed]] — including the
-finding that the namespace question cannot be settled by DNS, because the OpenShift domain is a
-wildcard.
+A timer is registered only when its setting is set. A Track edit to name, description,
+`proponentName`, type, address or state reaches the DEMI row within five minutes, because Track wins
+those fields (`TRACK_PRECEDENCE` in `src/merge/project.js`). eagle-public reads DEMI directly, so the
+edit shows on the public site at the same time. An Eagle push leaves a Track row's stored `phases`
+in place.
+
+A push route exists too. DEMI's project `id` **is** the Track project id — `GET /api/projects`
+returns `id: "1", trackProjectId: 1` — so `PUT /api/projects/<trackProjectId>` is the existing
+update route, behind `authMiddleware` + `requireWrite`, and `createProject` rejects a project with
+no `trackProjectId`. Track does not call it. [[ADR-009-Track-Feed]] holds the options considered for
+the feed.
 
 ## The seed, for context
 
