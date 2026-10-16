@@ -181,7 +181,8 @@ the index. Update-form images are left out on both paths.
 
 Paging: `page` (from 1), `pageSize`, `count=true`. The index returns the page and `@odata.count` in
 one request, and `x-total-count` is that count. On the index path a `pageSize` above 500, a filter
-with no index column, or a contains filter with no index column is a 400. The re-read does not
+with no index column, a contains filter with no index column, or any flag parameter (see "Native
+list filters") is a 400. The re-read does not
 apply `CONTAINS`, so a text filter the index cannot match would otherwise vanish; it is refused.
 
 The index returns only ids. The rows are re-read from Cosmos by id, which applies each record's own
@@ -196,7 +197,8 @@ Order, by `orderby`, always ending in `id` so pages do not overlap:
 | no `q`, no `sort` | `datePosted desc`, then `id` |
 
 Sort keys, each ascending or descending (`-` prefix): `datePosted`, `displayName` (column
-`displayNameSort`), `sortOrder`, `type`, `milestone`, `projectPhase`, `documentAuthorType`. Most
+`displayNameSort`), `sortOrder`, `type`, `milestone`, `projectPhase`, `documentAuthorType`,
+`isPublished`, `legislation`, `isFeatured`, `documentAuthor` (column `documentAuthorSort`). Most
 rows hold `sortOrder` 0, so a `sortOrder` sort breaks ties by `datePosted desc`, then
 `displayNameSort asc`, then `id`. Any other key is a 400.
 
@@ -216,9 +218,14 @@ The `searchVis` clause is sent only when `q` is present. Its definition:
 Every native list (`/projects`, `/documents`, `/updates`, `/notifications`) parses its query with
 `parseNativeQuery` (`src/helpers/native-query.js`). A parameter the kind does not declare, or a
 control parameter (`page`, `pageSize`, `count`, `sort`, `q`, `ids`) or single-value filter given
-twice, is a 400. A sort key outside the kind's list is a 400.
+twice, is a 400. A sort key outside the kind's list is a 400, `cannot sort on: <key>`.
 
-Four filter shapes:
+A sort or filter on a field the caller cannot see is a 400 before any read. A staff-only field
+answers a caller below staff with `[<entity>] cannot filter on a field this caller cannot see:
+<field>`. Every sort key has an included path in the container's index policy
+(`azure/modules/cosmos-nosql.bicep`); Cosmos cannot serve an `ORDER BY` on an unindexed path.
+
+Five filter shapes:
 
 | Shape | Wire | Rule |
 |---|---|---|
@@ -226,6 +233,7 @@ Four filter shapes:
 | range | `fieldStart`, `fieldEnd` | One `YYYY-MM-DD` calendar day each, UTC. Start is from 00:00:00.000, end to 23:59:59.999, so the end day is included. A bad day is a 400. |
 | contains | `fieldContains` | Case-insensitive substring. Trimmed; an empty value is ignored; over 200 characters is a 400. |
 | presence | `hasField` | `true` or `false` only, else 400. `true` means the field holds a value other than null or `''`; `false` is the exact complement. |
+| flag | `field` | `true` or `false` only, else 400 `<field> takes only true or false`. `false` also matches a row where the field is missing. |
 
 Every clause also honours the record's own dial on the field: a record that hides a field below the
 caller's level never matches a filter on it, so `count=true` cannot reveal that value.
@@ -250,13 +258,21 @@ without `q` is read from Cosmos alone. `/documents` is described above.
 ### Native GET /projects
 
 Default order `name asc`. Sort keys: `name`, `dateUpdated`, `proponentName`, `projectType`,
-`sector`, `region`, `currentPhaseName.name`. Phase sorts on the phase's name, not its id.
+`sector`, `region`, `currentPhaseName.name`, `eacDecisionSort`. Phase sorts on the phase's name,
+not its id. `eacDecisionSort` holds `eacDecision.name`; it is a separate field so that a project
+with no decision does not gain an `eacDecision` object that readers show as a decision.
+`src/scripts/backfill-project-sort-fields.js` fills it on rows written earlier.
 
 Repeatable filters: `projectType`, `region`, `projectState`, `proponentName`, `sector`, `eacDecision`,
 `currentPhaseName`, `CEAAInvolvement`. The last three name the List ref and match its `_id`.
 `sector` is an exact match. `projectType` matches both stored spellings
 (see [[Search-Index-Reference]] on `PROJECT_TYPE_SPELLINGS`). Single-value filters: `regionalDistrict`,
 `municipality`, `electoralDistrict`.
+
+`pcp` is repeatable and filters on the project's comment periods: `open`, `upcoming`, `closed` or
+`pending`. `pending` is a period that starts within the next 7 days. The result holds projects
+with a period in any named status that the caller may read. Another value is a 400, `pcp takes
+open, upcoming, closed, pending`. `GET /search/counts` does not accept `pcp`.
 
 Ranges: `decisionDateStart`, `decisionDateEnd`, `dateUpdatedStart`, `dateUpdatedEnd`. Contains:
 `nameContains` on `name`. With `q` the index applies the word match (see "Contains filters") and the
@@ -272,16 +288,19 @@ the row already holds, null included, is left alone.
 ### Native GET /updates
 
 Default order `dateAdded desc`. Sort keys: `dateAdded`, `dateUpdated`, `publishDate`, `headline`,
-`type`.
+`type`, `pinned`, `status`. The mirror stores `pinned` and `complianceAndEnforcement` as booleans
+(false when Eagle sets none) and `status` as null when there is none.
+`src/scripts/backfill-update-sort-fields.js` fills rows written earlier.
 
-Filters: `project` (alias of `projectId`, the Eagle project id as stored), `type` (repeatable),
-`dateAddedStart`, `dateAddedEnd`, and `hasDocumentUrl=true|false`. A null `documentUrl` and an empty
+Filters: `project` (alias of `projectId`, the Eagle project id as stored; repeatable, at most 100
+ids), `type` (repeatable), `dateAddedStart`, `dateAddedEnd` (a `YYYY-MM-DD` day each, the end day
+included), `complianceAndEnforcement=true|false`, and `hasDocumentUrl=true|false`. A null `documentUrl` and an empty
 string both count as no document. Callers below staff see published rows only.
 
 ### Native GET /notifications
 
 Default order `notificationReceivedDate desc`. Sort keys: `notificationReceivedDate`, `name`, `type`,
-`region`, `decision`, `proponent`.
+`region`, `decision`, `proponent`, `subType`.
 
 Filters: `type`, `region` and `decision` are repeatable; `pcp` takes one value, and `none` is a real
 value. A notification has no project axis, so role ACL alone decides which rows a caller sees.
@@ -573,6 +592,19 @@ anonymous view; `GET /search` takes the lenient `passiveAuthMiddleware`. Each li
 | `GET /inspections` | `project` |
 | `GET /inspection-elements` | `inspection` |
 | `GET /inspection-items` | `inspection`, `element` |
+
+Sort keys of the mirror lists. Each key is in the container's index policy.
+
+| Route | Sort keys |
+|---|---|
+| `GET /comment-periods` | `dateStarted`, `dateCompleted`, `isPublished` |
+| `GET /organizations` | `name`, `companyType`, `companyLegal` |
+| `GET /users` | `displayName`, `orgName`, `email`, `phoneNumber` |
+| `GET /groups` | `name` |
+
+`companyLegal` on organizations and `email` and `phoneNumber` on users are staff-only. A caller
+below staff who sorts on one gets a 400, for example `[users] cannot filter on a field this caller
+cannot see: email`.
 
 By-id reads of groups take `?project=`. The other by-id reads of inspection kinds take
 `?inspection=`, the partition key.
