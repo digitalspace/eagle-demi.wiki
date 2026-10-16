@@ -85,19 +85,20 @@ sealed; a DEMI-sealed parent caps to sealed. Eagle's own ACL, minus `compliance`
 as `sources.eagle.read` so a later project change can re-derive from it. An Update with no parent
 DEMI holds keeps Eagle's `read[]` minus `compliance`. This matches eagle-api's `parentReadMatch`, which hides a record whose parent the caller cannot read.
 
-An Update with a missing Eagle `read` (absent or null) takes its parent's ceiling read as is
+An Update with no Eagle `read` or an empty `read: []` takes its parent's ceiling read as is
 (`inheritsParentRead`, `updateRead`) when its `status` is anything but `archived`, or when it has no
-`status` and `active` is `true`. Legacy 2017 migration rows look like this. An archived row with no
-`read` stays `[]`, so only privileged roles see it. An explicit `read`, including `[]`, is unchanged.
-The publish gate still hides drafts from idir and public. eagle-api serves rows with no `read` field but hides `read: []`, so
-DEMI does the same. Reconcile skips Eagle rows with an empty or missing `read`, so these never show as `aclMismatch`.
+`status` and `active` is `true`. Legacy 2017 migration rows look like this. eagle-api sends `[]` for
+a missing `read`, so DEMI cannot tell the two apart; both are stored as `sources.eagle.read: null`.
+An archived row with no or empty `read` stays `[]`, so only privileged roles see it. A non-empty
+`read` is unchanged.
+The publish gate still hides drafts from idir and public. Reconcile skips Eagle rows with an empty or missing `read`, so these never show as `aclMismatch`.
 
 When a project's visibility changes, `cascadeProjectVisibility`
 (`src/controllers/nosql/project.js`) recaps that project's Updates the same way it recaps documents
 and periods, through `src/helpers/update-acl.js`. The helper re-queries `updates.projectId`,
 skips rows whose id belongs to a notification (a notification wins that id space over a same-id
 Track project, so its Updates were never capped by the project), and patches `read[]` and
-`isPublished` on the rest. An Update with a missing `read` that `inheritsParentRead` admits
+`isPublished` on the rest. An Update with no or empty `read` that `inheritsParentRead` admits
 inherits the project's ceiling read here too.
 
 Every RecentActivity read in `src/controllers/search.js` also drops, at query time, any Update whose
