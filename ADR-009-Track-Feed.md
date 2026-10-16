@@ -63,13 +63,13 @@ months is not.
 
 ## Consequences
 
-- Until one option lands, DEMI's master id space is a snapshot rather than a registry — a stale Track
-  file is a stale primary key space, not a stale side table.
-- The gap is user-facing, not deferred to a cutover, because eagle-public's test search is served by
-  DEMI.
-- A reconciliation job can detect a lost delete only once there is a live feed to reconcile against.
-- Option A adds a scheduled job and a Track-issued credential to rotate. Option B adds neither, and
-  moves the failure mode to Track missing a call.
+- Master ids follow Track within five minutes. Before 2026-10-16 the id space was a snapshot, so a
+  stale Track file was a stale primary key space, not a stale side table.
+- The feed makes absence observable. A DEMI project Track no longer lists is counted as `orphaned`
+  and retained, never deleted; an Eagle project with no Track row is retained and flagged.
+- `src/data/track_projects_enriched.json` is the seed's offline fallback only.
+- Option A adds two scheduled jobs and a Track client credential to rotate. Option B would have added
+  neither, and moved the failure mode to Track missing a call.
 
 ## See also
 
