@@ -86,11 +86,18 @@ as `sources.eagle.read` so a later project change can re-derive from it. An Upda
 DEMI holds keeps Eagle's `read[]` minus `compliance`. This matches eagle-api's `parentReadMatch`, which hides a record whose parent the caller cannot read.
 
 An Update with no Eagle `read` or an empty `read: []` takes its parent's ceiling read as is
-(`inheritsParentRead`, `updateRead`) when its `status` is anything but `archived`, or when it has no
-`status` and `active` is `true`. Legacy 2017 migration rows look like this. eagle-api sends `[]` for
-a missing `read`, so DEMI cannot tell the two apart; both are stored as `sources.eagle.read: null`.
-An archived row with no or empty `read` stays `[]`, so only privileged roles see it. A non-empty
-`read` is unchanged.
+(`inheritsParentRead`, `updateRead`) in these cases:
+
+- Status present (draft or published, not archived): a missing `read` and an empty `read: []` both
+  take the parent's read. eagle-api sends `[]` for a missing read array, and when it sets a status it
+  always writes a non-empty `read`, so `[]` with a status is a legacy draft.
+- No status: only a truly missing `read`, with `active: true`, inherits. A no-status `read: []`
+  stays `[]` (sysadmin only), matching Eagle, whose `$redact` pruned `read: []` before the
+  2026-09-23 status migration.
+- Archived: no or empty `read` stays `[]`, so only privileged roles see it.
+
+A non-empty `read` is unchanged. `sources.eagle.read` keeps what Eagle sent: `null` for a missing
+`read` and `[]` for an empty one.
 The publish gate still hides drafts from idir and public. Reconcile skips Eagle rows with an empty or missing `read`, so these never show as `aclMismatch`.
 
 When a project's visibility changes, `cascadeProjectVisibility`
