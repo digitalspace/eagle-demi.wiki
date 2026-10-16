@@ -2,8 +2,12 @@
 
 ## Status
 
-Proposed 2026-08-24. Nothing here is built. The decision needs an answer from whoever owns Track;
-Option B needs no DEMI work at all.
+Accepted 2026-10-16. Option A (DEMI pulls) is what shipped. The nightly `syncTrackTeams` timer reads
+`GET /api/v1/projects` and mirrors it into DEMI, and the `syncTrackProjects` timer polls the same
+list every five minutes (eagle-demi PRs #627, #628), so a Track edit reaches DEMI within five
+minutes. Option B (Track pushes) is not built; Track does not call `PUT /api/projects/<trackProjectId>`.
+The timers are in [[Sync-Architecture]] § The Track side. The Context below is the state when the ADR
+was proposed (2026-08-24).
 
 ## Context
 
