@@ -5,6 +5,9 @@
 Accepted 2026-10-08. The product owner made the decision. Sync-out and the ENGAGE ingest are in the
 `eagle-demi` repository; this page does not record which environment runs them.
 
+Amended 2026-10-19: sync-out sends more than one kind of row. The outbox, kind registry and echo
+bullets below cover every kind that moves from Eagle to DEMI, one Flip slice at a time.
+
 ## Context
 
 ENGAGE (`met-api`) creates an engagement for a project and pushes it to eagle-api as a comment
@@ -21,18 +24,28 @@ Engagements flow **ENGAGE → DEMI → Eagle**. DEMI is the source of truth for 
 
 - **Ingest.** ENGAGE calls `PUT /api/engage/engagements/{engagementId}`. The route is specific to
   ENGAGE. There is no generic ingest route. See [[Connecting-an-Application-to-DEMI]].
-- **Outbox.** Each stored row is queued on an Azure Storage queue. The worker re-reads the row
-  when it runs, so a late or repeated message sends the current state.
+- **Outbox.** Each stored row is queued on an Azure Storage queue. The message carries the row's
+  `kind`, the consumer name and the row ids. The worker re-reads the row through the kind's
+  repository when it runs, so a late or repeated message sends the current state. A message with no
+  `kind` is read as a comment period.
+- **Version.** Every DEMI-side write raises the row's `syncVersion`: the ENGAGE ingest and every
+  domain `writeRow`. The Eagle mirror does not. The worker sends a row whose version is past the one
+  it last sent, and skips the rest.
+- **Kind registry.** `src/sync-out/kinds.js` lists each kind with its repository, the names of the
+  consumers that send it, and its reconcile hook. `commentPeriod` is the only kind; it reconciles
+  through `reconcile-engage.js`. A Flip adds one line here and its consumer.
 - **Consumer registry.** `src/sync-out/index.js` lists consumers, each with `name`, `enabled()`,
   `wants(row)` and `send(row)`. Eagle is the first. Removing it means deleting
-  `src/sync-out/eagle.js`, one line in the registry, the `syncOut.eagle` settings and their bicep
-  app settings, and the Eagle half of `reconcile-engage.js`.
+  `src/sync-out/eagle.js`, one line in the registry, its name in `kinds.js`, the `syncOut.eagle`
+  settings and their bicep app settings, and the Eagle half of `reconcile-engage.js`.
 - **Eagle writes go through eagle-api's HTTP API.** DEMI signs in as the Keycloak client
   `demi-sync-out`. Nothing writes Eagle Mongo directly.
 - **Ownership by `sourceSystem`.** A row with `sourceSystem: 'engage'` belongs to ENGAGE. The Eagle
   mirror writes only the Eagle-owned fields onto it ([[ENGAGE-Rows-Reference]]).
-- **Echo.** eagle-api pushes every period it writes back to DEMI. The mirror keeps that push to the
-  Eagle-owned fields and queues nothing, so the loop ends after one hop.
+- **Echo.** eagle-api pushes every record it writes back to DEMI. For a kind DEMI owns, the mirror
+  answers that push with 2xx, keeps it to the Eagle-owned fields, leaves `syncVersion` alone and
+  queues nothing, so the loop ends after one hop. It never refuses the echo: eagle-api would report
+  the refusal as a failure of DEMI's own push.
 - **Reconcile.** `reconcile-engage.js` compares ENGAGE rows with Eagle's copy and with ENGAGE's
   public list. `--repair` queues drifted rows again, and DEMI's copy wins.
 
@@ -41,6 +54,7 @@ Engagements flow **ENGAGE → DEMI → Eagle**. DEMI is the source of truth for 
 - A failed Eagle write is retried, then the worker moves it to a poison queue and logs the line the
   alert reads. A failed ENGAGE push gets an HTTP error that ENGAGE can log.
 - A second system that needs these rows is one more consumer in the registry.
+- A kind moved to DEMI is one line in `kinds.js` and one consumer.
 - `staff` is a bypass role in eagle-api (`JWT_BYPASS_ROLES` in `api/helpers/auth.js`). The
   `demi-sync-out` secret is therefore broad write access to Eagle and lives only in Key Vault.
 - A staff edit in eagle-admin to an ENGAGE-owned period is overwritten by the next send or
