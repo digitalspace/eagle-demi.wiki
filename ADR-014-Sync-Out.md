@@ -33,7 +33,8 @@ Engagements flow **ENGAGE → DEMI → Eagle**. DEMI is the source of truth for 
   it last sent, and skips the rest.
 - **Kind registry.** `src/sync-out/kinds.js` lists each kind with its repository, the names of the
   consumers that send it, and its reconcile hook. `commentPeriod` is the only kind; it reconciles
-  through `reconcile-engage.js`. A Flip adds one line here and its consumer.
+  through `reconcile-engage.js`. The `reconcileEngage` timer runs every kind's hook. A Flip adds
+  one line here and its consumer.
 - **Consumer registry.** `src/sync-out/index.js` lists consumers, each with `name`, `enabled()`,
   `wants(row)` and `send(row)`. Eagle is the first. Removing it means deleting
   `src/sync-out/eagle.js`, one line in the registry, its name in `kinds.js`, the `syncOut.eagle`
