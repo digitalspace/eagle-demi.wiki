@@ -211,6 +211,18 @@ from epictrack-api with the Track client credentials (`TRACK_API_BASE`, `TRACK_C
 | `syncTrackProjects` | `SYNC_PROJECTS_SCHEDULE`, `0 */5 * * * *` in test and prod | Projects only, in poll mode: applies changed rows, heals no links, mints no short codes for Eagle-only projects, pulls no work phases. A run with no change writes nothing. Logs `[track-projects-poll] …` |
 | `syncTrackTeams` | `SYNC_TEAMS_SCHEDULE`, `0 0 11 * * *` UTC in prod, `0 0 10 * * *` in test | The nightly backstop: the same project mirror with link heal, short codes and work phases, plus the team and credential sync. Logs `[track-teams] …` |
 
+Each timer has a Log Analytics alert rule in `azure/modules/observability.bicep`, on the workspace
+`demi-logs-<env>`. Both are severity 2 and notify the action group `demi-alerts-<env>`. A rule is
+deployed only when its schedule setting is set.
+
+| Alert rule | Evaluates | Fires when |
+|---|---|---|
+| `demi-track-projects-poll-<env>` | every 5 min | no `[track-projects-poll] mode=live` line in the last 20 min; or a poll line with `failures=` above 0; or a `[track-projects-poll] run failed` line |
+| `demi-track-teams-<env>` | hourly | no `[track-teams] mode=live` line in the last 26 h; or a line with `failures=` above 0; or a `[track-teams] nightly run failed` line |
+
+Cosmos has no sync status field and the admin API has no sync endpoint. The log line is the only
+evidence of a run.
+
 A timer is registered only when its setting is set. A Track edit to name, description,
 `proponentName`, type, address or state reaches the DEMI row within five minutes, because Track wins
 those fields (`TRACK_PRECEDENCE` in `src/merge/project.js`). eagle-public reads DEMI directly, so the
