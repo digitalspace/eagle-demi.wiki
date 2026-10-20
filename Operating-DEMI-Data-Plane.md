@@ -1,8 +1,8 @@
 # Operating the DEMI Data Plane
 
-How to reach DEMI's private Cosmos and Search data planes from the devbox, probe a change, write
-code against the Functions dispatcher, read audit, analytics and cost, and flip prod search between
-backends. Deploying and verifying the Azure estate is [[Operating-DEMI-in-Azure]].
+This page covers day-two work against the private Cosmos and Search data planes: devbox access,
+probes, the Functions dispatcher, audit, analytics and cost reads, and the prod search flip.
+Deploying and verifying the Azure estate is [[Operating-DEMI-in-Azure]].
 
 ## Reach the data plane
 
@@ -14,16 +14,16 @@ run-command. `demi-run` logs in as the UAMI, exports `COSMOS_ENDPOINT`/`SEARCH_E
 execs the command as one process. The script needs `az` on your machine, and `jq` unless
 `DEVBOX_RUNNER` is set. Deallocate the VM after.
 
-Interactive sessions go through Bastion (`bastion-test`, Developer SKU — portal browser shell only,
+Interactive sessions go through Bastion (`bastion-test`, Developer SKU: portal browser shell only,
 no native client or `scp`). The full recipe, including where the output goes and the storage roles
-it needs, is in the repo README's "Running anything against the database". This page only points
-at it, so the two never drift apart.
+it needs, is in the repo README's "Running anything against the database".
 
-Flex Consumption has no Kudu and no SSH, so none of Kudu's traps apply to it. Prod has the same
-devbox route: `demi-devbox-prod` (Bastion `bastion-prod`, keypair in `demi-kv-prod`). Devbox VMs
-run B2s — the prod landing zone installs Defender/AzureMonitor/ChangeTracking extensions, and on a
-B1s the install storm wedges the VM agent so `run-command` dies. A killed `run-command` wedges the
-agent the same way; `az vm redeploy` clears it.
+Flex Consumption has no Kudu and no SSH. Prod has the same devbox route: `demi-devbox-prod` (Bastion
+`bastion-prod`, keypair in `demi-kv-prod`).
+
+Devbox VMs run B2s, because the prod landing zone installs Defender, AzureMonitor and ChangeTracking
+extensions, and on a B1s that install wedges the VM agent so `run-command` dies. A killed
+`run-command` wedges the agent the same way; `az vm redeploy` clears it.
 
 Prefer an API endpoint over out-of-band database access where one exists. `GET /admin/index-progress`
 issues no container query at all, so it answers when `/db/stats` counts are timing out.
@@ -37,31 +37,40 @@ same thing over HTTP, unauthenticated, without touching the devbox: 200 means ev
 answer what the app asks; 503 names the index and the missing field. Outage response, the fix
 (`demi-devbox.sh apply`) and rollback: [[Runbook-Search-Outage]].
 
-`drift` is one run command; `apply` is three or four, one per phase (dry run; index
-and data source PUTs in one call; indexer reset, run and wait; plus one pre-create call only when
-`--datasources` names a data source that does not exist yet), because each one is a 20-45 s ARM round trip
-and the per-index writes loop inside one payload instead of one call each. The wait for the
-indexer reset runs on the devbox itself (`src/scripts/reset-and-run-indexers.js`), not as a poll
-per tick from the workstation — that script also waits out any execution that was already running
-before asking for the reset, so a run started right after the reset does not report `items=0`.
+`drift` is one run command. `apply` is three or four, one per phase, because each call is a 20-45 s
+ARM round trip and per-index writes loop inside one payload:
 
-A run command is one more VM agent goal state, so it queues behind any extension the agent is still
-working through. Before its first remote call, and again after each `apply` prompt,
-`demi-devbox.sh` reads the instance view and waits until the agent is `Ready` and no extension or
-extension handler is in a transitioning, creating, updating or deleting state, up to 20 minutes
-(`DEVBOX_READY_TIMEOUT`). Failed and `NotReady` ones are listed and not waited on: the prod
-ChangeTracking-Linux handler sits at `NotReady/1011` (read 2026-10-01). On timeout it exits 1 and
-names the agent status and the busy extensions.
+- dry run
+- index and data source PUTs in one call
+- indexer reset, run and wait
+- a pre-create call, only when `--datasources` names a data source that does not exist yet
+
+The wait for the indexer reset runs on the devbox (`src/scripts/reset-and-run-indexers.js`), not as
+a poll from the workstation. That script also waits out any execution already running before it
+asks for the reset, so a run started right after the reset does not report `items=0`.
+
+A run command queues behind any extension the VM agent is still working through. Before its first
+remote call, and again after each `apply` prompt, `demi-devbox.sh` waits up to 20 minutes
+(`DEVBOX_READY_TIMEOUT`) until the agent is `Ready` and no extension or handler is transitioning,
+creating, updating or deleting.
+
+Failed and `NotReady` extensions are listed and not waited on; the prod ChangeTracking-Linux handler
+sits at `NotReady/1011`. On timeout the script exits 1 and names the agent status and the busy
+extensions.
 
 **Run-command output is capped at 4 KB and a run at 90 minutes** in the default mode,
 `az vm run-command invoke`. That is why `reset-and-run-indexers.js` logs one `DEMI_POLL` line every
-4th tick rather than every tick. `DEVBOX_RUN_MODE=managed` writes output to append blobs in
-container `devbox-run-output` on the `demifc*` storage account instead, through a user-delegation
-SAS. That SAS carries only the blob roles of the operator's own `az` login, so each operator needs
-Storage Blob Data Contributor on the container, and Storage Blob Delegator on the storage account
-unless they already have Owner or Contributor over the account. Both grants are made by hand. With
-Reader the VM gets `403 AuthorizationPermissionMismatch` (measured 2026-10-01). The container is
-declared in `azure/modules/api-function-flex.bicep` and exists on test and prod.
+4th tick.
+
+`DEVBOX_RUN_MODE=managed` writes output to append blobs in container `devbox-run-output` on the
+`demifc*` storage account instead, through a user-delegation SAS. The SAS carries only the blob roles
+of the operator's own `az` login. Each operator therefore needs, granted by hand:
+
+- Storage Blob Data Contributor on the container
+- Storage Blob Delegator on the storage account, unless they already have Owner or Contributor over it
+
+With Reader the VM gets `403 AuthorizationPermissionMismatch`. The container is declared in
+`azure/modules/api-function-flex.bicep`.
 
 ## Probe a change
 
@@ -88,12 +97,13 @@ either.
 ## Read audit, analytics and cost
 
 `GET /admin/audit`, `GET /admin/analytics` and `GET /admin/cost` on `demi-api` answer under a
-`sysadmin`, `staff` or `demi-admin` role — no Azure portal access needed. The DEMI admin panel's
-Audit log, Site analytics and Azure spend screens call these. Each answers 503 while its app
-setting is empty, and `/admin/cost` also answers 503 while Azure rate-limits the query and no
-cached figure exists; see [[Environment-Reality-and-Operational-Gotchas]] for the settings and
-[[ADR-008-Audit-and-Usage-Analytics-Store]] for what each table holds. `GET /admin/cost` caches one
-hour per API instance, so a spend change can take up to an hour to show.
+`sysadmin`, `staff` or `demi-admin` role, with no Azure portal access. The DEMI admin panel's
+Audit log, Site analytics and Azure spend screens call these.
+
+Each answers 503 while its app setting is empty. `/admin/cost` also answers 503 while Azure
+rate-limits the query and no cached figure exists, and it caches one hour per API instance. The
+settings are in [[Environment-Reality-and-Operational-Gotchas]], and what each table holds is in
+[[ADR-008-Audit-and-Usage-Analytics-Store]].
 
 ### Bytes per client
 

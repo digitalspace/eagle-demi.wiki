@@ -3,19 +3,20 @@
 `demi-kv-<env>` is the source of truth for every EPIC secret. `demi-api-fc-<env>` and the other
 Azure apps read it directly through a managed identity. OpenShift namespaces cannot reach it, so a
 second Function app, `demi-secret-sync-<env>`, copies mapped secrets out and keeps the OpenShift
-`Secret` objects in sync. Team-wide behaviour and rotation steps are in
+`Secret` objects in sync. Team-wide behaviour and rotation are on
 [Secrets Management](https://github.com/bcgov/eagle-dev-guides/wiki/Secrets-Management) in the dev
-guides wiki; this page is the DEMI-specific wiring.
+guides wiki; this page covers the DEMI wiring.
 
 ## Scope
 
 The sync Function runs in test only, covering namespaces `6cdc9e-dev` and `6cdc9e-test`. Prod
-OpenShift secrets stay in OpenShift and are managed by hand; prod `demi-kv-prod` serves only its
-Azure-native consumers (`demi-api-fc-prod` Key Vault references, analytics headers). Reason: the
-prod spoke `c4b0a8-prod-vwan-spoke` has no route table, landing-zone policy blocks creating one,
-and hub BGP routes swallow `142.34.0.0/16`, so nothing on that subnet can reach the OpenShift API —
-see the hub BGP entry in [[Environment-Reality-and-Operational-Gotchas]]. Bicep parameter
-`deploySecretSync` (default `true`, `false` for prod) skips the sync module in prod.
+OpenShift secrets stay in OpenShift and are managed by hand. Prod `demi-kv-prod` serves only its
+Azure-native consumers (`demi-api-fc-prod` Key Vault references, analytics headers).
+
+The prod spoke `c4b0a8-prod-vwan-spoke` has no route table, and landing-zone policy blocks creating
+one. Hub BGP routes swallow `142.34.0.0/16`, so nothing on that subnet can reach the OpenShift API
+(hub BGP entry in [[Environment-Reality-and-Operational-Gotchas]]). Bicep parameter `deploySecretSync`
+(default `true`, `false` for prod) skips the sync module in prod.
 
 ## Resources per environment
 

@@ -142,12 +142,12 @@ Each stage ends with an exit check. Each prod step needs explicit approval.
 1. Set `EDGE_BAN_MODE=shadow` and leave the list at the placeholder. Run 7 days, including weekday
    peaks. Exit: every row in `edgeBans` has zero browser evidence, is in no never-ban family, and
    either overlaps the scraper alert or has a reason a person reviewed.
-2. Set `EDGE_BAN_MODE=write` on test. The edge action `edgeBanAction` is already `block`, so every
-   address the timer writes into `banauto` gets `302` to `/blocked.html` as soon as the rule
-   updates. There is no `count` stage. Run 3 days. Exit: in the soak query (see
-   `Front-Door-Ban-Ladder`), `banauto` matches only listed addresses, matches start within 25
-   minutes of a write, an expired ban stops matching, and block-page hits come only from listed
-   addresses, with no support reports.
+2. Set `EDGE_BAN_MODE=write` on test and run 3 days. `edgeBanAction` is `block`, so every address
+   the timer writes into `banauto` gets `302` to `/blocked.html` once the rule updates; there is no
+   `count` stage. Exit, in the soak query (see `Front-Door-Ban-Ladder`):
+   - `banauto` matches only listed addresses.
+   - Matches start within 25 minutes of a write, and an expired ban stops matching.
+   - Block-page hits come only from listed addresses, with no support reports.
 3. Set `EDGE_BAN_MODE=write` on prod, with approval. Same exit check for 7 days.
 
 Rollback at any stage: set `EDGE_BAN_MODE=off`. To stop turning requests away without waiting for a
