@@ -1,20 +1,18 @@
 # Business rules
 
-Rules the business has set for the Digital File Library (DFL) and the AI Classifier Tool (AICT).
-This page is a requirements catalogue, not a description of DEMI as it runs. Do not cite a rule here
-as evidence of how the code behaves.
+The business sets these rules for the Digital File Library (DFL) and the AI Classifier Tool (AICT).
+The page is a requirements catalogue, not a description of how DEMI runs. Do not cite a rule here as
+evidence of how the code behaves.
 
 ## What the code enforces
 
-Only **BR-04** has a counterpart in `src/`. It ships as the `read[]` ACL: a record is public only
-when its `read[]` contains `public`, and chunk visibility is derived from the parent document at
-query time. [[Architecture]] describes the mechanism and
-[[ADR-004-Read-ACL-Authorization-Model]] the decision behind it.
+Only BR-04 has a counterpart in `src/`: the `read[]` ACL. A record is public only when its `read[]`
+holds `public`, and chunk visibility derives from the parent document at query time. Mechanism and
+decision: [[Architecture]], [[ADR-004-Read-ACL-Authorization-Model]].
 
-Everything else on this page is unimplemented. Two fields exist but do not do what the rules
-describe: `orcsClassification` (`src/seed/transform.js:146`) and `legislation`
-(`src/seed/transform.js:148`) are copied verbatim from Eagle, not derived. DEMI has three access
-tiers — privileged, scoped, public — not the five levels of BR-03.
+Every other rule is unimplemented. `orcsClassification` and `legislation` (`src/seed/transform.js`)
+are copied verbatim from Eagle, not derived. DEMI has three access tiers (privileged, scoped, public),
+not the five levels of BR-03.
 
 ---
 
@@ -59,11 +57,12 @@ Document security and authorization levels must align with a 0–4 sensitivity s
 ### BR-04: Public visibility double-gating
 - **Rule**: For a DFL document to be searchable or viewable by the public it must pass two checks:
   the document itself is published, and its parent project is published.
-- **Enforcement**: The document's `read[]` must contain `public`, and a project visibility change
-  cascades into its documents' `read[]` by intersection, so a document cannot out-rank its parent.
-  Publishing a document under an unpublished project is refused with 409. Every search a caller
-  makes carries that caller's `read[]` predicate, evaluated by Azure AI Search alongside the match.
-  Chunks are gated by their parent document, resolved at query time.
+- **Enforcement**:
+  - The document's `read[]` must contain `public`.
+  - A project visibility change cascades into its documents' `read[]` by intersection, so a document
+    cannot out-rank its parent. Publishing a document under an unpublished project is refused with 409.
+  - Every search carries the caller's `read[]` predicate, which Azure AI Search evaluates with the
+    match. Chunks are gated by their parent document at query time.
 
 ---
 
@@ -116,4 +115,4 @@ Document security and authorization levels must align with a 0–4 sensitivity s
 
 ## Related
 
-[[EPIC-Search-Business-Rules]] lists where DEMI's rules differ from EAO's other search product, `EPIC.search`.
+[[EPIC-Search-Business-Rules]] lists where DEMI's rules differ from `EPIC.search`.

@@ -1,13 +1,12 @@
 # ENGAGE Rows Reference
 
 Comment periods that ENGAGE owns: who owns which field, how a push finds its row, what a delete
-does, and what the two reconcile scripts do with them. Why the flow exists: [[ADR-014-Sync-Out]].
-How the queue and worker run: [[Sync-Architecture]]. The ingest request: [[Connecting-an-Application-to-DEMI]].
+does, and what the two reconcile scripts do with them. Why: [[ADR-014-Sync-Out]]; queue and worker:
+[[Sync-Architecture]]; ingest request: [[Connecting-an-Application-to-DEMI]].
 
 An ENGAGE-owned row is a `commentPeriods` row with `sourceSystem: 'engage'` and an `engagementId`.
-It is written by `PUT /api/engage/engagements/{engagementId}`
-(`src/controllers/nosql/engage-comment-period.js`) and by the Eagle mirror
-(`src/controllers/nosql/comment-period.js`).
+`PUT /api/engage/engagements/{engagementId}` (`src/controllers/nosql/engage-comment-period.js`) and
+the Eagle mirror (`src/controllers/nosql/comment-period.js`) write it.
 
 ## Field ownership
 
@@ -21,15 +20,16 @@ Rules that follow:
 
 - An Eagle push to an ENGAGE-owned row writes only the Eagle column. It never changes dates, URLs,
   labels, `read`, `isPublished` or `isDeleted`.
-- `read` comes from `engagement.isPublished`: `public`, `staff`, `sysadmin` when true, `staff`,
-  `sysadmin` when false. It is then capped by the parent project's `read[]`. `isPublished` is true
-  when the stored `read` holds `public`. A notification parent is refused with
-  `PARENT_KIND_UNSUPPORTED`; those engagements go to Eagle from ENGAGE directly.
+- `read` comes from `engagement.isPublished`: `public`, `staff`, `sysadmin` when true; `staff`,
+  `sysadmin` when false. The parent project's `read[]` then caps it. `isPublished` is true when the
+  stored `read` holds `public`.
+- A notification parent is refused with `PARENT_KIND_UNSUPPORTED`. Those engagements go to Eagle from
+  ENGAGE directly.
 - `start` and `end` arrive as `YYYY-MM-DD HH:MM:SS` with no zone. DEMI reads them as UTC and stores
-  `dateStarted` and `dateCompleted` as ISO 8601 with `Z`. ISO 8601 is also taken, a time with no
-  zone read as UTC. Any other text is refused with `PUSHED_DATES_INVALID`.
-- Each source orders its own pushes. ENGAGE pushes are compared on `engagePushedAt` and Eagle
-  pushes on `eaglePushedAt`, so one source's clock never refuses the other's push.
+  `dateStarted` and `dateCompleted` as ISO 8601 with `Z`. ISO 8601 input also works, a time with no
+  zone read as UTC; any other text is refused with `PUSHED_DATES_INVALID`.
+- Each source orders its own pushes: ENGAGE on `engagePushedAt`, Eagle on `eaglePushedAt`. One
+  source's clock never refuses the other's push.
 - Every ENGAGE write adds 1 to `syncVersion`, even when no field changed. Sync-out compares it with
   what it last sent. `engagePushedAt` cannot serve, because a slug-only edit in ENGAGE leaves
   ENGAGE's `updated_date` as it was.
@@ -48,7 +48,7 @@ A row id never changes after creation. If the row found already carries a differ
 the push is refused with `TRACKING_ID_CLAIMED`.
 
 A row found under another project has moved in ENGAGE. DEMI writes it under the new project, sets
-`movedFromProjectId`, then deletes the old copy. A failed delete is logged; the marker lets a
+`movedFromProjectId`, then deletes the old copy. A failed delete is logged, and the marker lets a
 lookup read the two copies as one move, not a duplicate.
 
 An Eagle push (`PUT /api/eagle/commentperiods/{eagleId}`) writes to the first of these:
@@ -57,16 +57,19 @@ An Eagle push (`PUT /api/eagle/commentperiods/{eagleId}`) writes to the first of
 2. a row whose `eagleId` equals it, in the same partition first, then in any other;
 3. an ENGAGE-owned row on the same `metURL` that has no `eagleId` yet. A delete never joins this way.
 
-This is the id miss case: the echo of a period that sync-out has just created can reach DEMI before
-sync-out stores the created period's `eagleId`. Join 3 ties the echo to the ENGAGE row. A row that already has
-another `eagleId` is never taken. With no match, the Eagle push creates an ordinary Eagle row,
-except a delete: a delete for a period DEMI holds no row for writes a staff-only tombstone and
-answers 200. It writes nothing, and answers 200 with `action: 'ignored'`, only when an ENGAGE row
-lists that Eagle id in `syncOut.eagle.droppedIds`. Sync-out's project-move path adds the old Eagle id
-there before it sends the `DELETE`, so the echo of that delete is ignored.
+Join 3 covers the echo of a period that sync-out has just created, which can reach DEMI before
+sync-out stores the created period's `eagleId`. A row that already has another `eagleId` is never
+taken.
 
-Join 2 across partitions covers a project move: the row sits under the new project while Eagle still
-files the period under the old one. The Eagle-owned fields are written where the row is.
+Join 2 across partitions covers a project move, when the row sits under the new project but Eagle
+still files the period under the old one. The Eagle-owned fields are written where the row is.
+
+With no match, the Eagle push creates an ordinary Eagle row, with two exceptions for a delete:
+
+- A delete for a period DEMI holds no row for writes a staff-only tombstone and answers 200.
+- A delete writes nothing, and answers 200 with `action: 'ignored'`, only when an ENGAGE row lists
+  that Eagle id in `syncOut.eagle.droppedIds`. Sync-out's project-move path adds the old Eagle id
+  there before it sends the `DELETE`, so the echo of that delete is ignored.
 
 A delete of an Eagle id that the row no longer names changes nothing. It is the echo of sync-out
 removing the old period after a project move, and must not tie the row back to it.
@@ -77,10 +80,9 @@ period still refuses its comments with 404. An `eagleId` stored on two period ro
 
 ## Deletes
 
-ENGAGE sends `engagement.isDeleted: true`. DEMI keeps the row as a tombstone: `isDeleted` is true
-and `read` is capped to level 2 (staff). The comments under it follow. sync-out sends `DELETE` to
-eagle-api when the row has an `eagleId`, and sends nothing when it has none. A later Eagle push
-cannot clear the flag.
+When ENGAGE sends `engagement.isDeleted: true`, DEMI keeps the row as a tombstone with `isDeleted`
+true and `read` capped to level 2 (staff), and the comments under it follow. Sync-out sends `DELETE`
+to eagle-api only when the row has an `eagleId`. A later Eagle push cannot clear the flag.
 
 ## What `reconcile-eagle` excludes
 
@@ -96,8 +98,8 @@ node src/scripts/reconcile-engage.js [--repair] [--store] [--limit N]
 
 It compares every ENGAGE-owned row with Eagle's copy and with ENGAGE's public engagement list.
 Without `--repair` it writes nothing. `--store` saves the report under the cache id
-`reconcile-engage-report`; `GET /api/admin/reconcile-engage` (admin) returns it. `--limit` caps the
-rows checked against Eagle.
+`reconcile-engage-report`, and `GET /api/admin/reconcile-engage` (admin) returns it. `--limit` caps
+the rows checked against Eagle.
 
 | Report field | Meaning |
 |---|---|
@@ -113,14 +115,14 @@ rows checked against Eagle.
 
 `--repair` clears the row's sent version and queues the `neverSynced`, `missingInEagle` and `drift`
 rows again, so DEMI's copy wins. Its messages carry `repair: true`, so the worker never drops one as
-an already-failed redelivery. It queues nothing when `SYNC_OUT_EAGLE_ENABLED` is not `true`. The
+an already-failed redelivery. It queues nothing when `SYNC_OUT_EAGLE_ENABLED` is not `true`, and the
 script never writes to Eagle itself. `skipped`, `conflicts`, `engageMissingInDemi` and `duplicates`
 are report only.
 
-ENGAGE's public list shows published engagements only and leaves out internal ones, so a DEMI row
-missing from it is not checked. Metadata reads that fail are one warning per HTTP status, listing
-the engagement ids. The ENGAGE side is skipped when
-`ENGAGE_API_BASE` is unset. The Eagle side is skipped when the sync-out Eagle settings are unset.
+ENGAGE's public list shows published engagements only, so a DEMI row missing from it is not checked.
+Metadata reads that fail give one warning per HTTP status, listing the engagement ids. The ENGAGE
+side is skipped when `ENGAGE_API_BASE` is unset, and the Eagle side when the sync-out Eagle settings
+are unset.
 
 The nightly timer `reconcileEngage` runs with `--store` and never with `--repair`. It exists only
 when `RECONCILE_ENGAGE_SCHEDULE` is set.
