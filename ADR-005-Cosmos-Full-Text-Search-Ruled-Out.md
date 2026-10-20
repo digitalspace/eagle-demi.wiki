@@ -13,15 +13,15 @@ Cosmos DB for NoSQL added full-text search. DEMI already stores every chunk's `c
 `chunks` container, so serving search from the same database would have meant no second service, no
 second bill and no sync lag.
 
-Base FTS works and is fast: 0.3–0.9 s, ~25 RU per ranked query, roughly $9/month. By far the cheapest
-option costed.
+Base FTS works and is fast: 0.3–0.9 s, ~25 RU per ranked query, roughly $9/month. It is by far the
+cheapest option costed.
 
 ## Decision
 
 Rejected, because fuzzy matching is a hard requirement and Cosmos cannot serve it.
 
-The backfill never ran. `chunks_fts` held 0 rows and is deleted, along with `COSMOS_FTS_FUZZY`,
-`searchText`, `queryRanked`/`drainRanked` and `buildSnippet`.
+The backfill never ran. `chunks_fts`, `COSMOS_FTS_FUZZY`, `searchText`, `queryRanked`/`drainRanked`
+and `buildSnippet` are deleted.
 
 ## Why: fuzzy is a silent no-op
 
@@ -35,19 +35,16 @@ require. It made no difference. The syntax parses, the `term` matches, and `dist
 | `riparia` / `riparians` | true | 1 — that is the stemmer, not fuzzy |
 
 The decisive case is a nonsense token one edit from an indexed one, which no stemmer can bridge.
-
-Eliminated by measurement, in order: not enrolment; not the app flag; not parameter binding (rewritten
-as an inline SQL literal, verified in `wwwroot`, identical); not query shape; and not a stale index —
-the container was deleted and recreated from scratch after enrolment and behaved identically. What
-remains is server-side: region gating (`canadacentral`) or the preview not honouring `distance` yet.
+Enrolment, the app flag, parameter binding, query shape and a stale index were each ruled out by
+measurement, including a container recreated from scratch after enrolment. What remains is
+server-side: region gating (`canadacentral`) or the preview not honouring `distance`.
 
 ## Why the original spike said fuzzy worked
 
 The first spike reported that fuzzy on real typos (`rivver`, `propnent`, `climat`) returned all 20
-hits. 20 was the TOP cap, and three different typos all returning exactly the cap is the signature of
-trap 4 below — a ranked query whose full-text predicate matched nothing returns the whole container,
-ranked but unfiltered. That reads as "fuzzy works brilliantly" and is in fact "the predicate did
-nothing".
+hits. 20 was the TOP cap. Three typos all returning exactly the cap is the signature of trap 4
+below: a ranked query whose full-text predicate matched nothing returns the whole container, ranked
+but unfiltered.
 
 A fuzzy probe must use a rare or nonsense term and assert an exact expected count, never a capped
 one.
@@ -56,11 +53,10 @@ one.
 
 None of these raise an error. All return zero rows, and none are documented by Microsoft.
 
-1. **`fetchNext()` returns empty early pages for ranked queries.** Measured: `fetchAll` gave 5 hits at
-   24.72 RU; one `fetchNext` gave 0 hits at 4.83 RU with `hasMoreResults: true`; draining 3 pages gave
-   5 hits. `src/db/cosmos-nosql.js:query()` runs exactly one `fetchNext()` whenever `maxItemCount` is
-   set, so every repository method built on it returns nothing for a ranked query. This produced three
-   wrong diagnoses during the spike.
+1. **`fetchNext()` returns empty early pages for ranked queries.** A full fetch gave 5 hits at 24.72 RU;
+   one `fetchNext` gave 0 hits at 4.83 RU with `hasMoreResults: true`. The `query()` helper in
+   `src/db/cosmos-nosql.js` runs exactly one `fetchNext()` whenever `maxItemCount` is set, so every
+   repository method built on it returns nothing for a ranked query.
 2. **Index lag after a bulk load.** Ranked queries return 0 until
    `x-ms-documentdb-collection-index-transformation-progress` (a container read with
    `populateQuotaInfo`) reaches 100. `FULLTEXTCONTAINS` masks it by scanning; `ORDER BY RANK` cannot.
@@ -73,11 +69,11 @@ None of these raise an error. All return zero rows, and none are documented by M
    included, for minutes, with no error, no crash, no container restart and nothing in any log. It
    then recovers on its own, which makes it look like a network fault.
 
-   Verified at index progress 100, and it reproduces with `fuzzy=false`, so it is GA surface rather
-   than preview. No client-side timeout can defend against it — `AbortSignal.timeout()` and
-   elapsed-time checks between pages are both timers, and a blocked event loop runs no timers. Two
-   fixes built on that premise were deployed and failed. The only defence is to not issue the query:
-   run a COUNT with the identical predicate and no `ORDER BY RANK` first, and return empty on zero.
+   It reproduces at index progress 100 and with `fuzzy=false`, so it is GA surface rather than
+   preview. No client-side timeout can defend against it: `AbortSignal.timeout()` and elapsed-time
+   checks between pages are timers, and a blocked event loop runs no timers. The only defence is to
+   not issue the query: run a COUNT with the identical predicate and no `ORDER BY RANK` first, and
+   return empty on zero.
 6. **Fuzzy `{term, distance}` is a no-op**, as above.
 
 ## Durable Cosmos facts from the spike
@@ -97,8 +93,8 @@ These hold regardless of the search backend.
   measured 2026-07-31: 393 projects at 3–6.5 RU / 61–70 ms; 60,578 documents `STARTSWITH` 9.23 RU / 75 ms, `CONTAINS`
   67.7 RU / 81 ms, multi-field OR with ACL 39.3 RU / 62 ms, project-scoped 15.1 RU / 34 ms.
 - **Chunks are durable in Cosmos regardless of backend.** `src/controllers/nosql/document.js` writes
-  the full `content` into the `chunks` container. The search backend is a query layer over it, which
-  is what made replacing it a configuration change rather than a data migration.
+  the full `content` into the `chunks` container. The search backend is a query layer over it, so
+  replacing it is a configuration change rather than a data migration.
 
 ## See also
 

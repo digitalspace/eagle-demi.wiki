@@ -32,5 +32,5 @@ clustering is replication rather than sharding, and its own sizing rule put the 
 of RAM against the 8 GiB ceiling of Container Apps Consumption. A larger container was not a lever.
 
 The `ts/e5-small` embeddings that most of this decision rested on were never enabled, so the
-semantic half was never exercised. Typesense code and infrastructure were removed on 2026-07-31,
-and retrieval moved to lexical BM25 on Azure AI Search — see [[Search-and-Retrieval]].
+semantic half was never exercised. Typesense code and infrastructure were removed, and retrieval
+moved to lexical BM25 on Azure AI Search — see [[Search-and-Retrieval]].

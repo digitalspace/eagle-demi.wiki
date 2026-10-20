@@ -2,11 +2,7 @@
 
 ## Status
 
-Accepted 2026-08-04. Built and on `main` (verified 2026-08-26): `GET /api/search/summary` in
-`src/http/routes.js`, summarizer in `src/ai/summarize.js`. Enabled in test
-(`SUMMARY_ENABLED=true`, Foundry account `demi-foundry-test`) and off in prod
-(`SUMMARY_ENABLED=false`, `deployFoundry = false` in `azure/main.prod.bicepparam`, no Foundry
-account in `rg-demi-prod`). Anonymous callers get 401.
+Accepted 2026-08-04.
 
 Extends [[ADR-005-Cosmos-Full-Text-Search-Ruled-Out]] and [[Search-and-Retrieval]]: retrieval is
 unchanged by this decision. It only adds a step after it.
@@ -16,7 +12,7 @@ unchanged by this decision. It only adds a step after it.
 Search returns three columns of hits and nothing that answers the question. The goal is a short
 generated summary above the results, grounded in the retrieved chunks and citable back to them.
 
-The constraint that shapes everything below was settled before this ADR and is not reopened by it:
+One constraint is settled and not reopened here:
 
 > Retrieval stays lexical BM25. AI is a summarizer over the final top-N, not a retriever.
 
@@ -47,11 +43,11 @@ eight chunks (`SUMMARY_MAX_CHUNKS`, 1,500 characters each). Delete the Foundry a
 | | |
 |---|---|
 | Model | `gpt-4.1-mini` (2025-04-14), Standard (regional) deployment. Not gpt-5-mini or 4o-mini — both are GlobalStandard-only in canadaeast, which would move inference out of country |
-| Region | canadaeast |
-| Network | `publicNetworkAccess: Disabled`, inbound private endpoint into the canadacentral `10.0.2.0/24` PE subnet |
+| Region | canadaeast. canadacentral has only `global-standard` pay-per-token deployments, which route inference to any Microsoft region worldwide; canadaeast is the only Standard option in the Canada geography |
+| Network | `publicNetworkAccess: Disabled`, inbound private endpoint into the canadacentral `10.0.2.0/24` PE subnet (private endpoints work across regions) |
 | Auth | Keyless — the `demi-identity-<env>` UAMI with `Cognitive Services User` |
 | Callers | Privileged only. No anonymous or public AI in version 1 |
-| Cost | ~0.0023 CAD/query, ~2.32 CAD/month at 1,000 queries. Derived, not billed: 2,835 prompt and 124 completion tokens measured 2026-08-05, priced against the canadaeast `gpt 4.1 mini Inp/Outp regnl` retail meters (0.70 and 2.70 CAD per 1M, checked 2026-08-06). CAD because the subscription bills in CAD |
+| Cost | ~0.0023 CAD/query, ~2.32 CAD/month at 1,000 queries. Derived, not billed: 2,835 prompt and 124 completion tokens measured 2026-08-05, priced against the canadaeast `gpt 4.1 mini Inp/Outp regnl` retail meters (0.70 and 2.70 CAD per 1M, measured 2026-08-06). CAD because the subscription bills in CAD |
 
 This is Microsoft's own documented RAG pattern — search retrieves, the app calls the LLM, the LLM
 composes. The retrieval half is deliberately more conservative than Microsoft's guidance, which
@@ -77,10 +73,10 @@ It is the only option that needs no Foundry account, and it does not do the job:
 
 ### Agentic retrieval with `outputMode: "answerSynthesis"`
 
-This one genuinely generates summaries with `[ref_id:n]` citations. It does not save the Foundry
-account: the knowledge base specifies our deployment, the search service needs `Cognitive Services
-User` on our resource, and synthesis bills to our Azure OpenAI. It changes who places the call, not
-whether we provision the model.
+This one generates summaries with `[ref_id:n]` citations. It does not save the Foundry account: the
+knowledge base specifies our deployment, the search service needs `Cognitive Services User` on our
+resource, and synthesis bills to our Azure OpenAI. It changes who places the call, not whether we
+provision the model.
 
 What it adds on top:
 
@@ -102,12 +98,13 @@ cheap — 2 to 5 ms each on a partitioned container — and it is also the secon
 
 ### The summarizer inherits BM25's recall ceiling, and no probe covers it
 
-Recall@10 is 0.620 on 71 labels, one standard error about 0.059 — see [[Search-and-Retrieval]]. If
-BM25 misses the right chunk, the model will fluently summarize the wrong ones.
+Recall@10 is 0.620 on 71 labels, one standard error about 0.059 (measured 2026-08-04; see
+[[Search-Measurements]]). If BM25 misses the right chunk, the model will fluently summarize the
+wrong ones.
 
 The grounding probe proves the model refuses when handed nothing. It says nothing about the model
-being handed the wrong thing, and no cheap probe does. The honest mitigation is more labels. Do not
-read a confident summary as evidence that retrieval was correct.
+being handed the wrong thing, and no cheap probe does. More labels are the only mitigation, so a
+confident summary is no evidence that retrieval was correct.
 
 ### Privileged-only bounds the blast radius
 
@@ -117,15 +114,13 @@ population. Opening it later is a middleware swap plus the ACL probe in
 [[ADR-004-Read-ACL-Authorization-Model]].
 
 `ADMIN_API_KEY` grants `sysadmin`, `staff` and `demi-admin` unconditionally, so anything holding
-that key gets unfiltered summaries. That predates this decision, but the summarizer widens what one
-request with it can pull out.
+that key gets unfiltered summaries.
 
 ### Two gates, both load-bearing
 
 The search leg is ACL-filtered by `filterFor(access)` and the Cosmos read re-checks through
-`chunks.getById(access, …)`. Neither is belt-and-braces; keep both. The `empty` flag must
-short-circuit before any request is issued, because OData has no `false` literal — a null or empty
-filter is unrestricted.
+`chunks.getById(access, …)`. Keep both. The `empty` flag must short-circuit before any request is
+issued, because OData has no `false` literal — a null or empty filter is unrestricted.
 
 ## Notes
 
@@ -137,17 +132,9 @@ filter is unrestricted.
   one by policy and the A record appears about 10 minutes later, which looks like a missing zone if
   checked early.
 
-### Why canadaeast and not canadacentral
-
-Everything else in the resource group is canadacentral. canadacentral has no Standard (regional)
-pay-per-token deployments — only `global-standard`, which routes inference to any Microsoft region
-worldwide. canadaeast is the only Standard option in the Canada geography, so it is the only way to
-keep inference in country. Private endpoints work across regions, so the endpoint still lands on
-the canadacentral PE subnet.
-
 ## References
 
-- [[Search-and-Retrieval]] — the pipeline this attaches to, and the recall numbers
+- [[Search-and-Retrieval]] — the pipeline this attaches to
 - [[ADR-004-Read-ACL-Authorization-Model]] — the ACL both gates compose
 - [[ADR-005-Cosmos-Full-Text-Search-Ruled-Out]] — why fuzzy is a hard requirement
 - [[BC-Gov-Azure-Landing-Zone]] — `Deny-PublicPaaSEndpoints`, DNS zone attachment

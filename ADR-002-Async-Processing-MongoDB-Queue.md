@@ -33,8 +33,8 @@ earns its operating cost.
 
 The pattern depends on MongoDB change streams, which Cosmos DB for MongoDB API does not support.
 The watcher exits when `db.command({hello:1})` reports no `setName`, and the Mongo API never
-reports one, so the design was inert from the day it was written. The Mongo API account was deleted
-on 2026-08-04 and the `mongodb` driver was removed from the repository.
+reports one, so the design was inert from the day it was written. The Mongo API account and the
+`mongodb` driver are gone.
 
 Extraction instead runs off the platform and posts markdown to `POST /api/documents/:id/chunks`,
 which is idempotent, and Azure AI Search indexers pull from Cosmos on a `PT5M` schedule. There is

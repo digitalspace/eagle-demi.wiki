@@ -2,23 +2,14 @@
 
 ## Status
 
-Accepted 2026-05-26. Not implemented in code (verified 2026-08-26). Replaces the earlier
-"Reuse EPIC.search Embedder" ADR.
-
-DEMI has no classifier. There is no `configs/` directory, and nothing in `src/` reads
-`document-types.yaml`, maps a document type to an ORCS code, or derives a retention class.
-`orcsClassification` in `src/seed/transform.js` is copied verbatim from Eagle's document metadata.
-The `classify()` function in `src/text-quality.js` scores text quality for chunking and is
-unrelated to this decision. The approach below is the one to build when AICT needs it.
+Accepted 2026-05-26. Not built: DEMI has no classifier, and the approach below is the one to build when AICT needs it. Replaces the earlier "Reuse EPIC.search Embedder" ADR.
 
 ## Context
 
 AICT needs suggested metadata for uploaded files: document type, topic tags, ORCS classification
 and retention class. The original DEMI brief assumed an LLM would produce them.
 
-LLM classification is cheap. GPT-4.1-nano at May 2026 prices costs about $0.0001 per document —
-roughly $26 to classify the 65,000 existing Priority 1A documents, and about $7 a year at 50
-uploads a day. Cost is therefore not the reason to avoid it.
+LLM classification is cheap. The `gpt-4.1-nano` model costs about $0.0001 per document (measured 2026-05-26): roughly $26 for the 65,000 existing Priority 1A documents, and about $7 a year at 50 uploads a day. Cost is not the reason to avoid it.
 
 The reason is the Metadata Verification Hold: a human reviews every classification before it
 takes effect. Suggestions only have to be helpful starting points, so 80% accuracy from rules is
@@ -58,8 +49,7 @@ a non-zero score are offered to the reviewer, each with its score and the keywor
 
 ### Deduplication
 
-Not part of this decision and not built. The original plan used Typesense's `similar_document_id`,
-which went with Typesense. Retrieval is lexical BM25 with no vector component, so there is no
+Not part of this decision. Retrieval is lexical BM25 with no vector component, so there is no
 embedding to compare — see [[Search-and-Retrieval]].
 
 ## Consequences
@@ -76,14 +66,13 @@ Negative:
 - Lower accuracy than an LLM on ambiguous documents, roughly 70% against 90%.
 - The keyword vocabularies have to be curated and maintained.
 - Document types absent from the vocabulary get no suggestion at all.
-- No use of context: rules cannot infer a subject that the text never names directly.
+- Rules cannot infer a subject that the text never names directly.
 
 ### When to revisit
 
 Move to LLM classification only if rule accuracy stays below 60% in use, reviewers report the
-suggestions are unhelpful, or volume grows enough to justify the API cost. The upgrade is an
-opt-in per project, using a small model only where rule confidence falls below a threshold; AI is
-already in the stack as a search-result summarizer, so this adds no first external dependency.
+suggestions are unhelpful, or volume grows enough to justify the API cost. The upgrade is opt-in
+per project, using a small model only where rule confidence falls below a threshold.
 
-An embedding-similarity step is not an option: it would mean building the vector pipeline the
+An embedding-similarity step is not an option: it would mean building a vector pipeline the
 project has deliberately not built.
