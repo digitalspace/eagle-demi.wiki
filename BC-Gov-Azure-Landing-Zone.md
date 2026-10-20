@@ -1,12 +1,6 @@
 # BC Gov Azure landing zone — the rules that bite
 
-Compacted from `bcgov/public-cloud-techdocs`. Upstream is the source of truth, not this page —
-re-pull if a rule looks wrong:
-`https://raw.githubusercontent.com/bcgov/public-cloud-techdocs/main/<path>`. Live render:
-<https://developer.gov.bc.ca/docs/default/component/public-cloud-techdocs/azure/>.
-
-Kept: constraints that block a deploy, change a design, or need a ticket. Dropped: tutorials, portal
-click-paths, AWS pages, and services DEMI will never run.
+This page compacts `bcgov/public-cloud-techdocs` to the constraints that block a deploy, change a design or need a ticket. Upstream is the source of truth: re-pull from `https://raw.githubusercontent.com/bcgov/public-cloud-techdocs/main/<path>` if a rule looks wrong. The live render is <https://developer.gov.bc.ca/docs/default/component/public-cloud-techdocs/azure/>.
 
 Policy beats RBAC. Owner does not get you past a Deny. Policy is assigned at the management group
 `bcgov-managed-lz-live` and its `landing-zones` child, above every `c4b0a8` subscription.
@@ -61,10 +55,7 @@ blocks creating your own `privatelink.*` zone for a supported service. In the po
 with private DNS zone" to No: a `DeployIfNotExists` policy attaches a zone group named
 `deployedByPolicy` and writes the A-record for you.
 
-The A-record appears about ten minutes after the private endpoint. Before that the name resolves to
-the service's public address, which policy has disabled, so it fails as a connection timeout that
-reads exactly like a missing DNS zone. Wait before diagnosing. Routing settles separately and well
-under a minute — two different not-ready states that look alike.
+The A-record appears about ten minutes after the private endpoint. Before that, the name resolves to the service's public address, which policy has disabled. The connection times out in a way that reads like a missing DNS zone, so wait before you open a ticket; routing settles separately, in under a minute.
 
 Linking your own private DNS zone to the VNet does not work. Every query goes to the central Private
 DNS Resolver, which never consults it. There is no self-service DNS fix. A genuinely missing zone
@@ -96,9 +87,7 @@ AI Search outbound traffic — indexer data sources and skillsets — needs a sh
 is distinct from the inbound private endpoint. This is the documented, expected pattern. The link is
 created in `Pending` and has to be approved on the target resource.
 
-Cognitive Services, OpenAI and ML attract extra Enterprise Scale guardrails covering permitted SKUs,
-managed-identity auth, storage configuration and outbound network. Configure at maximum security
-from the start; retrofitting fails deploys.
+Cognitive Services, OpenAI and ML carry extra Enterprise Scale guardrails: permitted SKUs, managed-identity auth, storage configuration and outbound network. Configure at maximum security from the start, because retrofitting fails deploys.
 
 Private-only AI services are typically administered from a VM in the VNet through Bastion, minimum
 SKU Developer, which needs no dedicated subnet.
@@ -120,9 +109,7 @@ SKU Developer, which needs no dedicated subnet.
 
 ## Cost and tagging
 
-The platform auto-applies `account_coding`, `billing_group` and `ministry_name` from subscription
-tags. Your own tags are additive, and only tag usage from the moment they are applied — never
-retroactively. Policies audit unattached disks, unused public IPs and empty App Service plans.
+The platform applies `account_coding`, `billing_group` and `ministry_name` from subscription tags. Your own tags are additive and apply from the moment you set them, never retroactively. Policies audit unattached disks, unused public IPs and empty App Service plans.
 
 Defender for Cloud plan tiers are set by the platform, not by the project team, and show up on the
 subscription bill regardless of what the resource group holds. Test storage accounts carry a
@@ -135,19 +122,11 @@ The [Jira Service Management portal](https://citz-do.atlassian.net/servicedesk/c
 preferred. Quote the six-character license plate — the management group or subscription name under
 `BCGov-Managed-LZ > BCGov-Managed-LZ-Live > Landing Zones`.
 
-There is also the Teams channel `CloudAzure-howto`, and Microsoft Enterprise Support for vendor
-issues (not available on third-party vendor landing zones). Policy exceptions may be granted but
-need formal review and justification.
+The Teams channel `CloudAzure-howto` and Microsoft Enterprise Support (vendor issues; not available on third-party vendor landing zones) are the other routes. Policy exceptions need formal review and justification.
 
 ## What this constrains in DEMI
 
-- AI Search has to be created with `publicNetworkAccess: 'Disabled'` plus a private endpoint from
-  the start. There is no start-public-then-lock-down path.
-- The ten-minute A-record delay after creating a private endpoint reads exactly like a missing
-  `privatelink.search.windows.net` zone. Wait it out before opening a ticket or redesigning around
-  a gateway.
-- Debugging a private-only service from a workstation is impossible by design. What works is auth
-  minted outside and network from inside: a token from `az account get-access-token` handed to a
-  request issued from the App Service container.
+- AI Search has to be created with `publicNetworkAccess: 'Disabled'` plus a private endpoint. There is no start-public-then-lock-down path.
+- You cannot debug a private-only service from a workstation. Mint a token with `az account get-access-token` and hand it to a request issued from the App Service container.
 - Fabric capacity is blocked by `Deny-Fabric-Capacity`, and Power BI licensing is blocked separately
   on the tenant. Both are covered in [[Environment-Reality-and-Operational-Gotchas]].

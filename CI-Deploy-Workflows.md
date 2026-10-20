@@ -1,158 +1,78 @@
 # CI Deploy Workflows (eagle-demi)
 
-Reference for the `eagle-demi` workflows that deploy to Azure: staging API, frontend, secret sync,
-PDF title worker, and production. The workflow index, PR validation and repository settings are
-[[CI-Workflows]].
+The `eagle-demi` deploy workflows ship to Azure staging (API, frontend, secret sync, PDF title worker) and production. The workflow index, PR validation and repository settings are in [[CI-Workflows]]. Hand deploys are in [[Operating-DEMI-in-Azure]].
+
+## Identities
+
+| Identity | Federated subject | Roles |
+|---|---|---|
+| UAMI `demi-cicd-test` | `repo:digitalspace/eagle-demi:environment:test` | Website Contributor on each staging Function App it deploys, granted by hand per app. **Storage Blob Data Contributor** (publish the bundle) and **Storage Account Contributor** (turn on static website hosting, which Blob Data Contributor does not carry) on the `$web` storage account. |
+| UAMI `demi-cicd-prod` | `repo:digitalspace/eagle-demi:environment:prod` | Website Contributor on `demi-api-fc-prod` and on each other prod Function App it deploys, granted by hand per app. |
+
+Neither identity holds a role at resource-group scope.
+
+The GitHub `environment:` block produces the subject, so renaming an environment without a matching federated credential fails Azure Login with `AADSTS700213`. The prod identity is separate from every runtime identity. The repository is public, and a federated credential on a runtime UAMI would let any workflow mint a token with Cosmos and AI Search data access.
 
 ## Deploy DEMI API to Azure staging
 
-Deploys `src/**`, `api/**`, `index.js`, `host.json`, `package.json`, `yarn.lock` and
-`frontend/public/assets/geojson/**` (the boundary seeder reads the GeoJSON at runtime, so that one
-path under `frontend/` belongs to the API package and fires this workflow too) to the Flex
-Consumption app `demi-api-fc-test`. Node 22.
+This workflow deploys `src/**`, `api/**`, `index.js`, `host.json`, `package.json`, `yarn.lock` and `frontend/public/assets/geojson/**` to the Flex Consumption app `demi-api-fc-test` on Node 22. The boundary seeder reads the GeoJSON at runtime, so that one path under `frontend/` belongs to the API package.
 
-1. Checkout at `fetch-depth: 0` — `BUILD_ID` comes from `git describe --tags`, which needs full
-   tag ancestry.
-2. `yarn install --immutable`.
-3. `azure/login@v3` as `demi-cicd-test`.
-4. `yarn workspaces focus --production` — drops dev dependencies from the package before it is
-   built; the Flex extract phase is paid per file, and nothing after this step needs them.
-5. `python3 scripts/package-api.py . /tmp/api-flex.zip`, then
-   `az functionapp deployment source config-zip`.
-6. `scripts/wait-for-function.sh <resource group> demi-api-fc-test api` — polls
-   `az functionapp function list` for the `api` route, up to 10 times at 20-second intervals, and
-   exits 1 on timeout.
-7. Smoke test: `curl -fsS --retry 3 --retry-delay 5` against `https://<default hostname>/health`.
-   `/health` needs no auth and sits outside `/api` (`host.json` sets `routePrefix: ""`); registered
-   is not the same fact as serving.
-8. `scripts/search-smoke.sh` against the same host: three real queries (Document, Project, Document
-   filtered by a project). The two unfiltered ones must answer 200 with `searchResultsTotal > 0`;
-   the filtered one only needs 200. No rollback here — staging is where a bad build is supposed to
-   stop. [[Runbook-Search-Outage]] covers what to do when this or the live index disagree.
+1. Check out at `fetch-depth: 0`, because `BUILD_ID` comes from `git describe --tags`.
+2. `yarn install --immutable`, then `azure/login@v3` as `demi-cicd-test`.
+3. `yarn workspaces focus --production`, because the Flex extract phase is paid per file.
+4. `python3 scripts/package-api.py . /tmp/api-flex.zip`, then `az functionapp deployment source config-zip`.
+5. `scripts/wait-for-function.sh <resource group> demi-api-fc-test api`: polls up to 10 times at 20-second intervals and exits 1 on timeout.
+6. Smoke test: `curl -fsS --retry 3 --retry-delay 5` against `https://<default hostname>/health`. `/health` needs no auth and sits outside `/api` because `host.json` sets `routePrefix: ""`.
+7. `scripts/search-smoke.sh` against `https://test.projects.eao.gov.bc.ca/demi-search`: three real queries (Document, Project, Document filtered by a project). The two unfiltered ones must answer 200 with `searchResultsTotal > 0`; the filtered one only needs 200.
 
-Identity: UAMI `demi-cicd-test`, federated subject `repo:digitalspace/eagle-demi:environment:test`
-(the GitHub `environment: test` block is what produces that subject — renaming the environment
-without a matching federated credential fails Azure Login with `AADSTS700213`). Holds **Website
-Contributor** on `demi-api-fc-test` only, nothing at resource-group scope.
+Nothing rolls back on staging, because staging is where a bad build is meant to stop. [[Runbook-Search-Outage]] covers a smoke failure or a live index that disagrees.
 
 ## Deploy DEMI Frontend to Azure staging
 
-Deploys `frontend/**` — the whole trigger, since `yarn --cwd frontend build` ships only
-`frontend/dist`. Node 24.
+This workflow deploys `frontend/**` on Node 24, because `yarn --cwd frontend build` ships only `frontend/dist`.
 
-1. Checkout at `fetch-depth: 0`, kept identical to the API workflow's checkout so the two files
-   cannot drift, though this path stamps no `BUILD_ID` itself.
-2. `scripts/point-env-js.sh test`, run against `frontend/public/env.js` in the source, before the
-   build. Rewrites `ENVIRONMENT`, `KEYCLOAK_URL`, `NOTIFY_API_LOCATION`, `configEndpoint` (forced
-   `true`) and `APPINSIGHTS_CONNECTION_STRING` (from `vars.APPINSIGHTS_CONNECTION_STRING_TEST`),
-   matching each line by key name rather than by its committed value. Each rewrite is followed by a
-   `grep` that fails the job if it did not take — `sed` exits 0 on a no-op match, so an unasserted
-   rewrite would ship the DEV config while reporting success. `prod` has no default Notify host and
-   fails the script if `NOTIFY_API_LOCATION` is unset.
-3. `yarn --cwd frontend install --immutable`.
-4. `azure/login@v3` as `demi-cicd-test`.
-5. `./scripts/deploy-azure.sh frontend <resource-group>`, with `FRONTEND_STORAGE_ACCOUNT` from a
-   repository variable (the account name carries a `uniqueString` suffix, so it cannot be a
-   literal). Builds the bundle, then uploads to `$web` in three passes so `Cache-Control` can be
-   set per blob — `$web` has no way to add a response header.
-
-Identity: same UAMI, `demi-cicd-test`. Holds Website Contributor on `demi-api-fc-test`, plus
-**Storage Blob Data Contributor** (publish the bundle) and **Storage Account Contributor** (turn
-on static website hosting, a service-properties write Blob Data Contributor does not carry) on the
-`$web` storage account, and nothing wider.
+1. `scripts/point-env-js.sh test` rewrites `frontend/public/env.js` before the build: `ENVIRONMENT`, `KEYCLOAK_URL`, `NOTIFY_API_LOCATION`, `configEndpoint` (forced `true`) and `APPINSIGHTS_CONNECTION_STRING` (from `vars.APPINSIGHTS_CONNECTION_STRING_TEST`). It matches each line by key name, not committed value. A `grep` after each rewrite fails the job if the rewrite did not take. `prod` has no default Notify host and fails if `NOTIFY_API_LOCATION` is unset.
+2. `yarn --cwd frontend install --immutable`, then `azure/login@v3` as `demi-cicd-test`.
+3. `./scripts/deploy-azure.sh frontend <resource-group>`, with `FRONTEND_STORAGE_ACCOUNT` from a repository variable, because the account name carries a `uniqueString` suffix. It builds the bundle and uploads to `$web` in three passes so `Cache-Control` can be set per blob.
 
 ## Deploy DEMI secret sync to Azure staging
 
-Deploys `src/secret-sync/**` (plus `src/utils/**` and `src/config.js`, which the sync packages
-alongside its own code for the shared logger and its config) to the Flex Consumption app
-`demi-secret-sync-test`. What that app does with the secrets it copies is [[Secret-Sync]]; this
-workflow only ships its code.
+This workflow deploys `src/secret-sync/**`, plus `src/utils/**` and `src/config.js` (packaged for the shared logger and config), to `demi-secret-sync-test`. What the app does with secrets is [[Secret-Sync]].
 
-1. `azure/login@v3` as `demi-cicd-test`.
-2. `scripts/package-secret-sync.sh . /tmp/secret-sync.zip`, then
-   `az functionapp deployment source config-zip`.
-3. `scripts/wait-for-function.sh` for both triggers by name: `secretSyncVaultEvent` (the Event Grid
-   subscription that fires on `SecretNewVersionCreated`) and `secretSyncDaily`. The Event Grid
-   subscription points at this function by name, so a deploy that registers neither trigger leaves
-   rotations silently undelivered with no other signal.
-
-Identity: same UAMI, `demi-cicd-test`.
+1. `azure/login@v3`, then `scripts/package-secret-sync.sh . /tmp/secret-sync.zip` and `config-zip`.
+2. `scripts/wait-for-function.sh` for `secretSyncVaultEvent` (the Event Grid subscription for `SecretNewVersionCreated`) and for `secretSyncDaily`. The subscription points at the function by name, so a deploy that registers neither leaves rotations undelivered with no other signal.
 
 ## Deploy DEMI PDF title worker to Azure staging
 
-Deploys `pdf-title/` to the Flex Consumption app `demi-pdf-title-test`. What the app does is
-[[PDF-Titles]]; where it is defined is [[Operating-DEMI-in-Azure]]. This workflow only ships its code.
+This workflow deploys `pdf-title/` to `demi-pdf-title-test`. What the worker does is [[PDF-Titles]].
 
-1. `azure/login@v3` as `demi-cicd-test`, in the `test` environment.
-2. Probe the app with `az functionapp show`. If the app does not exist, or CI lacks Website
-   Contributor on it, the workflow prints a notice and skips the later steps. Any other error fails
-   the run.
-3. `scripts/package-pdf-title.sh . /tmp/pdf-title.zip`, then
-   `az functionapp deployment source config-zip`.
-4. `scripts/wait-for-function.sh` for the timer `pdf_title_run`. A host that registers no function
-   loads without error, so the wait is the only signal.
-
-Identity: same UAMI, `demi-cicd-test`. Its Website Contributor role on `demi-pdf-title-test` is
-granted by hand, per app.
+1. `azure/login@v3` in the `test` environment.
+2. Probe with `az functionapp show`. If the app does not exist, or CI lacks Website Contributor on it, the workflow prints a notice and skips the later steps. Any other error fails the run.
+3. `scripts/package-pdf-title.sh . /tmp/pdf-title.zip`, then `config-zip`.
+4. `scripts/wait-for-function.sh` for the timer `pdf_title_run`, because a host that registers no function loads without error.
 
 ## Deploy DEMI to Azure production
 
-`workflow_dispatch` only, taking a `version` input shaped `vX.Y.Z`. No `push:` trigger, and there
-must never be one — a prod deploy is dispatched deliberately, not a side effect of a merge.
+This workflow is `workflow_dispatch` only. It takes a `version` input shaped `vX.Y.Z`, plus the break-glass inputs below, and it must never gain a `push:` trigger. The deploy jobs validate the version shape, then check out `refs/tags/<version>` into a subdirectory while scripts come from the ref the workflow runs.
 
-Six jobs. **deploy-secret-sync** carries no `needs:` and runs independently of the rest — it writes
-secrets into `6cdc9e-prod` and reads nothing the API serves, so it neither blocks nor is blocked by
-the API deploy. The other five run in order:
+1. **verify-search-schema** builds a probe body from the tag's `azure/search/indexes/*.json` and POSTs it to `/health/search-schema` on the app serving production (`scripts/search-schema-probe.sh`). The endpoint runs each select and orderby against the live index with `top: 0`. It then runs `scripts/search-data-probe.sh`, which checks that live rows carry the values the site reads.
+2. **deploy-extractor** (needs verify-search-schema) probes whether `eagle-extractor-prod` exists. It skips its own steps when the app is absent and otherwise packages `extractor/`, runs `config-zip` and waits for `extract_document`.
+3. **deploy-api** (needs verify-search-schema and deploy-extractor) deploys through `.github/actions/deploy-api-flex`: install, `yarn workspaces focus --production`, package, `config-zip`, wait for the `api` route. It then warms the app with `/health` and runs `scripts/search-smoke.sh` through the Front Door route `https://projects.eao.gov.bc.ca/demi-search`.
+4. **deploy-pdf-title** (needs deploy-api, because the worker calls it) uses the staging probe-and-skip pattern, then waits for `pdf_title_run`. The rollback job redeploys the API only, so a worker failure leaves the new API serving and the release unpublished.
+5. **rollback** and **publish-release** are described in [[Release-Process]].
 
-1. **verify-search-schema** — checks out the tag being deployed, builds a probe body from that
-   tag's `azure/search/indexes/*.json`, and POSTs it to `/health/search-schema` on the API
-   serving production at dispatch time (`scripts/search-schema-probe.sh`), which runs each select and
-   orderby against the live index with `top: 0`. A 503 — the live index is narrower than the tag
-   about to ship — stops the release before `deploy-api` runs. A 404 (the running app predates the
-   endpoint) also stops the release, unless the `allow_missing_schema_probe` dispatch input is
-   ticked — that input is for exactly this case, the rollout that first adds the endpoint. A 500
-   from either `/health/search-schema` or `/health/search-data` is a third case: the probe endpoint
-   itself is broken, not the schema. The `skip_schema_probe` dispatch input (default `false`) is
-   break-glass for that: it skips both the schema and the data probe, logs a warning naming the
-   dispatcher and the tag, records the skip in the release notes, and lets the rest of the deploy
-   run normally. This is the pre-deploy half of the guard added after the 2026-09-08 outage;
-   [[Runbook-Search-Outage]] covers the response when it fires, when drift reaches production
-   anyway, and when to use `skip_schema_probe`.
-2. **deploy-extractor** — checks out `refs/tags/<version>`, probes whether
-   `eagle-extractor-prod` exists (measured 2026-09-05: it does not, so the job is a no-op that
-   skips its own steps rather than failing), packages `extractor/` and `config-zip`s it, then
-   `scripts/wait-for-function.sh` for the `extract_document` trigger.
+The ordering exists because all deploy jobs sit behind the same `prod` environment and would otherwise start together. The API must not serve while the extractor feeding it is still coming up, and must not ship selects the live indexes cannot answer.
 
-   Alongside it, **deploy-secret-sync** checks out the same tag, packages `src/secret-sync/**` with
-   `scripts/package-secret-sync.sh`, `config-zip`s it to `demi-secret-sync-prod`, and waits for both
-   `secretSyncVaultEvent` and `secretSyncDaily` to register. See [[Secret-Sync]] for what the app
-   does once deployed.
-3. **deploy-api** (`needs: [verify-search-schema, deploy-extractor]`) — same tag checkout, `yarn
-   workspaces focus --production`, `config-zip`s `demi-api-fc-prod`, then
-   `scripts/wait-for-function.sh` for the `api` route, then `scripts/search-smoke.sh` (three real
-   queries: Document, Project, Document filtered by a project). Ordered behind the extractor
-   deliberately: both jobs sit behind the same `prod` approval, so without `needs:` they would
-   start together, and the API would be serving traffic while the extractor feeding it is still
-   coming up.
-4. **rollback** (`needs: deploy-api`, runs when `deploy-api` fails after the app was published (smoke failed or the app never came up); pre-publish failures leave the old release in place and skip rollback) —
-   redeploys the newest published release that is not the one just deployed, through the same
-   composite action the forward deploy uses (`.github/actions/deploy-api-flex`), re-runs the smoke
-   test, and leaves the workflow run red with the new release left unpublished.
-5. **publish-release** (`needs: deploy-api`, skipped if `rollback` ran) — flips the tag's draft
-   release to published and marks it `--latest`, only once `deploy-api`'s smoke test is green. See
-   [[Release-Process]] for why publishing is the last step, not the first.
+### Schema probe outcomes
 
-Identity: UAMI `demi-cicd-prod`, federated subject
-`repo:digitalspace/eagle-demi:environment:prod`, used by every job above including
-`deploy-secret-sync`. Holds **Website Contributor** on `demi-api-fc-prod` only (the extractor and
-the secret sync app get the same grant once each is stood up); `deploy-secret-sync` probes whether
-`demi-secret-sync-prod` exists first and skips its own steps rather than failing when it does not,
-the same pattern `deploy-extractor` uses. Kept off any
-runtime identity on purpose: eagle-demi is a public repository, and a federated credential hung off
-the runtime UAMI would let any workflow in it mint a token with Cosmos and AI Search data access.
+| Probe answer | Result |
+|---|---|
+| 503 | The live index is narrower than the tag. The release stops before any deploy. Widen the indexes with `scripts/demi-devbox.sh apply --env prod` and rerun. |
+| 404 | The running app has no probe route. The release stops unless `allow_missing_schema_probe` is ticked, which is for the rollout that first adds the endpoint. |
+| 500 from `/health/search-schema` or `/health/search-data` | The probe endpoint is broken, not the schema. `skip_schema_probe` (default `false`) skips both probes, logs a warning naming the dispatcher and the tag, and records the skip in the release notes. |
 
-GitHub `prod` environment settings, read from the live repository (2026-09-05): a custom
-deployment branch/tag policy allows only the tag pattern `v*` — a dispatch naming a branch, or a
-tag that does not match, is refused before the runner starts. There is no required reviewer
-configured; the environment relies on the tag-pattern gate alone, and an admin can bypass
-even that.
+A failed data probe means live rows lack values the site reads. Do not widen an index. [[Runbook-Search-Outage]] covers this case and `skip_schema_probe`. `prod-health.yaml` runs the data probe every 6 hours, because a deploy gate cannot catch live data going wrong under a release that already shipped.
+
+### GitHub `prod` environment
+
+The `prod` environment allows only the tag pattern `v*`, so a dispatch naming a branch or a non-matching tag is refused before the runner starts. It has no required reviewer, and admins can bypass the tag rule.

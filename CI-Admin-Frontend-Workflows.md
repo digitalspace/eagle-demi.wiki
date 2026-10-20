@@ -1,76 +1,42 @@
 # CI Admin Frontend Workflows (eagle-demi-admin)
 
-Reference for the `eagle-demi-admin` workflows: PR checks and the test and production deploys. The
-workflow index and repository settings are [[CI-Workflows]].
+The `eagle-demi-admin` workflows run PR checks and deploy the test and production bundles. The workflow index and repository settings are in [[CI-Workflows]].
 
-## PR checks (eagle-demi-admin)
+## PR checks
 
-Runs on every pull request against `main` in `digitalspace/eagle-demi-admin`. One job, `contents:
-read` only: `corepack enable`, `yarn install --immutable`, `yarn lint`, `yarn test`, then `yarn
-build` with `VITE_BUILD_ID=pr` (a PR build is never published, so the build id is a placeholder
-rather than a sha). Node 24.
+PR checks run on every pull request against `main` in `digitalspace/eagle-demi-admin`. The one job has `contents: read` only and runs `corepack enable`, `yarn install --immutable`, `yarn lint`, `yarn test`, then `yarn build` with `VITE_BUILD_ID=pr`, because a PR build is never published. Node 24.
 
-## Deploy to Azure test (eagle-demi-admin)
+## Deploy to Azure test
 
-`digitalspace/eagle-demi-admin`'s equivalent of the DEMI frontend deploy: pushes the Vite bundle to
-`$web` on the `demi-admin-cicd-test`-managed storage account in `c4b0a8-test-rg`, behind the same
-`eagle-edge` Front Door pattern. Triggers on push to `main` under `src/**`, `public/**`,
-`index.html`, `package.json`, `yarn.lock`, `vite.config.*`, `tsconfig*.json` and
-`scripts/deploy-azure.sh`, or `workflow_dispatch`.
+This workflow pushes the Vite bundle to `$web` on the test storage account in `c4b0a8-test-rg`, behind the same `eagle-edge` Front Door pattern as the DEMI frontend. It triggers on `workflow_dispatch` or on a push to `main` under `src/**`, `public/**`, `index.html`, `package.json`, `yarn.lock`, `vite.config.*`, `tsconfig*.json`, `scripts/deploy-azure.sh` and `scripts/point-env-js.sh`.
 
-1. Rewrite `public/env.js` before the build, via `scripts/point-env-js.sh test` — the same script
-   the production workflow calls, not inline `sed`. It matches each line by key name rather than by
-   its committed value, sets Keycloak host to `test.loginproxy.gov.bc.ca`, `ENVIRONMENT` to
-   `'test'`, `APPINSIGHTS_CONNECTION_STRING` from `secrets.APPINSIGHTS_CONNECTION_STRING_TEST` (an
-   environment secret on the `test` GitHub environment, not a repository variable),
-   `ANALYTICS_API_URL` from the repository variable of the same name, and `configEndpoint` (forced
-   `true`). Each rewrite is followed by a `grep` that fails the job if it did not take — the script
-   errors first if `APPINSIGHTS_CONNECTION_STRING` is empty, before even calling `point-env-js.sh`.
-2. `yarn test` before `yarn build` — a broken classifier stops the deploy instead of shipping and
-   being found later on the Uptime screen.
-3. `VITE_BUILD_ID` set to the first 8 characters of `GITHUB_SHA`, read at build time by Vite.
-4. `./scripts/deploy-azure.sh` (no target argument — this repo publishes only one bundle).
-5. A Front Door smoke test (`GET /` expects 200) that no-ops with a notice if
-   `AZURE_FRONTDOOR_ENDPOINT` is not yet set as a repository variable.
+1. Fail when `secrets.APPINSIGHTS_CONNECTION_STRING_TEST` is empty.
+2. `scripts/point-env-js.sh test` rewrites `public/env.js` before the build, matching each line by key name. It sets the Keycloak host to `test.loginproxy.gov.bc.ca`, `ENVIRONMENT` to `'test'`, the Application Insights string from that secret, `ANALYTICS_API_URL` from the variable of the same name, and `configEndpoint` (forced `true`).
+3. A `grep` after each rewrite fails the job if the rewrite did not take.
+4. `yarn test` before `yarn build`, so a broken classifier stops the deploy instead of surfacing on the Uptime screen.
+5. `VITE_BUILD_ID` is the first 8 characters of `GITHUB_SHA`.
+6. `./scripts/deploy-azure.sh` (no target argument, because this repo publishes one bundle).
+7. A Front Door smoke test (`GET /` expects 200) that exits with a notice when `AZURE_FRONTDOOR_ENDPOINT` is unset.
 
-Identity: UAMI `demi-admin-cicd-test`, federated subject
-`repo:digitalspace/eagle-demi-admin:environment:test`. Holds Storage Blob Data Contributor and
-Storage Account Contributor on that one storage account, nothing wider.
+Identity: UAMI `demi-admin-cicd-test`, federated subject `repo:digitalspace/eagle-demi-admin:environment:test`. It holds Storage Blob Data Contributor and Storage Account Contributor on that one storage account.
 
-## Deploy to Azure production (eagle-demi-admin)
+## Deploy to Azure production
 
-`workflow_dispatch` only, taking a `tag` input shaped `vX.Y.Z`. The job checks out `refs/tags/<tag>`
-before anything else runs, so a branch of the same name cannot slip in, and stamps the tag itself
-into `VITE_BUILD_ID` — the build carries the release it came from, not a sha.
+This workflow is `workflow_dispatch` only and takes a `tag` input shaped `vX.Y.Z`. It checks out `refs/tags/<tag>` first, so a branch of the same name cannot slip in, and stamps the tag into `VITE_BUILD_ID`.
 
-1. Rewrite `public/env.js` at the checked-out tag with `scripts/point-env-js.sh prod` — the same
-   script the test workflow calls. Sets Keycloak host to `loginproxy.gov.bc.ca`, `ENVIRONMENT` to
-   `'prod'`, `APPINSIGHTS_CONNECTION_STRING` from `secrets.APPINSIGHTS_CONNECTION_STRING_PROD`,
-   `ANALYTICS_API_URL` from the repository variable, and `configEndpoint` (forced `true`). There is
-   no `notify-api-prod` yet, so `NOTIFY_API_LOCATION` stays unset and the eagle-notify screen in
-   production reads "Not configured".
-2. `yarn test` before `yarn build`, same reasoning as test.
-3. `./scripts/deploy-azure.sh`, then the same Front Door smoke test as the test workflow.
+1. Fail if `secrets.APPINSIGHTS_CONNECTION_STRING_PROD` is empty. Then `scripts/point-env-js.sh prod` rewrites `public/env.js` the same way, with the Keycloak host `loginproxy.gov.bc.ca` and `ENVIRONMENT` set to `'prod'`.
+2. `NOTIFY_API_LOCATION` comes from a repository or environment variable. It is unset in production, so the eagle-notify screen reads "Not configured".
+3. `yarn test`, `yarn build`, then `./scripts/deploy-azure.sh` and the same Front Door smoke test as test.
 
-Identity: UAMI `demi-admin-cicd-prod` in `rg-demi-prod` (subscription `c4b0a8-prod`), federated
-subject `repo:digitalspace/eagle-demi-admin:environment:prod`. Holds Storage Blob Data Contributor
-and Storage Account Contributor on the production storage account, granted by
-`azure/main.prod.bicepparam` via `uploaderPrincipalId` — the two role assignments are skipped while
-that value is empty, and the first publish then fails with 403.
+Identity: UAMI `demi-admin-cicd-prod` in `rg-demi-prod` (subscription `c4b0a8-prod`), federated subject `repo:digitalspace/eagle-demi-admin:environment:prod`. It holds the same two Storage roles on the production storage account. The `eagle-demi-admin` repository's `azure/main.prod.bicepparam` grants them through `uploaderPrincipalId`; while that value is empty the assignments are skipped and the first publish fails with 403.
 
-Secrets on the `prod` GitHub environment: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
-`APPINSIGHTS_CONNECTION_STRING_PROD`. Variables: `AZURE_SUBSCRIPTION_ID`,
-`AZURE_FRONTEND_STORAGE_ACCOUNT` (`demiadmproduvtikwlcqtpga`), `AZURE_FRONTDOOR_ENDPOINT`
-(`demi-admin-prod-hfgebphjbucqd5bt.a01.azurefd.net`), `ANALYTICS_API_URL`. The
-`AZURE_FRONTDOOR_ENDPOINT` host comes from the `sites[]` entry this app gets added as in
-`digitalspace/eagle-edge` (PR #27, param `demiAdminFrontendWebHostName` plus
-`demiApimDeployed = true`, routes `default` and `api`).
+The `prod` GitHub environment has these secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `APPINSIGHTS_CONNECTION_STRING_PROD`. Its variables are:
 
-The production estate is live: storage account `demiadmproduvtikwlcqtpga` in `rg-demi-prod`
-(subscription `be5924ac-1083-4a1b-be92-7b444882cfd9`), Front Door endpoint above on profile
-`eagle-edge-prod`. `demi-api-fc-prod`'s `CORS_ORIGIN` holds that Front Door host (eagle-demi PR
-#344, `frontendHostNames`), and Keycloak prod client `eagle-admin-console` has a redirect URI for
-it, added with `scripts/keycloak-add-redirect.sh` (`ENV=prod`). First live tag `v1.0.1`.
-`deploy-infra.sh prod` needs `APIM_SHARED_HEADER_VALUE` and `AUDIT_SHARED_HEADER_VALUE` exported by
-hand before a rerun; both are readable from app settings on `analytics-api-fc-prod`
-(`rg-eagle-public-prod`).
+| Variable | Value |
+|---|---|
+| `AZURE_SUBSCRIPTION_ID` | `be5924ac-1083-4a1b-be92-7b444882cfd9` |
+| `AZURE_FRONTEND_STORAGE_ACCOUNT` | `demiadmproduvtikwlcqtpga` |
+| `AZURE_FRONTDOOR_ENDPOINT` | `demi-admin-prod-hfgebphjbucqd5bt.a01.azurefd.net` |
+| `ANALYTICS_API_URL` | `https://demi-apim-prod.azure-api.net/analytics` |
+
+The Front Door host comes from the app's `sites[]` entry in `digitalspace/eagle-edge` on profile `eagle-edge-prod`. `demi-api-fc-prod`'s `CORS_ORIGIN` holds that host, and the Keycloak prod client `eagle-admin-console` carries a redirect URI for it, added with `scripts/keycloak-add-redirect.sh` (`ENV=prod`).
