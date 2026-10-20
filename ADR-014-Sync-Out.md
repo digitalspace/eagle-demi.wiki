@@ -2,8 +2,7 @@
 
 ## Status
 
-Accepted 2026-10-08. The product owner made the decision. Sync-out and the ENGAGE ingest are in the
-`eagle-demi` repository; this page does not record which environment runs them.
+Accepted 2026-10-08. The product owner made the decision.
 
 Amended 2026-10-19: sync-out sends more than one kind of row. The outbox, kind registry and echo
 bullets below cover every kind that moves from Eagle to DEMI, one Flip slice at a time.
@@ -23,7 +22,7 @@ until that line retires. DEMI serves the React line and already holds a copy of 
 Engagements flow **ENGAGE → DEMI → Eagle**. DEMI is the source of truth for them.
 
 - **Ingest.** ENGAGE calls `PUT /api/engage/engagements/{engagementId}`. The route is specific to
-  ENGAGE. There is no generic ingest route. See [[Connecting-an-Application-to-DEMI]].
+  ENGAGE ([[Connecting-an-Application-to-DEMI]]).
 - **Outbox.** Each stored row is queued on an Azure Storage queue. The message carries the row's
   `kind`, the consumer name and the row ids. The worker re-reads the row through the kind's
   repository when it runs, so a late or repeated message sends the current state. A message with no
@@ -54,14 +53,13 @@ Engagements flow **ENGAGE → DEMI → Eagle**. DEMI is the source of truth for 
 
 - A failed Eagle write is retried, then the worker moves it to a poison queue and logs the line the
   alert reads. A failed ENGAGE push gets an HTTP error that ENGAGE can log.
-- A second system that needs these rows is one more consumer in the registry.
-- A kind moved to DEMI is one line in `kinds.js` and one consumer.
+- A second system that needs these rows, or a kind moved to DEMI, is one more registry line.
 - `staff` is a bypass role in eagle-api (`JWT_BYPASS_ROLES` in `api/helpers/auth.js`). The
   `demi-sync-out` secret is therefore broad write access to Eagle and lives only in Key Vault.
 - A staff edit in eagle-admin to an ENGAGE-owned period is overwritten by the next send or
   `--repair`.
-- When the Angular line retires, the Eagle consumer is deleted and nothing else changes.
-- The cutover and rollback order is in [[Sync-Architecture]].
+- When the Angular line retires, deleting the Eagle consumer is the only change.
+- The rollback order is in [[Sync-Architecture]].
 
 ## Alternatives rejected
 
@@ -76,7 +74,7 @@ Engagements flow **ENGAGE → DEMI → Eagle**. DEMI is the source of truth for 
 
 ## See also
 
-- [[Sync-Architecture]] — the sync-out section, cutover and rollback
+- [[Sync-Architecture]] — the sync-out section and rollback
 - [[ENGAGE-Rows-Reference]] — field ownership, join rules, reconcile report
 - [[Identity-Model]] — the ENGAGE principal and the `demi-sync-out` client
 - [[ADR-007-Service-to-Service-Credentials]] — the credential model both use
