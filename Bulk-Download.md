@@ -225,7 +225,7 @@ appended it could set:
 - A request that bypasses Front Door and APIM presents neither secret. It falls back to the last
   `X-Forwarded-For` hop the platform appended.
 
-`TRUSTED_PROXY_IPS` is empty in prod, so the Front Door path changes nothing there. Setting it per
+`TRUSTED_PROXY_IPS` is set in test and prod, so the walk skips the rproxy hop in both. Changing it per
 environment is in [[Bulk-Download-Operations]].
 
 ## Infrastructure
