@@ -43,7 +43,7 @@ through `demi-apim-prod`.
 |---|---|---|
 | Database | `demi-cosmos-prod` | Cosmos DB for NoSQL, serverless, keyless (`disableLocalAuth`), `publicNetworkAccess: Disabled`. Database `demi`; containers `projects`, `documents`, `chunks`, `apikeys`, `boundaries`, `config` — no `wildfires`, no `userdata` (test only) |
 | API | `demi-api-fc-prod` | Flex Consumption (FC1), `kind: functionapp,linux`, functions `api`, `apiRoot`, `reconcileEagle`. VNet-integrated via `snet-demi-func-fc1-prod`. `ENVIRONMENT=prod`, Keycloak `https://loginproxy.gov.bc.ca/auth` realm `eao-epic` client `eagle-admin-console`. Timer `reconcileEagle` runs on `RECONCILE_SCHEDULE` (`0 0 10 * * *`), prod only |
-| API gateway | `demi-apim-prod` | API Management Consumption, gateway `https://demi-apim-prod.azure-api.net`, fronts `demi-api-fc-prod`; shape as in [[Environment-Reality-and-Operational-Gotchas]] |
+| API gateway | `demi-apim-prod` | API Management Consumption, gateway `https://demi-apim-prod.azure-api.net`, fronts `demi-api-fc-prod`; see [[API-Gateway]] |
 | Key Vault | `demi-kv-prod` | Source of truth for the API's secrets; see [[Secret-Sync]] |
 | Search | `demi-search-prod` | AI Search Basic, one replica, one partition, keyless, `publicNetworkAccess: Disabled` |
 | Identity | `demi-identity-prod` | UAMI; holds Search Index Data Contributor on `demi-search-prod`, Log Analytics Reader on `demi-audit-prod` and `demi-logs-prod`, Cost Management Reader on `rg-demi-prod`, and its client id is the API's `AZURE_CLIENT_ID`. Same grants on `demi-identity-test`, scoped to `c4b0a8-test-rg` |
@@ -145,7 +145,7 @@ through Front Door. The check is in `dispatch` in `src/http/router.js`, after th
 A request passes when it came through the APIM gateway and also carries one of the Front Door edge
 secret, a non-empty `X-APIM-Subscription` (eagle-api's keyed `/machine` push) or an `X-Api-Key`
 header. Paths under `/health` always pass, and Function admin endpoints and timers do not go through
-`dispatch`. The gateway and edge secrets are in [[Environment-Reality-and-Operational-Gotchas]].
+`dispatch`. The gateway and edge secrets are in [[API-Gateway]].
 
 In `log` and `enforce` mode a refused request writes `[demi-api] edge gate: request did not come
 through Front Door` with `evt: 'edge-gate'`, `path` and `reason`. `reason` is `no-gateway` (the request

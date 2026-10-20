@@ -7,10 +7,15 @@
 - [Environment Reality & Gotchas](Environment-Reality-and-Operational-Gotchas)
 - [Architecture](Architecture)
 - [Seeding](Seeding) — filling Cosmos from Track and Eagle
+- [Frontend](Frontend) — React shell: screens, routes, sign-in gate
 - [Sources and Status](Sources-and-Status) — every source, one state
 - [Search & Retrieval](Search-and-Retrieval) — overview
 - [Search Index Reference](Search-Index-Reference)
 - [Search Query Construction](Search-Query-Construction)
+- [Deep Search Queries](Deep-Search-Queries) — passages, chunk filters, degraded modes
+- [Native List Reads](Native-List-Reads) — native list endpoints and mirror list reads
+- [Chunk Parent Fields](Chunk-Parent-Fields) — parent fields copied onto chunks
+- [Chunk Parent-Field Backfill](Chunk-Parent-Field-Backfill) — roll the fields out, repair
 - [Search Measurements](Search-Measurements)
 - [Extraction Pipeline](Extraction-Pipeline)
 - [Extraction Quality](Extraction-Quality) — coverage, word-joining, tiling
@@ -32,6 +37,7 @@
 ### Azure
 
 - [Azure Environments](Azure-Environments)
+- [API Gateway](API-Gateway) — APIM, Front Door edge secret, caller IP
 - [Document Backup](Document-Backup) — archive copy of originals, run and check
 - [Document Backup: Revert and Drill](Document-Backup-Restore) — put documents back from the archive
 - [PDF Titles](PDF-Titles) — public name written into stored PDFs, run, restore
@@ -57,11 +63,11 @@
 - [002: Async Processing (MongoDB Queue)](ADR-002-Async-Processing-MongoDB-Queue) — superseded
 - [003: Rule-Based Classification](ADR-003-Rule-Based-Classification)
 - [004: Read ACL Authorization Model](ADR-004-Read-ACL-Authorization-Model)
-- [005: Cosmos Full-Text Search Ruled Out](ADR-005-Cosmos-Full-Text-Search-Ruled-Out)
+- [005: Cosmos Full-Text Search Ruled Out](ADR-005-Cosmos-Full-Text-Search-Ruled-Out) — rejected
 - [006: AI Summarization over BM25](ADR-006-AI-Summarization-over-BM25)
 - [007: Service-to-Service Credentials](ADR-007-Service-to-Service-Credentials)
 - [008: Audit and Usage Analytics Store](ADR-008-Audit-and-Usage-Analytics-Store)
-- [009: Track Feed](ADR-009-Track-Feed) — proposed
+- [009: Track Feed](ADR-009-Track-Feed)
 - [010: Attribute-Level Access Control](ADR-010-Attribute-Level-Access-Control)
 - [011: Public Read Surface](ADR-011-Public-Read-Surface)
 - [012: Public Config Surface](ADR-012-Public-Config-Surface)
@@ -69,9 +75,20 @@
 - [014: Sync-out to Eagle](ADR-014-Sync-Out)
 - [015: Malware scanning on intake](ADR-015-Malware-Scanning-on-Intake)
 
-### History
+### Reference (frozen)
 
-- [Cosmos Migration Record](Cosmos-Migration-Record)
+- [Developer Brief: Digital File Library](Developer-Brief-Digital-File-Library)
+- [Developer Brief: AI Classifier Tool](Developer-Brief-AI-Classifier-Tool)
+- [Developer Brief: EPIC System Integration](Developer-Brief-EPIC-System-Integration)
+- [Managing Government Information Policy 2022](Managing-Government-Information-Policy-2022)
+- [Guidelines on Documenting Government Decisions 2019](Guidelines-on-Documenting-Government-Decisions-2019)
+- [AICT Guidelines](AICT-Guidelines)
+- [Per-Document Data Format](Per-Document-Data-Format)
+- [Per-Document Generator](Per-Document-Generator)
+- [Document Types Draft](Document-Types-Draft)
+- [DFL Reference Metadata](DFL-Reference-Metadata)
+- [Act and Legislation Full Text](Act-Legislation-Full-Text)
+- [ORCS Filing Reference Sheet](ORCS-Filing-Reference-Sheet)
 
 ### Related
 

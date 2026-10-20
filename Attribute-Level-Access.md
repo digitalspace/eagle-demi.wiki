@@ -23,7 +23,7 @@ Row visibility and field visibility share one ladder, 1 (narrowest) to 4 (anonym
 
 A caller's `project:<id>` realm roles are a per-row GRANT, matched as the team OR arm above. An API key's `projectScope` is a separate RESTRICTION by the key's issuer. It ANDs against every read regardless of level and never merges with the team grant.
 
-A project's team is planned to come from Track (the union of staff across its works, `staff_work_roles` joined to `works`), fed into the `project:<id>` realm roles.
+A project's team comes from Track (the union of staff across its works): `src/scripts/sync-track-teams.js` creates, grants and revokes the `project:<id>` realm roles from that feed. It runs as the `syncTrackTeams` timer when `SYNC_TEAMS_SCHEDULE` is set.
 
 `sysadmin` is superuser across levels 1-4 and has no route into level 0. `systemAccess()`, used only by internal jobs, is the sole caller that resolves to level 0.
 

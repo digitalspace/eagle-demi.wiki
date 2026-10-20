@@ -21,27 +21,12 @@ Consumption, behind API gateway `demi-apim-prod`), `demi-cosmos-prod` and `demi-
 is no Azure dev estate.
 
 eagle-public's search, test and prod, is served by `demi-api` through `SEARCH_API_PATH: /demi-search`.
-eagle-search is retired; `/eagle-search` now renders a sentinel page. Which surface reads which
+eagle-search is retired; `/eagle-search` renders a sentinel page. Which surface reads which
 route is in [[Sources-and-Status]]; the estate itself is in [[Azure-Environments]].
 
 ## Why
 
-Three developer briefs from April 2026 define the scope. They are the requirements source and are
-kept frozen under `briefs/`.
-
-**Digital File Library.** Staff cannot efficiently find, file or retrieve EA documents. 65,000+
-documents in EPIC have limited metadata, no full-text search and no structured filing system. The
-outcome wanted: documents findable in seconds, classified by type, topic and ORCS code, with
-visibility controls that enforce who sees what, and a digital path forward for a 27,000-record paper
-backlog.
-
-**AI Classifier Tool.** Manual metadata entry for every upload is slow and inconsistent — staff skip
-fields, use wrong categories, or leave documents untagged. The outcome wanted: automatic metadata
-suggestions that staff review and confirm rather than replace, consistent across the whole corpus.
-
-**EPIC integration.** DFL and AICT have to work with the existing EPIC platform. The briefs assumed
-they would live *inside* `eagle-api` on a single MongoDB. What was built is a standalone service
-with its own database, which other EPIC frontends consume.
+Three developer briefs are the requirements source and stay frozen: [[Developer-Brief-Digital-File-Library]], [[Developer-Brief-AI-Classifier-Tool]] and [[Developer-Brief-EPIC-System-Integration]].
 
 ## Start here
 
@@ -60,6 +45,11 @@ with its own database, which other EPIC frontends consume.
 | [[Seeding]] | Filling the Cosmos containers from Track and Eagle, and the gates that stop a bad seed |
 | [[Sources-and-Status]] | Every data source and served surface, each in one state |
 | [[Search-and-Retrieval]] | Retrieval overview; links to [[Search-Index-Reference]], [[Search-Query-Construction]], [[Search-Measurements]] |
+| [[Search-Query-Construction]] | How `GET /search` builds a query and routes a read |
+| [[Deep-Search-Queries]] | Deep Search: passages, chunk filters, degraded modes, the chunk gate |
+| [[Native-List-Reads]] | Native list endpoints and mirror list reads: store choice, filters, paging |
+| [[Chunk-Parent-Fields]] | The parent-document fields copied onto each chunk, and how the copy stays current |
+| [[Chunk-Parent-Field-Backfill]] | Rolling the chunk parent fields into an environment, flags, repair |
 | [[Extraction-Pipeline]] | How a PDF becomes searchable chunks |
 | [[Extraction-Quality]] | Corpus coverage, word-joining, tiling, and what the quality metrics miss |
 | [[Identity-Model]] | Which id means what, across Track, Eagle and DEMI |
@@ -72,6 +62,7 @@ with its own database, which other EPIC frontends consume.
 | [[Recent-Uploads]] | `GET /api/documents/recent-uploads` — the eagle-public homepage panel |
 | [[Reports]] | The comment export and BCGW CSV reads |
 | [[User-Data]] | Saved map areas and preferences, `/me` routes, the `userdata` container |
+| [[API-Gateway]] | The APIM gateway, its two APIs, the Front Door edge secret, caller IP |
 | [[Azure-Environments]] | Subscriptions, estates, Bicep, and what it costs |
 | [[Document-Backup]] | The Azure archive backup of document originals: account, access, run, check |
 | [[Document-Backup-Restore]] | Reverting documents to the archive backup, and the restore drill |
@@ -94,18 +85,13 @@ Each ADR page owns its own status detail.
 | [[ADR-006-AI-Summarization-over-BM25]] | Accepted |
 | [[ADR-007-Service-to-Service-Credentials]] | Accepted |
 | [[ADR-008-Audit-and-Usage-Analytics-Store]] | Accepted |
-| [[ADR-009-Track-Feed]] | Proposed |
+| [[ADR-009-Track-Feed]] | Accepted |
 | [[ADR-010-Attribute-Level-Access-Control]] | Accepted |
 | [[ADR-011-Public-Read-Surface]] | Accepted |
 | [[ADR-012-Public-Config-Surface]] | Accepted |
 | [[ADR-013-Stored-Project-Summaries]] | Proposed |
 | [[ADR-014-Sync-Out]] | Accepted |
 | [[ADR-015-Malware-Scanning-on-Intake]] | Accepted |
-
-## History
-
-[[Cosmos-Migration-Record]] — the move off the MongoDB API, the Typesense removal, and the Phase 8
-teardown.
 
 ## Cost
 

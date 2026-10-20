@@ -215,7 +215,7 @@ appended it could set:
   request it forwards. A match with `EDGE_SECRET` makes the key `X-Azure-SocketIP`, the peer Front
   Door accepted the connection from. `X-Azure-ClientIP` is never used, because a browser can pick it
   through `X-Forwarded-For`. The secret's location is in
-  [[Environment-Reality-and-Operational-Gotchas]] § Front Door edge secret.
+  [[API-Gateway]] "Front Door edge secret".
 - **APIM otherwise.** APIM asserts the address it saw as `X-Client-Ip`, trusted only with the gateway
   secret APIM sets beside it (`azure/modules/apim.bicep`).
 - An asserted address in `TRUSTED_PROXY_IPS` (addresses or CIDRs of the OpenShift rproxy that fronts

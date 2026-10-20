@@ -138,7 +138,7 @@ A blob PUT is live when it returns. `FRONTEND_STORAGE_ACCOUNT` has no default, b
 account name carries a `uniqueString` suffix, and the script aborts without it.
 
 Before uploading, the script asserts that the built `dist/env.js` keeps `API_LOCATION` empty
-(same-origin `/api`, resolved through the gateway; see [[Environment-Reality-and-Operational-Gotchas]])
+(same-origin `/api`, resolved through the gateway; see [[API-Gateway]])
 and `configEndpoint` `true`. A bundle built for the wrong environment is never uploaded.
 
 Three consequences:

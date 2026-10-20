@@ -14,7 +14,7 @@ A parent-field filter on a scope the backfill has not fully stamped answers 503 
 
 ## Chunk filters answer on the chunk's own copy
 
-`and[type]`, `and[milestone]`, `and[projectPhase]` and `and[documentAuthorType]` filter `dataset=DocumentChunk` directly. `buildFilter` maps each wire key onto a field the `chunks` index already carries (`typeId`, `milestoneId`, `projectPhaseId`, `documentAuthorTypeId`; `DOCUMENT_FACETS` in `src/search/eagle-query.js`) and emits one clause, as for any other chunk filter. No document-index lookup runs first. Field reference and how the copy stays current: [[Search-Index-Reference]] "Chunk filters carry a copy of their parent document's fields".
+`and[type]`, `and[milestone]`, `and[projectPhase]` and `and[documentAuthorType]` filter `dataset=DocumentChunk` directly. `buildFilter` maps each wire key onto a field the `chunks` index already carries (`typeId`, `milestoneId`, `projectPhaseId`, `documentAuthorTypeId`; `DOCUMENT_FACETS` in `src/search/eagle-query.js`) and emits one clause, as for any other chunk filter. No document-index lookup runs first. Field reference and how the copy stays current: [[Chunk-Parent-Fields]].
 
 Three cases are not answered on the chunk row, and all three take the same path out.
 

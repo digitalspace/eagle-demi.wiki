@@ -140,7 +140,7 @@ security-sensitive mistake.
 | Document `read[]` changes | re-stamp every chunk of that document | **nothing** |
 
 **Chunk visibility in DEMI is derived from the parent DOCUMENT at query time**
-([[Search-Query-Construction#the-parent-document-is-the-chunk-gate]]). The chunk's own `read[]` is an
+([[Deep-Search-Queries#the-parent-document-is-the-chunk-gate]]). The chunk's own `read[]` is an
 ingest-time snapshot that may lag, so a stale chunk ACL cannot leak text. That is the property
 eagle-search buys with `resync.js`, `stamp.js`, `awaitParents` and the `narrows` gate.
 

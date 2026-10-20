@@ -17,7 +17,7 @@ An uncredentialed request to `GET /api/projects` is capped at 100 rows a page, a
 
 `GET /api/documents` pages with `page` and `count=true` instead (`x-total-count` carries the total).
 Continuation tokens exist only on `GET /api/documents/scan`, which needs a credential. See
-[[Search-Query-Construction]] "Native GET /documents".
+[[Native-List-Reads]] "Native GET /documents".
 
 ## Which roles do I ask for?
 
