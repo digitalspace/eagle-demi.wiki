@@ -90,16 +90,16 @@ The worker holds no storage credential. It asks the API for permission one docum
 `POST /api/documents/pdf-title/sweep` settles expired leases the same way. The worker calls it
 before a live run.
 
-A lease can end with no word from the worker, for example when the worker process is killed for
-memory on a large PDF, or when a large PDF runs out of time. The API counts these releases in
-`pdfTitle.releases`. A report with a skip or a failure reason does not count, and a title clears
-the count. On the tenth such release the row is recorded as a skip with reason `no-report`
-(`needs-review` for a restore), so the file is not offered again. The cap is 10 because a large
-PDF can run out of time on many leases before it is titled: in prod, files of 98 to 238 MB ended
-10 to 54 leases this way. A file that crashes the worker every time still stops after 10 runs.
+A lease can end with no word from the worker, for example when the process is killed for memory on a
+large PDF or the PDF runs out of time. The API counts these releases in `pdfTitle.releases`. A report
+with a skip or failure reason does not count, and a title clears the count.
 
-The sweep response counts these skips in `outcomes.noReport`, and the API's `[pdf-title] sweep`
-log line carries the same count. They are also counted in `outcomes.skipped`.
+On the tenth such release the row is recorded as a skip with reason `no-report` (`needs-review` for a
+restore), so the file is not offered again. The cap is 10 because large PDFs (98 to 238 MB in prod)
+can run out of time on many leases before they are titled.
+
+The sweep response counts these skips in `outcomes.noReport` and in `outcomes.skipped`. The API's
+`[pdf-title] sweep` log line carries the same count.
 
 ### Archive backup gate
 
@@ -118,11 +118,9 @@ reasons:
 The gate checks the live object on first titling, and the recorded original on later titlings.
 
 The API reads the archive account and container from the app settings `BACKUP_ACCOUNT` and
-`BACKUP_CONTAINER` (`src/config.js`, `backupAccount` and `backupContainer`). Bicep sets them from the
-params `backupAccountName` (default empty) and `backupContainerName` (default `originals`) in
-`azure/main.bicep`, passed to `azure/modules/api-function-flex.bicep`. On test,
-`azure/main.test.bicepparam` sets `backupAccountName` to `eaglebaktestvymaysch2agd`. With the account
-unset, every lease is refused with `backup-unconfigured`.
+`BACKUP_CONTAINER` (`src/config.js`). Bicep sets them from the params `backupAccountName` (default
+empty) and `backupContainerName` (default `originals`) in `azure/main.bicep`. With the account unset,
+every lease is refused with `backup-unconfigured`.
 
 ## Run the worker on test
 
@@ -192,45 +190,35 @@ python3 pdf-title/restore.py --file titled.pdf --length <originalLength> --sha25
 
 `--out` must not exist. A wrong hash, or a file shorter than the length, exits 1 and writes nothing.
 
-Restore drill on test: on 2026-10-07 (UTC), `restore.py --id <id> --live` restored document
-`58868f2be036fb0105767ea5`. It ran on `demi-devbox-test` through `az vm run-command`. `DEMI_API_URL`
-was the test API. `DEMI_API_KEY` was read on the devbox from `demi-kv-test` secret
-`pdf-title-worker-api-key`, so no key left the vault network. The `--id` path imports `run.py` and
-`titler.py`, so they must sit beside it, with `pypdf` and `pikepdf` from `pdf-title/requirements.txt`.
-The devbox has no `python3-venv`; `python3-pip` was installed on 2026-10-07 and the libraries went
-into a temp dir with `pip install --target`. Result: `result=restored` after about 2.5 minutes. The
-served file went from 88612 bytes with one `/Title` to 84031 bytes with none, equal to the record's
-`fileSize`, a byte-exact prefix of the titled copy. The worker re-titles it on a later tick.
+To restore on the test devbox, run `restore.py --id <id> --live` on `demi-devbox-test` through
+`az vm run-command`:
+
+- Set `DEMI_API_URL` to the test API. Read `DEMI_API_KEY` on the devbox from `demi-kv-test` secret
+  `pdf-title-worker-api-key`, so no key leaves the vault network.
+- Put `run.py` and `titler.py` beside `restore.py`, because the `--id` path imports them. Install
+  `pypdf` and `pikepdf` from `pdf-title/requirements.txt` into a temp dir with `pip install --target`,
+  because the devbox has no `python3-venv`.
+
+The restored file equals the record's `fileSize`; the worker re-titles it on a later tick.
 
 If a document is in `needs-review`, its backup is still in `pdf-title-backup/<key>` and the row
 holds the reason. A person decides what to do; the job does not retry it.
 
-## Test rollout ticks
+## Read a worker tick
 
-Measured 2026-10-07, UTC. Dry-run ticks were clean. After `BACKUP_ACCOUNT` was set at 20:39, the live
-ticks were:
-
-| Tick | Titled | Skipped |
-|---|---|---|
-| 20:40 | 19 | 1 |
-| 20:50 | 20 | 0 |
-| 21:00 | 18 | 2 |
-
-There were no refusals and no API exceptions. Every lease and commit request returned 200 or 201.
-A tick takes about 3 minutes. The API traces a skip as "lease ended with no write"; the cause is not
-logged.
-
-To read a tick, query Log Analytics `demi-logs-test`, table `AppTraces`:
+Query Log Analytics `demi-logs-test`, table `AppTraces`. A tick takes about 3 minutes.
 
 - `AppRoleName` `demi-pdf-title-test`: the `work list`, `sweep` and `done:` lines.
 - `demi-api-fc-test`: messages that start `[pdf-title]` (`lease issued`, `write signed`, `titled`,
   `backup deleted`).
 
+The API traces a skip as "lease ended with no write"; the cause is not logged.
+
 ## Pass-rate check
 
 `scripts/pdf-title-check/pass_rate.py` runs the titler and the API's own checks over a folder of real
-PDFs, with an ASCII and a non-ASCII title, and writes a summary and a CSV. Run it before each
-rollout. Sample PDFs stay outside the repo.
+PDFs, with an ASCII and a non-ASCII title, and writes a summary and a CSV. Run it before each rollout,
+with sample PDFs kept outside the repo.
 
 ```
 python3 scripts/pdf-title-check/pass_rate.py <folder of PDFs> --csv results.csv
@@ -259,4 +247,4 @@ is read from `demi-kv-test` on that box, so no key leaves the vault network.
 | Environment | State |
 |---|---|
 | Test | `demi-pdf-title-test` runs `run.py` on a timer every 10 minutes with `PDF_TITLE_MAX_ROWS` 20 and `PDF_TITLE_LIVE` on. It is defined in bicep ([[Operating-DEMI-in-Azure]]). The full backfill proceeds at 20 documents per tick. |
-| Prod | `demi-pdf-title-prod` runs `run.py` live (`PDF_TITLE_LIVE` `true`) on a timer every 10 minutes (`0 */10 * * * *`). It sets `PDF_TITLE_MAX_ROWS` 20, `PDF_TITLE_MAX_MINUTES` 5, `PDF_TITLE_CONCURRENCY` 4 and `DEMI_API_URL` `https://demi-api-fc-prod.azurewebsites.net/api`. The prod corpus is about 61,000 documents, so the backfill at 20 documents per tick takes about three weeks. The prod archive backup is complete ([[Document-Backup]]) and the API's backup gate is on, so a title write is refused for a document with no backup copy. Restore with [[Document-Backup-Restore]]. |
+| Prod | `demi-pdf-title-prod` runs `run.py` live (`PDF_TITLE_LIVE` `true`) on a timer every 10 minutes (`0 */10 * * * *`). It sets `PDF_TITLE_MAX_ROWS` 20, `PDF_TITLE_MAX_MINUTES` 5, `PDF_TITLE_CONCURRENCY` 4 and `DEMI_API_URL` `https://demi-api-fc-prod.azurewebsites.net/api`. The prod corpus is about 61,000 documents, so the backfill at 20 documents per tick takes about three weeks. The API's backup gate is on ([[Document-Backup]]). Restore with [[Document-Backup-Restore]]. |

@@ -6,28 +6,9 @@ account, who can touch it, how to take a backup, and how to check one document. 
 restore drill are in [[Document-Backup-Restore]].
 
 Scripts are in `src/scripts/`: `backup-originals.js` (backup, drill) and `restore-originals.js`
-(revert). Infrastructure is `azure/modules/document-backup.bicep`, one param file per environment. The PDF title job refuses to write a document unless `src/helpers/backup-check.js`
-finds a matching backup blob.
-
-## Status
-
-Measured 2026-10-06 to 2026-10-08, test and prod.
-
-| Step | State |
-|---|---|
-| Account deployed on test (`c4b0a8-test-rg`) | Done, nine setting checks pass |
-| Copy and verify of a 255-object sample on test | Passed 2026-10-05, 0 gaps; a rerun skips existing blobs |
-| Restore drill read-back check | Passed 2026-10-06, 20 of 20 matched |
-| Full copy of the test bucket | Passed 2026-10-06: 69,153 objects, 207.0 GB, 0 failed, 0 gaps |
-| Revert tool reads (`plan`, `status`, dry runs) | Ran 2026-10-06; see [[Document-Backup-Restore]] |
-| Revert tool writing back to the object store | Not run; unit tests use fakes |
-| Grant removal on test (step 7) | Run 2026-10-07. Afterwards the writer held none of its three assignments, the lock was back as `CanNotDelete`, and the devbox carried no writer identity |
-| Account deployed on prod (`rg-demi-prod`) | Done 2026-10-07 22:15 UTC as `eagle-document-backup-prod` with `grantWriter=true`: Standard_GRS, shared key off, public access disabled, three containers, lock, private endpoint `eagle-backup-pe-prod` |
-| Full copy of the prod bucket | Done 2026-10-07 from tag v0.164.0. Bucket 96,561 objects (335.6 GB), 61,746 rows, 28,393 objects (131.0 GB) excluded; writer `eagle-backup-writer-prod` on `demi-devbox-prod`. Dry run planned 68,168, failed 0. Live copy 22:42 to 23:55 UTC at about 48 MB/s: copied 68,168 (204,587,151,962 bytes), mismatch 0, failed 0, missing in source 0 |
-| Verify on prod | Passed 2026-10-07 23:57 UTC: exit 0, runId `2026-10-07T23-57-15-271Z`, blobs 68,168 equal to the bucket, cosmosKeys 61,746 all backed, gaps 0, manifest sha256 `ea03ba96934d1bd842a5d016fad80b0bfdc404b2e16825a95386cceadcc7325a` |
-| Restore drill on prod | `--sample 10 --live` started 2026-10-07 23:57 UTC. `restore-originals.js --check --live` passed 2026-10-08: 10 of 10 matched |
-| Prod backup and write gate | Prod archive backup complete and verified 2026-10-08. The API's backup gate (`BACKUP_ACCOUNT`, `BACKUP_CONTAINER`) is on in prod, so a title write is refused for any document with no backup copy |
-| Grant removal on prod | Done 2026-10-08 (step 7). The `eagle-backup-writer-prod` identity is detached, its three role grants are deleted, and the infra is redeployed with `grantWriter=false`. 0 writer assignments remain |
+(revert). Infrastructure is `azure/modules/document-backup.bicep`, one param file per environment.
+The PDF title job refuses to write a document unless `src/helpers/backup-check.js` finds a matching
+backup blob; the API's gate settings (`BACKUP_ACCOUNT`, `BACKUP_CONTAINER`) are on in test and prod.
 
 ## What is backed up and where
 
@@ -51,7 +32,7 @@ Each backup blob carries metadata keys `sourcebucket`, `sourceetag`, `md5`, `sha
 `documentids` (cut short; the manifest has the full list) and `copiedat`.
 
 Left out: every key under `DO_NOT_DELETE_restic_backup/`, a separate backup repository in the
-bucket, not a document store (owner decision 2026-10-05). It is excluded with `--exclude-prefix DO_NOT_DELETE_restic_backup/` on `copy` and `verify`.
+bucket that is not a document store. Pass `--exclude-prefix DO_NOT_DELETE_restic_backup/` to `copy` and `verify`.
 
 ## Who can write and read
 
@@ -141,9 +122,7 @@ value. Define `ACCT` as the account name and `WRITER_CLIENT_ID` as the writer id
 
 4. Copy, as the writer identity (`AZURE_CLIENT_ID=$WRITER_CLIENT_ID`). Run it once without `--live`
    and read `planned` and `failed`, then add `--live`. A full copy outlasts one run-command call, so
-   start it detached and write to a log. Test 2026-10-06: 93 minutes at about
-   37 MB/s, `copied=68898 missingInSource=413 mismatch=0 failed=0`, 28,393 objects excluded. The dry
-   run took 52 seconds.
+   start it detached and write to a log.
 
    ```
    sudo -u demi /usr/local/bin/demi-run 'cd /opt/eagle-demi && . /home/demi/backup-run/env.sh && export AZURE_CLIENT_ID=$WRITER_CLIENT_ID && setsid nohup node src/scripts/backup-originals.js copy --bucket <bucket> --account $ACCT --bucket-list /home/demi/backup-run/bucket.jsonl --rows /home/demi/backup-run/rows.jsonl --missing-out /home/demi/backup-run/missing.txt --exclude-prefix DO_NOT_DELETE_restic_backup/ --live > /home/demi/backup-run/full-copy.log 2>&1 &'
@@ -151,17 +130,16 @@ value. Define `ACCT` as the account name and `WRITER_CLIENT_ID` as the writer id
 
    Follow the log with `tail -n 2 /home/demi/backup-run/full-copy.log`. The summary line has
    `total`, `copied`, `present`, `missingInSource`, `mismatch` and `failed`. `missingInSource` counts
-   Cosmos keys with no object in the bucket (413 on test); they go to `--missing-out`. Rerun the
-   command to resume: existing names are skipped. Flags: `--concurrency N` (default 8),
-   `--limit N`.
+   Cosmos keys with no object in the bucket; they go to `--missing-out`. Rerun to resume, because
+   existing names are skipped.
+
+   Flags: `--concurrency N` (default 8), `--limit N`.
 
    Each object is hashed while read. The blob is committed only if its MD5 equals the source ETag,
    the size matches and no blob of that name exists. An ETag with a `-N` suffix (multipart upload) is
    also checked by reading the source twice and comparing sha256.
 
-5. Verify. Run as the writer, with `--live` so the manifest is written to `manifests`. Test
-   2026-10-06 took 33 seconds: exit 0, `cosmosKeys=61684 cosmosBacked=61271 missingInSource=413
-   gaps=0`.
+5. Verify. Run as the writer, with `--live` so the manifest is written to `manifests`.
 
    ```
    sudo -u demi /usr/local/bin/demi-run 'cd /opt/eagle-demi && . /home/demi/backup-run/env.sh && export AZURE_CLIENT_ID=$WRITER_CLIENT_ID && node src/scripts/backup-originals.js verify --env <env> --account $ACCT --bucket-list /home/demi/backup-run/bucket.jsonl --rows /home/demi/backup-run/rows.jsonl --bucket-missing /home/demi/backup-run/missing.txt --exclude-prefix DO_NOT_DELETE_restic_backup/ --live'
@@ -202,8 +180,7 @@ Blobs written by a run cannot be deleted until retention ends.
 
 ## Check that a document is backed up
 
-Three ways, from least to most access. Way 1 ran on test 2026-10-06 as `demi-identity-test` and
-answered `unchanged`; ways 2 and 3 are not run as written.
+Three ways, from least to most access.
 
 1. Ask the revert tool. `plan` is read-only and needs the manifest ([[Document-Backup-Restore]]
    step 1). The document's row says `unchanged` when the bucket object
@@ -235,15 +212,9 @@ The title job runs check 3 itself, through `assertBackedUp`. It refuses a docume
 
 ## Costs
 
-Design estimates at about two write operations per object, prices not re-read from the Azure price
-API. Archive has a 180-day minimum storage charge. Revert costs: [[Document-Backup-Restore]].
-
-| Data | Objects | Writes | Storage per month | 180-day minimum |
-|---|---|---|---|---|
-| 200 GB | 100,000 | $4.60 | $0.84 | $5.00 |
-| 1 TB | 500,000 | $23 | $4.30 | $26 |
-
-Prod (2026-10-07): 61,746 documents, 68,168 objects, 204.6 GB excl. restic; a year in Archive is about USD 14.
+Archive has a 180-day minimum storage charge. A year of the prod archive (68,168 objects, 204.6 GB,
+measured 2026-10-07) costs about USD 14. Estate cost is in [[Azure-Environments]]; revert
+costs are in [[Document-Backup-Restore]].
 
 ## Known limits
 

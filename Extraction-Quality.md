@@ -5,7 +5,7 @@ The pipeline that produces it is [[Extraction-Pipeline]].
 
 ## Corpus state
 
-Measured on the full-corpus run, 2026-08-02.
+Full-corpus run, measured 2026-08-02.
 
 | | |
 |---|---|
@@ -20,9 +20,9 @@ Measured on the full-corpus run, 2026-08-02.
 
 ## Word-joining
 
-`src/scripts/audit-chunk-quality.js` scored 1,299 chunks across 400 documents on 2026-07-31: 71.8%
-clean, 12.4% marginal, 15.8% garbage — an upper bound, since it counts table-of-contents pages as
-garbage. OCR word-salad was 3 chunks, 0.23%.
+`src/scripts/audit-chunk-quality.js` scored 1,299 chunks across 400 documents (measured 2026-07-31):
+71.8% clean, 12.4% marginal, 15.8% garbage. Garbage is an upper bound, since it counts
+table-of-contents pages. OCR word-salad was 3 chunks, 0.23%.
 
 The defect the heuristics are structurally unable to see is word-joining:
 
@@ -32,9 +32,9 @@ IN THE MATTER OF ENVIRONMENTALASSESSMENT CERTIFICATE
 ```
 
 Every glued fragment is alphabetic and pronounceable, so it scores clean on every cheap metric. A user
-searching the words they can see on the page gets nothing, because the index holds one token where the
-page has four. This is the inverse of the `Tum ble r Ridge` character-spacing artefact, and it defeats
-heuristics for the same reason.
+searching the words on the page gets nothing, because the index holds one token where the page has four.
+It is the inverse of the `Tum ble r Ridge` character-spacing artefact and defeats heuristics for the
+same reason.
 
 Rate per 1,000 word tokens, 400 documents per stratum, measured 2026-08-03:
 
@@ -45,17 +45,16 @@ Rate per 1,000 word tokens, 400 documents per stratum, measured 2026-08-03:
 | `ocr`, pypdfium backend | 12.37 | 18.05 |
 | `ocr`, tiled | 12.76 | 37.57 |
 
-23–29× more frequent on the OCR path. The `text` figure is the detector's false-positive floor, not
-real joining — its own worst example is a legitimate English word. The backend choice does not change
-it, and tiling roughly doubles the camel rate, consistent with map lettering.
+The OCR path shows 23–29× more joining. The `text` figure is the detector's false-positive floor, not
+real joining; its own worst example is a legitimate English word. The backend choice does not change
+the rate, and tiling roughly doubles the camel rate, consistent with map lettering.
 
-Word-joining is only 3 of 32 retrieval misses, 9%. It is the dominant defect in the extracted text and
-not the dominant cause of missed searches — see [[Search-and-Retrieval]], where that was measured
-directly. Two claims that read as one.
+Word-joining is 3 of 32 retrieval misses (9%). It is the dominant defect in the extracted text and not
+the dominant cause of missed searches; [[Search-and-Retrieval]] holds that measurement.
 
-An intake cleaner does not address it. Stripping `<!-- image -->` and dropping separator chunks is
-unrelated to a missing space inside a token; the fix belongs in extraction or in a decompounding step
-at index time, and either is a new component rather than a filter.
+An intake cleaner does not fix it. Stripping `<!-- image -->` and dropping separator chunks leaves the
+missing space inside a token. The fix belongs in extraction or in index-time decompounding, both new
+components rather than filters.
 
 ## What the instruments get wrong
 
@@ -79,8 +78,8 @@ only `placeholder`, `embedded`, `referenced`.
 
 ## Some "PDFs" are saved 404 pages
 
-`PDFium: Data format error` is worth one check before assuming a corrupt PDF: fetch the object and look
-at the first five bytes. At least one document (`Vol 8 - Map P7 Mineral Titles and Reserves`) stores a
+Before treating `PDFium: Data format error` as a corrupt PDF, fetch the object and read its first five
+bytes. At least one document (`Vol 8 - Map P7 Mineral Titles and Reserves`) stores a
 268-byte HTML error page written by the original ETL when the legacy EPIC system answered 404.
 
 ```
@@ -89,10 +88,10 @@ fileExt: pdf | mimeType: application/pdf | fileSize: 268
 ```
 
 The metadata still claims `application/pdf`. The real file is gone from the source system, so recording
-an extraction error is correct — there is nothing to extract and no engine change recovers it. Rate: 2
-of 9,034 documents downloaded, about 0.02%, so on the order of a dozen corpus-wide. `fileSize` under
-~1 KB on a `pdf` is the cheap detector. The document count therefore slightly overstates retrievable
-content.
+an extraction error is correct — there is nothing to extract and no engine change recovers it.
+
+Rate: 2 of 9,034 documents downloaded, about 0.02%, so on the order of a dozen corpus-wide. A `pdf` with
+`fileSize` under ~1 KB is the cheap detector.
 
 ## Tiling large-format sheets
 
@@ -104,8 +103,6 @@ Tiling cuts each page into a `TILE_GRID` × `TILE_GRID` (3×3) grid with `TILE_O
 bounded by `TILE_MAX_PIXELS` (60M) and `TILE_MAX_PAGES` (20). Of the 2,039, 1,855 (91%) hold real text
 afterwards — median 299 real characters, p75 552, p90 1,017. The residue is 184.
 
-Two things to know about the result:
-
 `tiled: true` means tiling beat the empty pass, not that the text is usable. 83 of the 184 residue
 documents carry it. Tiled text is rough where map lettering sits at an angle (`Barrowsources`,
 `Offsite constnk source Of`).
@@ -115,8 +112,8 @@ documents carry it. Tiled text is rough where map lettering sits at an angle (`B
 14-character placeholder. Measure the markdown or run a query, not the count.
 
 `LOW_YIELD_MIN_BYTES` defaults to 200,000. Setting it to 0 breaks `worker.py --selfcheck`, which
-asserts a tiny file must not be sent to the GPU. That is a correct invariant for the general corpus, so
-the override belongs on a hand-built work list of affected documents and never on a corpus run.
+asserts a tiny file must not be sent to the GPU. Use the override only on a hand-built work list of
+affected documents, never on a corpus run.
 
 ## See also
 
