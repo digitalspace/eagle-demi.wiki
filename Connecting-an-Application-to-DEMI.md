@@ -1,10 +1,6 @@
 # Connecting an Application to DEMI
 
-How another EAO application gets a credential for DEMI, and which one to ask for. The reasoning
-behind this is [[ADR-007-Service-to-Service-Credentials]].
-
-**No credential values appear on this wiki.** They live in app settings and OpenShift Secrets. This
-page is procedure only.
+This page shows how another EAO application gets a credential for DEMI and which one to ask for. The reasoning is in [[ADR-007-Service-to-Service-Credentials]]. No credential values appear on the wiki: they live in app settings and OpenShift Secrets.
 
 ## Which credential do I need?
 
@@ -15,13 +11,9 @@ page is procedure only.
 | ENGAGE, pushing engagements | An APIM subscription; see [Pushing engagements from ENGAGE](#pushing-engagements-from-engage) |
 | A person | Your own IDIR login. Nothing on this page applies |
 
-If you are reaching for a registry key because obtaining a CSS client is slower, ask for the client
-anyway. The key path exists for callers Keycloak cannot serve, not for callers in a hurry.
+Ask for the Keycloak client even when the CSS request is slower. The key path exists for callers Keycloak cannot serve, not for callers in a hurry.
 
-An uncredentialed request to `GET /api/projects` is capped at 100 rows a page, and asking for more
-is refused with a 400 rather than quietly truncated. Any verified credential raises the cap to 1000,
-where a larger `pageSize` is clamped instead. Page past either cap with the `x-continuation-token`
-header.
+An uncredentialed request to `GET /api/projects` is capped at 100 rows a page, and asking for more is refused with a 400 rather than quietly truncated. Any verified credential raises the cap to 1000, where a larger `pageSize` is clamped instead. Page past either cap with the `x-continuation-token` header.
 
 `GET /api/documents` pages with `page` and `count=true` instead (`x-total-count` carries the total).
 Continuation tokens exist only on `GET /api/documents/scan`, which needs a credential. See
@@ -39,15 +31,12 @@ Ask for the least that works. Most integrations read.
 | `compliance` | Reads records carrying `compliance` in their `read[]` |
 | `project:<id>` | Restricts the caller to that project. Combines with the above |
 
-A read-only integration asking for `sysadmin` will be sent back. `demi-service-read` exists so that
-"we only need to read" is expressible rather than aspirational.
+A read-only integration that asks for `sysadmin` is sent back. `demi-service-read` makes "we only need to read" enforceable.
 
-## Path A — Keycloak service account (the standard)
+## Path A: Keycloak service account (the standard)
 
-1. **Request a client** through BC Gov CSS for realm `eao-epic`, in each environment you need.
-   Service accounts enabled. Note the client id — it becomes your `azp`, which is what DEMI logs
-   and what the allowlist matches.
-2. **Ask the DEMI team to assign roles** to the service account, from the table above.
+1. **Request a client** through BC Gov CSS for realm `eao-epic`, in each environment you need, with service accounts enabled. Note the client id. It becomes your `azp`, which DEMI logs and the allowlist matches.
+2. **Ask the DEMI team** to assign roles from the table above and to add the client id to `DEMI_ALLOWED_CLIENTS`.
 3. **Get a token** with `client_credentials`:
 
    ```
@@ -55,66 +44,52 @@ A read-only integration asking for `sysadmin` will be sent back. `demi-service-r
    grant_type=client_credentials&client_id=<your-client>&client_secret=<secret>
    ```
 
-4. **Cache it.** Tokens are short-lived and a token request per API call is wasteful on both
-   sides. `met-api` caches for 55s against a 60s lifetime — copy that shape.
+4. **Cache the token** until shortly before it expires. Tokens are short-lived, and a token request per API call wastes both sides.
 5. **Call DEMI** with `Authorization: Bearer <token>`.
-6. **Store the client secret** in your platform's secret store — an OpenShift Secret on Silver, an
-   app setting on Azure. Never in a repo, never in a Helm values file, never in a pipeline variable.
+6. **Store the client secret** in your platform's secret store: an OpenShift Secret on Silver, an app setting on Azure. Never put it in a repo, a Helm values file or a pipeline variable.
 
-`DEMI_ALLOWED_CLIENTS` is the allowlist of permitted `azp` values. It is empty, which admits every
-verified client; a client outside a non-empty list keeps its identity but has its privileges
-stripped. See the ADR for why empty is the shipped default.
+`DEMI_ALLOWED_CLIENTS` lists the permitted `azp` values. A verified token from any other client gets 401. Test and prod refuse to boot with an empty list, so only dev and local run with it empty.
 
-## Path B — Registry API key
+## Path B: Registry API key
 
-Only for callers that cannot hold a Keycloak client.
+Use a registry key only for callers that cannot hold a Keycloak client.
 
-1. Ask the DEMI team. Someone with a privileged credential issues one:
+1. Ask the DEMI team. Someone with a privileged credential issues the key:
 
    ```
    POST /api/admin/api-keys
    { "name": "extraction-host", "roles": ["demi-service-read"] }
    ```
 
-   Granting a write-capable role additionally requires `"allowWrite": true` in the body, so a
-   writer is never issued by accident.
+   A write-capable role also needs `"allowWrite": true` in the body, so a writer is never issued by accident.
 
-2. **The plaintext key is in that response and nowhere else, ever.** It is not stored and cannot be
-   recovered. Losing it means being reissued, not looked up.
+2. **The plaintext key is in that response and nowhere else.** DEMI does not store it, so a lost key is reissued, not looked up.
 3. Send it as `X-Api-Key: demi_<env>_<keyId>_<secret>`.
-4. Keys **expire after 90 days by default**, matching the landing zone's maximum secret lifetime.
-   Diarise it. An expired key fails closed with a 401 that reads exactly like a wrong key.
+4. Keys **expire after 90 days by default**, matching the landing zone's maximum secret lifetime. An expired key fails closed with a 401 that reads exactly like a wrong key.
 
 ### Rotating
 
-Issue the new key, deploy it, confirm traffic has moved (`lastUsedAt` on the old key stops
-advancing), then revoke the old one:
+Issue the new key, deploy it, and confirm traffic has moved (`lastUsedAt` on the old key stops advancing). Then revoke the old key:
 
 ```
 DELETE /api/admin/api-keys/<keyId>
 ```
 
-There is no update endpoint on purpose — this order is what makes rotation possible with no window
-where you have no working credential.
+There is no update endpoint, so this order never leaves you without a working credential.
 
-Revocation is **immediate on the instance that processed it and takes up to 60 seconds elsewhere**,
-because verified lookups are cached. If a key is believed compromised, revoke it and treat that
-minute as real.
+Revocation is **immediate on the instance that processed it and takes up to 60 seconds elsewhere**, because verified lookups are cached. If a key is believed compromised, revoke it and treat that minute as real.
 
 ## Pushing engagements from ENGAGE
 
-ENGAGE reaches DEMI through API Management, not Keycloak. `azure/modules/apim.bicep` creates one
-subscription per machine consumer, `eagle-api` and `engage`, so each key rotates or revokes alone.
-APIM asserts the caller as the registry principal `apim:engage`. The route is behind
-`authMiddleware`, `requireWrite` and `requireEngageWriter`, which admits only:
+ENGAGE reaches DEMI through API Management, not Keycloak. `azure/modules/apim.bicep` creates one subscription per machine consumer, `eagle-api` and `engage`, so each key rotates or revokes alone. APIM asserts the caller as the registry principal `apim:engage`.
 
-- a registry identity whose id is in `DEMI_ENGAGE_PRINCIPALS` (default `apim:engage`; set but empty
-  refuses everyone);
-- that holds `demi-service-write`;
-- with no project scope.
+The route sits behind `authMiddleware`, `requireWrite` and `requireEngageWriter`, which admits only a registry identity that meets all three conditions:
 
-The registry row `apim:engage` therefore holds `demi-service-write` and carries no project scope. eagle-api's
-principal gets 403 on this route, and `apim:engage` gets 403 on `/api/eagle/*`.
+- its id is in `DEMI_ENGAGE_PRINCIPALS` (default `apim:engage`; set but empty refuses everyone);
+- it holds `demi-service-write`;
+- it has no project scope.
+
+eagle-api's principal gets 403 on this route, and `apim:engage` gets 403 on `/api/eagle/*`.
 
 `PUT /api/engage/engagements/{engagementId}`:
 
@@ -131,13 +106,16 @@ principal gets 403 on this route, and `apim:engage` gets 403 on `/api/eagle/*`.
 }
 ```
 
-`engagement.id` must equal `engagementId` in the path. `projectId` is the Eagle id of the parent
-project. `status` is ENGAGE's `status_id`. `start` and `end` are ISO 8601 or
-`YYYY-MM-DD HH:MM:SS`; a time with no zone is read as UTC, and any other text is refused. `metURL`
-is required unless the engagement is unpublished or deleted.
-`trackingId` is the Eagle comment period the engagement already has, if any;
-the first push adopts that row. `pushedAt` is an ISO 8601 time, not the millisecond number the Eagle
-push uses. A push older than the stored `engagePushedAt` is refused; an equal one writes again.
+| Field | Rule |
+|---|---|
+| `engagement.id` | Must equal `engagementId` in the path. |
+| `projectId` | The Eagle id of the parent project. |
+| `status` | ENGAGE's `status_id`. |
+| `start`, `end` | ISO 8601 or `YYYY-MM-DD HH:MM:SS`. A time with no zone is read as UTC; any other text is refused. |
+| `metURL` | Required unless the engagement is unpublished or deleted. |
+| `trackingId` | The Eagle comment period the engagement already has, if any. The first push adopts that row. |
+| `pushedAt` | ISO 8601 time, not the millisecond number the Eagle push uses. A push older than the stored `engagePushedAt` is refused; an equal one writes again. |
+
 Field storage and ownership: [[ENGAGE-Rows-Reference]].
 
 | Status | `code` | Meaning |
@@ -154,58 +132,34 @@ Field storage and ownership: [[ENGAGE-Rows-Reference]].
 | 500 | | The row is stored and queued; the comments under it were not all re-derived. Or the write failed. |
 | 503 | | The row changed while the push retried. Push it again. |
 
-A 200 or 201 body is `{ id, engagementId, eagleId, engagePushedAt, queued }`. `eagleId` is null until
-sync-out creates the Eagle period. `queued` names the consumers the row was queued for; it is empty
-when none is enabled or the enqueue failed ([[Sync-Architecture]]).
+A 200 or 201 body is `{ id, engagementId, eagleId, engagePushedAt, queued }`. `eagleId` is null until sync-out creates the Eagle period. `queued` names the consumers the row was queued for; it is empty when none is enabled or the enqueue failed ([[Sync-Architecture]]).
 
-To rotate the key, read the subscription's keys with `az apim subscription list-keys`, give ENGAGE the
-second key, then regenerate the first. The key lives in ENGAGE's secret store, never in a repo.
+To rotate the key, read the subscription's keys with `az apim subscription list-keys` and give ENGAGE the second key. Then regenerate the first. The key lives in ENGAGE's secret store, never in a repo.
 
 ## Reading the public config (no credential)
 
-`GET /config/public` needs no credential — it is the one read on this list that is meant to be
-called anonymously, by eagle-public at boot. It serves DEMI's live mirror of eagle-api's
-`/api/config`, filtered to an allowlist of keys that are already public, and answers `503` rather
-than a default payload when that mirror is missing. See [[ADR-012-Public-Config-Surface]] and
-[[Seeding]] for how the mirror stays current.
+`GET /config/public` needs no credential. eagle-public calls it anonymously at boot. It serves DEMI's live mirror of eagle-api's `/api/config`, filtered to an allowlist of public keys, and answers `503` instead of a default payload when the mirror is missing. See [[ADR-012-Public-Config-Surface]] and [[Seeding]] for how the mirror stays current.
 
 ## Checking it works
 
-Do not accept a probe that cannot fail. `GET /api/projects` returns data anonymously, so a 200
-there proves nothing about your credential — it proves DEMI is up.
+`GET /api/projects` returns data anonymously, so a 200 there proves DEMI is up, not that your credential works. Call an endpoint whose response differs by privilege, and compare it with the same call without a credential. If the two agree, DEMI is not applying your credential.
 
-Use a discriminator instead: call an endpoint whose response *differs* by privilege, and compare
-against the same call with no credential. If the two agree, your credential is not being applied.
-
-- A privileged read that anonymous cannot make: `GET /api/search/summary`
-- A write, if you were granted one: it should succeed for a writer and return
-  **403 `Forbidden. This credential is read-only.`** for `demi-service-read`
-
-That 403 is the expected, correct answer for a read-only consumer. It is not a misconfiguration.
+- Privileged read that anonymous cannot make: `GET /api/search/summary`.
+- Write, if you were granted one: it succeeds for a writer. It returns **403 `Forbidden. This credential is read-only.`** for `demi-service-read`, which is the correct answer, not a misconfiguration.
 
 ## Mirroring records from eagle-api
 
-eagle-api pushes each project and document it writes into DEMI, fire and forget: a DEMI outage
-never fails an Eagle write. All `/eagle/*` routes below take those pushes, behind `authMiddleware`,
-`requireWrite`, and `requireEagleMirror`. `requireEagleMirror` is pinned to eagle-api: the caller
-must be a registry identity (an APIM subscription or a presented registry key, never a Keycloak
-user token) whose principal id is listed in the app setting `DEMI_EAGLE_MIRROR_PRINCIPALS`
-(default `apim:eagle-api`, which is eagle-api arriving through API Management), hold
-`demi-service-write`, and carry no project scope. Setting `DEMI_EAGLE_MIRROR_PRINCIPALS` to empty
-refuses every caller rather than admitting every writer. Everyone else — staff users, the
-break-glass `ADMIN_API_KEY`, the extractor key, any other `demi-service-write` key — gets 403.
-eagle-api authenticates with a `demi-service-write` key, held in the OpenShift secret
-`demi-push-secret` in `6cdc9e-prod`.
+eagle-api pushes each project and document it writes into DEMI, fire and forget, so a DEMI outage never fails an Eagle write. The `/eagle/*` routes below take those pushes behind `authMiddleware`, `requireWrite` and `requireEagleMirror`.
 
-| | |
-|---|---|
-| `PUT /api/eagle/projects/{eagleId}` | Mirror one project |
-| `PUT /api/eagle/documents/{eagleId}` | Mirror one document |
-| `PUT /api/eagle/commentperiods/{eagleId}` | Mirror one comment period |
-| `PUT /api/eagle/comments/{eagleId}` | Mirror one comment |
-| `PUT /api/eagle/organizations/{eagleId}` | Mirror one organization |
-| `PUT /api/eagle/notifications/{eagleId}` | Mirror one project notification |
-| `PUT /api/eagle/updates/{eagleId}` | Mirror one recent-activity item |
+`requireEagleMirror` admits only a caller that meets all of these:
+
+- It is a registry identity (an APIM subscription or a presented registry key, never a Keycloak user token).
+- Its principal id is in the app setting `DEMI_EAGLE_MIRROR_PRINCIPALS` (default `apim:eagle-api`, which is eagle-api arriving through API Management). Set but empty refuses every caller.
+- It holds `demi-service-write` and carries no project scope.
+
+Everyone else gets 403: staff users, the break-glass `ADMIN_API_KEY`, the extractor key, any other `demi-service-write` key. eagle-api authenticates with a `demi-service-write` key held in the OpenShift secret `demi-push-secret` in `6cdc9e-prod`.
+
+The routes are `PUT /api/eagle/{kind}/{eagleId}`, where `kind` is one of `projects`, `documents`, `commentperiods`, `comments`, `organizations`, `notifications` (project notifications) or `updates` (recent-activity items).
 
 `eagleId` is the Eagle `_id` of the record. The body is:
 
@@ -217,52 +171,28 @@ eagle-api authenticates with a `demi-service-write` key, held in the OpenShift s
 }
 ```
 
-`doc` is the **raw Eagle record**, exactly as eagle-api stores it — DEMI holds the merge and
-transform rules, so a push and a re-seed produce the same row. `doc._id` must equal `eagleId` in
-the path; a mismatch is a 400. `labels` applies to documents only: it carries the resolved `List`
-names for the record's `type`, `milestone`, `projectPhase` and `documentAuthorType` ObjectId
-references, and DEMI stores each label beside its id.
+`doc` is the **raw Eagle record**, exactly as eagle-api stores it. DEMI holds the merge and transform rules, so a push and a re-seed produce the same row.
 
-`pushedAt` is when eagle-api sent the push, in milliseconds since the epoch. DEMI stores it as
-`eaglePushedAt` on the row and uses it to order pushes for the same record across eagle-api pods.
-A push whose `pushedAt` is strictly older than the stored `eaglePushedAt` is refused: nothing is
-written, nothing cascades, and the answer is `200 {"ok": true, "ignored": "stale", "eaglePushedAt": ...}`.
-An equal stamp writes — two pushes sharing a millisecond came from one pod, which ordered them
-itself. `pushedAt` is optional; a push with none writes too and leaves the stored stamp as it was,
-so an older client can still update a row a newer client had stamped. A staff caller writing
-through the ordinary record routes can never set or clear `eaglePushedAt` (or the
-`cascadePendingAt` marker below) — both are carried off the stored row on every write that is not
-an eagle-api push.
+`doc._id` must equal `eagleId` in the path, or the answer is 400. `labels` applies to documents only. It carries the resolved `List` names for `type`, `milestone`, `projectPhase` and `documentAuthorType`, and DEMI stores each label beside its id.
 
-A push that lands writes the row under the same etag guard as every other whole-item write in
-DEMI: up to three tries, each rebuilt against whatever Cosmos actually has after the last one lost
-its race. A push that loses all three gets `503 {"error": "The record is being written by another
-request. Push it again."}` — push the same body again. Every `/api/eagle/*` route answers with
-this shape on a lost race, and every route answers a landed push with
-`200 {"id": "...", "action": "upsert"}` (`"delete"` for a delete push on documents and comment
-periods). Pushing the same `eagleId` again replaces the record, so a retry after any answer other
-than a lost etag race is safe.
+`pushedAt` is the time eagle-api sent the push, in milliseconds since the epoch. DEMI stores it as `eaglePushedAt` and uses it to order pushes for one record across eagle-api pods. It is optional: a push with none writes and leaves the stored stamp as it was.
 
-A project push that lands but whose visibility cascade onto its documents fails answers `500`, and
-DEMI marks the project `cascadePendingAt` so the cascade is not lost. The next push for that
-project that lands runs the cascade again and clears the marker.
+- A `pushedAt` strictly older than the stored `eaglePushedAt` is refused. Nothing is written or cascaded, and the answer is `200 {"ok": true, "ignored": "stale", "eaglePushedAt": ...}`.
+- An equal stamp writes, because two pushes sharing a millisecond came from one pod, which ordered them itself.
+- A staff caller on the ordinary record routes can never set or clear `eaglePushedAt` or the `cascadePendingAt` marker. Every non-eagle-api write carries both off the stored row.
 
-A comment period, comment, organization or notification push whose required parent is not yet in
-DEMI (a comment period's project, a comment's period) is refused with a **404**: push the parent
-first. The 404 body is `{ error, code }`: `code` is `PARENT_NOT_FOUND` when no admissible parent
-row exists (retry once the parent lands) and `PARENT_REF_INVALID` when the parent reference is empty
-or not a 24-character hex id (retry cannot help). Details: [[Eagle-Mirror-Reference#refusal-codes]].
-`List` has no push and no route — Eagle has no write controller for it, so DEMI's only writer
-of `List` rows is the backfill — see [[Public-Read-Backfill]].
+A landed push writes the row under the etag guard that every whole-item write uses, with up to three tries. A push that loses all three gets `503 {"error": "The record is being written by another request. Push it again."}`. Push the same body again.
 
-What DEMI decides, not the push:
+Every `/api/eagle/*` route answers a landed push with `200 {"id": "...", "action": "upsert"}`, or `"delete"` for a delete push on documents and comment periods. Pushing the same `eagleId` again replaces the record, so a retry after any answer other than a lost etag race is safe.
 
-- **Identity.** A project matched to Track keeps the Track project id; an unmatched one is keyed
-  `eagle-<eagleId>`. A document keeps its Eagle `_id`.
-- **Visibility.** `read[]` comes from the pushed record, and a document's is intersected with its
-  parent project's — a document can never out-rank its project. `isPublished` mirrors `read[]`.
-  A project whose publication state changes cascades onto its documents.
-- **Extraction state.** Carried off the row already in DEMI, never from the push.
-- **Enrichment.** Source blocks DEMI adds itself, such as `sources.wildfire`, survive a push.
+A project push that lands but whose visibility cascade onto its documents fails answers `500`, and DEMI marks the project `cascadePendingAt`. The next push for that project that lands reruns the cascade and clears the marker.
 
-A document push whose parent project is not in DEMI returns **404** with the same `code` field: push the project first.
+A comment period, comment, organization, notification or document push whose parent is not yet in DEMI is refused with a **404**. Push the parent first. The refusal codes and what each allows are in [[Eagle-Mirror-Reference#refusal-codes]].
+
+`List` has no push and no route, because Eagle has no write controller for it. DEMI's only writer of `List` rows is the backfill ([[Public-Read-Backfill]]).
+
+DEMI decides these, not the push:
+
+- **Identity.** A project matched to Track keeps the Track project id, and an unmatched one is keyed `eagle-<eagleId>` ([[Identity-Model]]). A document keeps its Eagle `_id`.
+- **Visibility.** `read[]` comes from the pushed record, and a document's is intersected with its parent project's ([[Business-Rules]]). `isPublished` mirrors `read[]`.
+- **Extraction state and enrichment.** DEMI carries extraction state off the stored row and keeps source blocks it adds itself, such as `sources.wildfire`.
