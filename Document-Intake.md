@@ -1,38 +1,7 @@
 # Document Intake
 
-Reference for the pipeline that takes a new document from a browser, scans it for malware, and
-releases it to storage. The decision is in [[ADR-015-Malware-Scanning-on-Intake]]. The pipeline is
-defined in the `eagle-demi` repository.
-
-## Status
-
-The pipeline is built and merged (`eagle-demi` main 9dc8858, PRs #606 and #607) and parked, as
-of 2026-10-14. `deployDocumentIntake` is false in `azure/main.test.bicepparam` and
-`azure/main.prod.bicepparam`. No `INTAKE_*` app setting is set on test or prod, so
-`POST /intake/uploads` answers 503 and the sweep does nothing. How to resume is under Resume.
-
-The first test infra deploy (`infra-fnd-9dc8858-234425`) failed on two things. The resources it
-created were deleted from test on 2026-10-15: the storage account `demiintestvymaysch2agdq`, the
-identity `demi-intake-test`, the Defender setting, the three alert rules and the Storage Blob Data
-Owner grant. Test holds no intake resources and nothing bills. The foundation deploy recreates
-them all when the module is turned back on.
-
-- Private endpoint `demi-intake-pe-test`. The subnet `c4b0a8-test-cond-ext-pe-subnet`
-  (10.46.52.32/28) is full: 7 live endpoints hold all 11 usable IPs, and none is orphaned. The
-  prod subnet has 5 free IPs. The `privateEndpoint` subnet (10.46.52.144/28) in the same vnet has
-  3 free IPs. It is the candidate for `privateEndpointSubnetId` on test.
-- Role assignment conditions. Azure rejected the Storage Blob Data Contributor conditions with
-  `InvalidRoleAssignmentCondition: Action pattern .../blobs/tags/write is not referenced in role
-  ba92f5b4-...`. A condition may only name actions its role grants. The fix is in a pending PR:
-  the Contributor grants deny only the `Blob.Write.WithTagHeaders` sub-operations, and the Owner
-  grant on `incoming` also denies `blobs/tags/write`.
-
-The deploy showed that Azure accepts a container-scoped Storage Blob Data Owner grant with a
-condition that has no OR branch.
-
-Not yet verified: the casing of the tag key `Malware scanning scan result`, the key and format of
-the scan time tag, and the rest of the API identity's condition. The EICAR proof on test checks
-them, and it needs the private endpoint first.
+The intake pipeline takes a document from a browser, scans it for malware and releases it to
+storage. The decision is in [[ADR-015-Malware-Scanning-on-Intake]]; the code is in `eagle-demi`.
 
 ## Flow
 
@@ -53,8 +22,8 @@ them, and it needs the private endpoint first.
 |---|---|---|
 | Storage account | `demiin<env><hash>` | Defined in `azure/modules/document-intake.bicep`. Shared keys off. Public blob endpoint on, because the browser uploads to it. Private endpoint for the API app. Blob soft delete on. |
 | Containers | `incoming`, `quarantine`, `deadletter` | Uploads land in `incoming`. Rejected files are copied to `quarantine`. Defender skips `quarantine` and `deadletter`. |
-| Identity | `demi-identity-<env>` | The API identity. Limited by the access rule below. |
-| Identity | `demi-intake-<env>` | Second identity on the API app. Reads blob tags in the sweep and writes the quarantine copy. It can never write a tag. |
+| Identity | `demi-identity-<env>` | The API identity, limited by the access rule below. |
+| Identity | `demi-intake-<env>` | Second identity on the API app. Reads blob tags in the sweep and writes the quarantine copy. It cannot write a tag. |
 | Alerts | `demi-intake-scan-cap-75-<env>`, `demi-intake-scan-cap-100-<env>`, `demi-intake-sweep-silent-<env>` | Notify `demi-alerts-<env>`. See Scan cap. |
 
 ## Defender settings
@@ -72,8 +41,8 @@ Set on the intake account by `Microsoft.Security/defenderForStorageSettings`.
 | `malwareScanning.blobScanResultsOptions` | `blobIndexTags` |
 | `sensitiveDataDiscovery.isEnabled` | false |
 
-A file over 2 GB is not scanned. The sweep rejects it as `not-scanned`. Every other storage account in DEMI has
-Defender off ([[Azure-Environments]]).
+A file over 2 GB is not scanned, and the sweep rejects it as `not-scanned`. Every other DEMI storage
+account has Defender off ([[Azure-Environments]]).
 
 ## Scan results
 
@@ -89,10 +58,11 @@ regard to case. Only the exact value `No threats found` is clean. Other values m
 | Any other value | `rejected` | `unknown-result` | Copied to `quarantine`. |
 
 The sweep sets `scanStatus`, `scanResult` (the raw tag value), `scanRejectReason`, `scannedAt`,
-`scanSizeBytes` and `malwareNames`. `scannedAt` is the time of the sweep run, not the scan time.
-`malwareNames` is always empty, because tags carry no malware names. A rejected row has
-`read: []` and `isPublished: false`. Rejected rows are hidden from every read except the status
-route below. No admin list of rejected rows exists.
+`scanSizeBytes` and `malwareNames`. `scannedAt` is the sweep run time, not the scan time.
+`malwareNames` is always empty, because tags carry no malware names.
+
+A rejected row has `read: []` and `isPublished: false`. It is hidden from every read except the status
+route below, and no admin list of rejected rows exists.
 
 ## Upload status
 
@@ -102,24 +72,24 @@ so it never reads an ordinary document, and 503 when intake is off.
 
 The sweep writes a row only while it is `pending`, so a repeated run changes nothing. A clean tag
 whose `Malware scanning scan time` is older than the blob's last write is ignored until the new
-bytes are scanned. A missing or unreadable scan time also leaves the row `pending`.
+bytes are scanned. A missing or unreadable scan time leaves the row `pending`.
 
 ## Sweep
 
 The timer `intakeScanSweep` runs every 5 minutes (`INTAKE_SWEEP_SCHEDULE`). Each run has two passes.
 
-1. Result pass. It walks `pending` rows oldest first, in pages of 100. For each row it stats the
-   blob in `incoming`, then reads the tags. A row with no result tag stays `pending`. The pass
-   stops after 500 rows or 20 minutes per run. The rows left are logged as a warning with
-   `rowsLeft` and wait for the next run. A failed tag read leaves the row `pending`, is logged as
-   an error and never rejects it.
+1. Result pass. It walks `pending` rows oldest first, in pages of 100, and stats each blob in
+   `incoming` before reading its tags. A row with no result tag stays `pending`.
+   - The pass stops after 500 rows or 20 minutes per run. It logs the rows left as a warning with
+     `rowsLeft`, and they wait for the next run.
+   - A failed tag read leaves the row `pending` and logs an error. It never rejects the row.
 2. Timeout pass. It rejects rows still `pending` after 6 hours (`INTAKE_PENDING_TIMEOUT_HOURS`).
 
 The `documents` container indexes `/scanStatus/?`, `/createdAt/?` and `/scannedAt/?`. The result
 pass needs the first two for its query and its ordering.
 
-A result reaches the row up to about 5 minutes after the scan ends. Scanning takes up to 3 hours,
-so a rejection by the timeout pass is final.
+A result reaches the row up to about 5 minutes after the scan ends. Scanning takes up to 3 hours, so
+the timeout pass's rejection is final.
 
 | `scanRejectReason` | Meaning |
 |---|---|
@@ -149,11 +119,16 @@ Neither conditioned assignment can write a tag, so the sweep cannot mark a blob 
 sweep decision cannot release an unscanned file: the API identity's read of `incoming` gets 403
 until the clean tag exists.
 
+Azure accepts a condition only if its role grants every action the condition names
+(`InvalidRoleAssignmentCondition` otherwise). The Contributor grants therefore deny only the
+`Blob.Write.WithTagHeaders` sub-operations, and the Owner grant on `incoming` also denies
+`blobs/tags/write`. Azure accepts a container-scoped Owner grant whose condition has no OR branch.
+
 ## App settings
 
-Set on `demi-api-fc-<env>` by `azure/modules/api-function-flex.bicep`. When
-`INTAKE_STORAGE_ACCOUNT` is empty, the app registers neither intake function and
-`POST /intake/uploads` answers 503.
+`azure/modules/api-function-flex.bicep` sets these on `demi-api-fc-<env>`. With
+`INTAKE_STORAGE_ACCOUNT` empty, the app registers neither intake function and `POST /intake/uploads`
+answers 503.
 
 | Setting | Value |
 |---|---|
@@ -167,11 +142,11 @@ Set on `demi-api-fc-<env>` by `azure/modules/api-function-flex.bicep`. When
 
 ## Scan cap
 
-Defender stops scanning for the rest of the month when the cap is reached.
+Defender stops scanning for the rest of the month at the cap.
 
-The sweep `intakeScanSweep` logs this line on every run, every 5 minutes. `scannedBytes` is the
-sum of `scanSizeBytes` over rows whose `scannedAt` is in the current UTC month. `capBytes` is
-`INTAKE_CAP_GB_PER_MONTH` in bytes. The cap alerts read the newest such line:
+The sweep logs this line on every run. `scannedBytes` is the sum of `scanSizeBytes` over rows whose
+`scannedAt` is in the current UTC month. `capBytes` is `INTAKE_CAP_GB_PER_MONTH` in bytes. The cap
+alerts read the newest such line:
 
 ```
 [intake] month-to-date scannedBytes=<N> capBytes=<M>
@@ -181,18 +156,18 @@ One alert fires when `scannedBytes` reaches 75% of `capBytes` (severity 2), one 
 (severity 1). Both run hourly and notify `demi-alerts-<env>`.
 
 `demi-intake-sweep-silent-<env>` checks every 30 minutes and fires when no such line has appeared
-for 2 hours. The sweep is then not running, so pending uploads are not decided or timed out and
-the cap alerts cannot fire. It fires once on resume if the code deploy comes more than 2
-hours after the infra pass.
+for 2 hours. The sweep is then not running, so pending uploads are neither decided nor timed out and
+the cap alerts cannot fire. It also fires once on resume if the code deploy comes over 2 hours after
+the infra pass.
 
-At the cap, new uploads receive no scan result. The sweep rejects them after 6 hours, so the
-pipeline fails closed. To recover, raise `intakeCapGBPerMonth` in the environment's bicepparam and
-rerun infra ([[Operating-DEMI-in-Azure]]).
+At the cap, new uploads get no scan result and the sweep rejects them after 6 hours, so the pipeline
+fails closed. To recover, raise `intakeCapGBPerMonth` in the environment's bicepparam and rerun infra
+([[Operating-DEMI-in-Azure]]).
 
 ## Cost
 
-Measured from Eagle prod staff uploads, 2026-10-14: mean 1.06 GB and 130 files a month, peak
-5.28 GB in 2025-05. The account costs about 9.80 USD a month plus 0.15 USD per GB scanned.
+Eagle prod staff uploads, measured 2026-10-14: mean 1.06 GB and 130 files a month, peak 5.28 GB.
+The account costs about 9.80 USD a month plus 0.15 USD per GB scanned.
 
 | Environment | Expected | At the cap |
 |---|---|---|
@@ -201,10 +176,20 @@ Measured from Eagle prod staff uploads, 2026-10-14: mean 1.06 GB and 130 files a
 
 ## Resume
 
+Intake is off. `deployDocumentIntake` is false in `azure/main.test.bicepparam` and
+`azure/main.prod.bicepparam`, and no `INTAKE_*` app setting is set on test or prod. So
+`POST /intake/uploads` answers 503 and the sweep does nothing. Test holds no intake resources, and
+the foundation deploy creates them all when the module is on.
+
 Infra goes before the code that reads it. Test first, then prod.
 
 1. Pick a private endpoint subnet with free IPs. Override `privateEndpointSubnetId` in
-   `azure/main.test.bicepparam`, or get the landing-zone subnet enlarged.
+   `azure/main.test.bicepparam`, or get the landing-zone subnet enlarged. Subnet state
+   (measured 2026-10-14):
+   - `c4b0a8-test-cond-ext-pe-subnet` (10.46.52.32/28, test default) is full: 7 endpoints hold all 11
+     usable IPs.
+   - `privateEndpoint` (10.46.52.144/28, same vnet) has 3 free IPs and is the candidate for test.
+   - The prod subnet has 5 free IPs.
 2. Set `deployDocumentIntake = true` for test.
 3. Run the infra pass: `scripts/deploy-infra.sh test --foundation --live`.
 4. Set `INTAKE_STORAGE_ACCOUNT` through the normal code deploy.
@@ -215,13 +200,15 @@ Infra goes before the code that reads it. Test first, then prod.
    must be tagged `Malicious`, sit in `quarantine`, and its row must be `rejected`. The clean file
    must reach the object store with its row `clean` and no blob left in `incoming`.
 
-If a clean release returns 403, check the casing of the tag key first. Also check that the
-`Malware scanning scan time` tag parses as a date.
+The EICAR run verifies what is unconfirmed: the casing of the tag key `Malware scanning scan result`,
+the key and format of the scan time tag, and the rest of the API identity's condition. If a clean
+release returns 403, check the key casing first, then that `Malware scanning scan time` parses as a
+date.
 
 Before prod:
 
 - Replace the Storage Blob Data Owner grant with a custom role that holds only `blobs/tags/read`.
-- The first prod foundation deploy after the merge reindexes the `documents` container online.
+- The first prod foundation deploy reindexes the `documents` container online.
 
 ## See also
 
