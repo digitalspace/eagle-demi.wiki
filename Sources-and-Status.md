@@ -31,7 +31,7 @@ States:
 | `chunks` + index | Served | deep search, `DocumentChunk` dataset, summariser | 1,128,576 rows, matching the index; the only extracted copy |
 | epictrack-api `GET /api/v1/projects` | Served | Track-sourced project identity and fields | read by the `syncTrackProjects` timer and nightly by `sync-track-teams.js` ([[Sync-Architecture]]), with the `demi-track-reader` bearer; the mirror is `sync-track-projects.js` |
 | epictrack-api `GET /api/v1/works` + `/works/<id>/phases` | Served | `phases` on project rows | nightly run, same bearer; see Track work phases below |
-| epictrack-api milestone events and outcome configurations | Served when `TRACK_WORKS_SYNC` is `true` | `works` on project rows | nightly run only, off by default; rules in [[Sync-Architecture]] under "Track works" |
+| epictrack-api milestone events and outcome configurations | Proven, parked | nothing reads `works` yet | nightly run only; `TRACK_WORKS_SYNC` is `false` in test and prod; rules in [[Sync-Architecture]] under "Track works" |
 | Track static file `src/data/track_projects_enriched.json` | Served (seed) | 382 Track-sourced projects | the fallback when no reader client is configured; carries no work phases or works |
 | eagle-api push | Served | project and document mirroring | `PUT /eagle/{projects,documents}/:eagleId` ([[Sync-Architecture]]) |
 | Eagle seed `src/scripts/seed-nosql.js` | Served (on demand) | corpus refresh, disaster recovery | reads prod eagle-api's public API; see [[Seeding]] |
