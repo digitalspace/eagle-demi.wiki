@@ -68,6 +68,8 @@ A catalog entry may name a predicate with `when` (`src/vis/predicates.js`). A tr
 
 The only predicate is `cacPublished`: `cacEmail` is `defaultVis: 2, maxVis: 4` and reaches the public while `projectCACPublished` is true. The Eagle push writes that flag and `PUT /api/projects/:id` strips it.
 
+Six project fields are `defaultVis: 4, maxVis: 4`: `works`, `legislationTransitions`, `eacSigned` and `eacExpires` from Track, and `substantially` and `substantiallyDate` from Eagle. The redactor copies the `works` array whole, so the sync's allow-list is its only filter. Staff text never reaches the row ([[Sync-Architecture]] under "Track works").
+
 Search hits are redacted with the same catalog. The projects index carries `vis` as a JSON string (`ToString(c.vis)` in the data source query). The search controller parses it, translates stored field names to index column names (`src/vis/catalog/index-projects-renames.js`) and drops `highlighted` entries the caller may not see.
 
 To add a project field to the index, PUT the index, PUT the data source, deploy, then reset and run the indexer.

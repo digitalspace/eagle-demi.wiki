@@ -177,8 +177,8 @@ from epictrack-api with the Track client credentials (`TRACK_API_BASE`, `TRACK_C
 
 | Timer | Schedule setting | Does |
 |---|---|---|
-| `syncTrackProjects` | `SYNC_PROJECTS_SCHEDULE`, `0 */5 * * * *` in test and prod | Projects only, in poll mode: applies changed rows, heals no links, mints no short codes for Eagle-only projects, pulls no work phases. A run with no change writes nothing. Logs `[track-projects-poll] …` |
-| `syncTrackTeams` | `SYNC_TEAMS_SCHEDULE`, `0 0 11 * * *` UTC in prod, `0 0 10 * * *` in test | The nightly backstop: the same project mirror with link heal, short codes and work phases, plus the team and credential sync. Logs `[track-teams] …` |
+| `syncTrackProjects` | `SYNC_PROJECTS_SCHEDULE`, `0 */5 * * * *` in test and prod | Projects only, in poll mode: applies changed rows, heals no links, mints no short codes for Eagle-only projects, pulls no work phases or works. A run with no change writes nothing. Logs `[track-projects-poll] …` |
+| `syncTrackTeams` | `SYNC_TEAMS_SCHEDULE`, `0 0 11 * * *` UTC in prod, `0 0 10 * * *` in test | The nightly backstop: the same project mirror with link heal, short codes and work phases, plus the team and credential sync. With `TRACK_WORKS_SYNC` on it also mirrors works ([Track works](#track-works)). Logs `[track-teams] …` |
 
 Each timer has a Log Analytics alert rule in `azure/modules/observability.bicep`, on the workspace
 `demi-logs-<env>`. Both are severity 2 and notify the action group `demi-alerts-<env>`. A rule is
@@ -194,8 +194,37 @@ evidence of a run.
 
 A timer is registered only when its setting is set. A Track edit to name, description,
 `proponentName`, type, address or state reaches the DEMI row within five minutes, because Track wins
-those fields (`TRACK_PRECEDENCE` in `src/merge/project.js`), and eagle-public reads DEMI directly. An
-Eagle push leaves a Track row's stored `phases` in place.
+those fields (`TRACK_PRECEDENCE` in `src/merge/project.js`), and eagle-public reads DEMI directly.
+
+A push from eagle-api carries no Track phases or works, so `mergeEaglePush` in
+`src/controllers/nosql/project.js` puts the stored `phases` and `works` back on a row that has a Track
+block. Without that, every Eagle save would erase them until the next nightly run. The merge rebuilds
+`legislationTransitions` from the carried works.
+
+### Track works
+
+The nightly `syncTrackTeams` run mirrors each project's Track works into `works[]` when `TRACK_WORKS_SYNC` is `true`. The Bicep parameter is `trackWorksSync` in `azure/main.bicep`, and it defaults to `false` in every environment.
+
+| Part | Rule |
+|---|---|
+| Work types | Track `WorkTypeEnum` ids 1, 2, 3, 5, 6, 7, 9, 10, 11, 15, 16. Ids 4, 8, 12, 13, 14 stay out. |
+| Reads | `GET /works` once. Per mirrored work: `GET /works/<id>/phases`, then `GET /milestones/workphases/<phase id>/events` for each phase. Outcome names: `GET /outcome-configurations/?configuration_id=<id>`, once per event configuration. |
+| Work keys stored | `trackWorkId`, `workTypeId`, `workType`, `title`, `eaAct`, `startDate`, `isActive`, `workState`, `decisionDate`, `anticipatedDecisionDate`, `outcome`, `phases`, `milestones`. |
+| Milestone keys stored | `name`, `position`, `eventType`, `actualDate`, `anticipatedDate`, `outcome`, `numberOfDays`. `eventType` is the Track event type id, an integer. |
+| Never stored | Staff text: notes, reason, decision maker. Events whose configuration is `HIDDEN` are dropped. Only the keys above are copied, so other Track columns stay out. |
+| Outcome | The outcome of the last phase's `END` milestone that has one. |
+| Budget | 10 minutes for the works pull, inside the 30 minute Function cap. Once spent, no further project's works are read and those projects keep their stored `works`. |
+| Failure | A failed read for one project logs `[seed] project <id> works` and leaves that project's stored `works`. |
+| Log | `trackWorks=` and `trackWorksFailed=` on the `[track-teams]` line. |
+
+A run that reads no works, whether the flag is off or the Track feed is down, leaves stored `works` in place. The five-minute poll never reads works.
+
+The same merge also sets these project fields:
+
+- `eacSigned` and `eacExpires` come from Track only (`eac_signed`, `eac_expires`), on every project mirror run.
+- `legislationTransitions` holds one `{fromYear, toYear, date}` per change of Act in `legislationYearList`. The date is the `actualDate` of the assessment work's "Project Transitioning FROM" milestone for that year, or null. It is rebuilt only on a run that reads works.
+
+`works` and these three fields are public ([[Attribute-Level-Access]]).
 
 DEMI's project `id` **is** the Track project id, so `PUT /api/projects/<trackProjectId>` is the existing
 update route, behind `authMiddleware` + `requireWrite`. `createProject` rejects a project with no

@@ -32,6 +32,8 @@ DEMI pulls from Track (option A). Track does not push and does not call
   [[Sync-Architecture]] under "The Track side".
 - **Credential.** DEMI signs in to Track with a service-account client, not a person's token.
 - **Contract.** DEMI treats the endpoint as unpaginated and reads `epic_guid` per project.
+- **Works.** The nightly run can also mirror each project's Track works and milestones into `works[]`.
+  It is off unless `TRACK_WORKS_SYNC` is `true`, and it is off by default in every environment.
 - **Deletes.** Track offers no tombstone, so DEMI infers a delete only from absence.
 - **Out of scope.** Nothing in DEMI writes to Track, and DEMI needs no Track database access. A lag
   of minutes is fine; months is not.
@@ -43,6 +45,14 @@ DEMI pulls from Track (option A). Track does not push and does not call
   and retained, never deleted. An Eagle project with no Track row is retained and flagged.
 - `src/data/track_projects_enriched.json` is the seed's offline fallback only.
 - The feed adds two scheduled jobs and a Track client credential to rotate.
+- The works mirror copies 11 of Track's work types (ids 1, 2, 3, 5, 6, 7, 9, 10, 11, 15, 16) and only
+  the contract keys. Staff text (notes, reason, decision maker) is never stored, and `HIDDEN` events
+  are dropped. Rules and read list: [[Sync-Architecture]] under "Track works".
+- The works pull reads phases per work, events per phase and outcome names per event configuration.
+  A test dry run read 106 projects and 155 works in 1,305 requests and 25 s with 0 failures (measured 2026-10-27
+  on test).
+- The works pull has a 10 minute budget inside the 30 minute Function cap. Projects it does not reach
+  keep their stored works.
 
 ## Alternatives rejected
 
