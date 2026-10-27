@@ -30,8 +30,9 @@ States:
 | `documents` + index | Served | both frontends, download | 61,587 rows |
 | `chunks` + index | Served | deep search, `DocumentChunk` dataset, summariser | 1,128,576 rows, matching the index; the only extracted copy |
 | epictrack-api `GET /api/v1/projects` | Served | Track-sourced project identity and fields | read by the `syncTrackProjects` timer and nightly by `sync-track-teams.js` ([[Sync-Architecture]]), with the `demi-track-reader` bearer; the mirror is `sync-track-projects.js` |
-| epictrack-api `GET /api/v1/works` + `/works/<id>/phases` | Served | `phases` on project rows | same run, same bearer; see Track work phases below |
-| Track static file `src/data/track_projects_enriched.json` | Served (seed) | 382 Track-sourced projects | the fallback when no reader client is configured; carries no work phases |
+| epictrack-api `GET /api/v1/works` + `/works/<id>/phases` | Served | `phases` on project rows | nightly run, same bearer; see Track work phases below |
+| epictrack-api milestone events and outcome configurations | Served when `TRACK_WORKS_SYNC` is `true` | `works` on project rows | nightly run only, off by default; rules in [[Sync-Architecture]] under "Track works" |
+| Track static file `src/data/track_projects_enriched.json` | Served (seed) | 382 Track-sourced projects | the fallback when no reader client is configured; carries no work phases or works |
 | eagle-api push | Served | project and document mirroring | `PUT /eagle/{projects,documents}/:eagleId` ([[Sync-Architecture]]) |
 | Eagle seed `src/scripts/seed-nosql.js` | Served (on demand) | corpus refresh, disaster recovery | reads prod eagle-api's public API; see [[Seeding]] |
 | Eagle-only projects | Served | project list, project search, document search, point reads | `sourceSystem: 'eagle'`, id prefix `eagle-`; counted as `unlinkedProjects` by `GET /api/db/stats` |
@@ -66,13 +67,18 @@ snake-case fields of `work_phase`, with three exceptions. `name` falls back to t
 `eaActId` and `eaActName` come from `work_phase.phase` (`ea_act_id`, `ea_act.name`), and `workType`
 comes from `work_phase.phase.work_type.name`. Dates are ISO 8601 or `null`.
 
-Nothing else off the Track row leaves DEMI: staff, responsibility notes, milestone detail and day
-counts stay upstream. The whole array is public (`src/vis/catalog/projects.js`, `defaultVis: 4`).
+Nothing else off a phase row leaves DEMI: staff and responsibility notes stay upstream. The whole
+array is public (`src/vis/catalog/projects.js`, `defaultVis: 4`).
 
 `sync-track-teams.js` pulls the phases and `sync-track-projects.js` writes them with the other
 Track-owned fields. The five-minute poll pulls none, so phases change only in the nightly run. A run
 that pulls none leaves the stored ones alone. `trackPhases=` in the nightly summary line counts the
 projects it had phases for, and `reconcile-eagle.js` reports the same count read-only.
+
+The same nightly run can also mirror each project's works and milestones into `works[]`, behind
+`TRACK_WORKS_SYNC`. It reads the same `GET /api/v1/works` list, then phases, milestone events and
+outcome names per work. Types, stored keys, budget and the Eagle push rule:
+[[Sync-Architecture]] under "Track works".
 
 **`GET /api/projects/:id` accepts an Eagle id.** A 24-character hex `:id` resolves through `eagleId`;
 a Track project number or `eagle-<ObjectId>` is a DEMI id. The two id spaces cannot collide and answer
