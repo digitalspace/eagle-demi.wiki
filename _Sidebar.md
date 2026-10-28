@@ -51,6 +51,7 @@
 - [Release Process](Release-Process) — cutting, tagging, shipping and rolling back a version
 - [Runbook: Search Outage](Runbook-Search-Outage) — index/app schema drift, diagnose, fix, roll back
 - [Runbook: Re-seed Test from Prod](Runbook-Test-Reseed-from-Prod) — refill test DEMI for a demo, steps and rollback
+- [Runbook: Re-seed Test, Manual Commands](Runbook-Test-Reseed-Manual-Commands) — the hand-run commands for each step
 - [BC Gov Landing Zone](BC-Gov-Azure-Landing-Zone)
 
 ### Domain

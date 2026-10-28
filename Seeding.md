@@ -13,7 +13,12 @@ does not orphan chunks.
 ```
 node src/scripts/seed-nosql.js [--live] [--only projects,documents,boundaries]
                                [--limit-documents N] [--reconcile] [--max-surplus N]
+                               [--keep-ids FILE] [--summary FILE]
 ```
+
+`--keep-ids FILE` spares the rows it lists, one id per line with `#` comments. A listed project's documents are spared with it, and the flag needs `--reconcile`.
+
+`--summary FILE` writes a compact JSON verdict on every exit path: failures, Track source, reconcile counts and the keep report. A wrapper gates on it instead of the log.
 
 A run is dry by default and `--live` writes. The gates run in both modes, so a dry run is a real
 pre-flight check.
