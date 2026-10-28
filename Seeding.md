@@ -16,6 +16,8 @@ node src/scripts/seed-nosql.js [--live] [--only projects,documents,boundaries]
                                [--keep-ids FILE] [--summary FILE]
 ```
 
+`--keep-ids FILE` and `--summary FILE` exist only on eagle-demi branch `feat/reseed-tool`.
+
 `--keep-ids FILE` spares the rows it lists, one id per line with `#` comments. A listed project's documents are spared with it, and the flag needs `--reconcile`.
 
 `--summary FILE` writes a compact JSON verdict on every exit path: failures, Track source, reconcile counts and the keep report. A wrapper gates on it instead of the log.
