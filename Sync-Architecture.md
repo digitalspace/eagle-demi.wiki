@@ -178,7 +178,7 @@ from epictrack-api with the Track client credentials (`TRACK_API_BASE`, `TRACK_C
 | Timer | Schedule setting | Does |
 |---|---|---|
 | `syncTrackProjects` | `SYNC_PROJECTS_SCHEDULE`, `0 */5 * * * *` in test and prod | Projects only, in poll mode: applies changed rows, heals no links, mints no short codes for Eagle-only projects, pulls no work phases or works. A run with no change writes nothing. Logs `[track-projects-poll] …` |
-| `syncTrackTeams` | `SYNC_TEAMS_SCHEDULE`, `0 0 11 * * *` UTC in prod, `0 0 10 * * *` in test | The nightly backstop: the same project mirror with link heal, short codes and work phases, plus the team and credential sync. With `TRACK_WORKS_SYNC` on it also mirrors works ([Track works](#track-works)). Logs `[track-teams] …` |
+| `syncTrackTeams` | `SYNC_TEAMS_SCHEDULE`, `0 0 11 * * *` UTC in prod, `0 0 10 * * *` in test | The nightly backstop: the same project mirror with link heal, short codes and work phases, plus the team and credential sync. With `TRACK_WORKS_SYNC` on it also mirrors works ([Track works](#track-works)). With `ASSESSMENT_PASS` on it then dates assessments ([Assessment pass](#assessment-pass)). Logs `[track-teams] …` |
 
 Each timer has a Log Analytics alert rule in `azure/modules/observability.bicep`, on the workspace
 `demi-logs-<env>`. Both are severity 2 and notify the action group `demi-alerts-<env>`. A rule is
@@ -225,6 +225,22 @@ The same merge also sets these project fields:
 - `legislationTransitions` holds one `{fromYear, toYear, date}` per change of Act in `legislationYearList`. The date is the `actualDate` of the assessment work's "Project Transitioning FROM" milestone for that year, or null. It is rebuilt only on a run that reads works.
 
 `works` and these three fields are public ([[Attribute-Level-Access]]).
+
+### Assessment pass
+
+The nightly `syncTrackTeams` run ends with the assessment pass, `src/scripts/date-assessment-phases.js`, when `ASSESSMENT_PASS` is `true`. The Bicep parameter is `assessmentPass` in `azure/main.bicep`, and it defaults to `false`. Test sets it `true`; prod stays `false`.
+
+| Part | Rule |
+|---|---|
+| Order | Last step, after the project mirror and the credential sweep, because it reads the Track `phases` and `works` the mirror wrote. |
+| Reads | Every project row, the `projectPhase` rows of the `List` container, and per project its documents (`projectPhaseId`, `datePosted`) and comment periods. A row counts only when it is public and no field the pass reads is dialled below level 4. |
+| Writes | `documentPhases`, `assessments`, `phaseIds` and `activeWork` on the project row. A row whose four fields come out the same is not written. Writes are etag-guarded. |
+| Dry run | A dry-run night counts the rows it would write and writes none. |
+| Off | Logs `[track-teams] assessment pass skipped: ASSESSMENT_PASS is off`. |
+| Failure | A failed project write, or a pass that throws, adds to `failures=` on the `[track-teams]` line, so the `demi-track-teams-<env>` alert fires. The steps before it keep their results. |
+| Log | Its own `[assessment-phases] mode=… projects=… written=… unchanged=… failures=…` line. |
+
+`documentPhases` is staff-only (`defaultVis: 2`). Each Eagle push or Track mirror keeps the stored `documentPhases` and derives `assessments` again from it.
 
 DEMI's project `id` **is** the Track project id, so `PUT /api/projects/<trackProjectId>` is the existing
 update route, behind `authMiddleware` + `requireWrite`. `createProject` rejects a project with no

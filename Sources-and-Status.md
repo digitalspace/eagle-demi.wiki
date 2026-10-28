@@ -30,7 +30,7 @@ States:
 | `documents` + index | Served | both frontends, download | 61,587 rows |
 | `chunks` + index | Served | deep search, `DocumentChunk` dataset, summariser | 1,128,576 rows, matching the index; the only extracted copy |
 | epictrack-api `GET /api/v1/projects` | Served | Track-sourced project identity and fields | read by the `syncTrackProjects` timer and nightly by `sync-track-teams.js` ([[Sync-Architecture]]), with the `demi-track-reader` bearer; the mirror is `sync-track-projects.js` |
-| epictrack-api `GET /api/v1/works` + `/works/<id>/phases` | Served | `phases` on project rows | nightly run, same bearer; see Track work phases below |
+| epictrack-api `GET /api/v1/works` + `/works/<id>/phases` | Served | `phases` on project rows, and the derived `assessments`, `phaseIds` and `activeWork` | nightly run, same bearer; see Track work phases below |
 | epictrack-api milestone events and outcome configurations | Served | eagle-public project Timeline tab (PR #998, `react` line) | reads `works` from the public project read; nightly run only; `TRACK_WORKS_SYNC` is `true` in test and `false` in prod; rules in [[Sync-Architecture]] under "Track works" |
 | Track static file `src/data/track_projects_enriched.json` | Served (seed) | 382 Track-sourced projects | the fallback when no reader client is configured; carries no work phases or works |
 | eagle-api push | Served | project and document mirroring | `PUT /eagle/{projects,documents}/:eagleId` ([[Sync-Architecture]]) |
@@ -49,6 +49,11 @@ States:
 `phases` on a project row is the assessment schedule eagle-public draws its progress rail from.
 Track is the only source. Eagle's `currentPhaseName` and `phaseHistory` are a separate record this
 does not touch.
+
+`assessments[]`, `phaseIds` and `activeWork` on a project row have no upstream source. DEMI derives
+them from the project's public Eagle documents and comment periods, plus its Track works and phases.
+The nightly assessment pass writes them; its flag and rules are in [[Sync-Architecture]] under
+"Assessment pass".
 
 Two epictrack-api endpoints, on the same bearer as the project list:
 
