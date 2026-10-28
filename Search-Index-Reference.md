@@ -87,9 +87,11 @@ sorts, and `documents.datePosted` is eagle-public's default document sort.
 The indexer's SELECT aliases stored columns (`c.projectState AS status`, `c.eagleId AS
 legacyEagleId`, `c.projectType AS type`), so an AI Search hit and a row read straight out of Cosmos
 carry different names for the same value. Reading index names on the Cosmos branch is worse than a
-missing value: `p.status` is undefined there, so a `|| 'Active'` default fires on every row and the
-registry asserts every project is Active. `address` is the one column the index cannot emit at all,
-so the Cosmos branch alone returns `location`.
+missing value. On a Cosmos row `p.status` is undefined, so a `|| 'Active'` default fires on every
+row and the registry asserts every project is Active.
+
+The index has no column for `address`, `eaCertificate` or `assessments`, so only the Cosmos branch
+returns `location`, `eaCertificate` and `assessments`.
 
 ### searchVis on documents
 
