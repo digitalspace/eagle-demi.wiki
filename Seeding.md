@@ -57,6 +57,8 @@ the `projects` and `documents` stages and refuses to run with `--limit-documents
 surplus ceiling, `max(50, 2% of the rows, --max-surplus N)`, and logs removed rows to
 `reconcile-<timestamp>.ndjson`.
 
+To re-seed test DEMI from prod for a demo, follow [[Runbook-Test-Reseed-from-Prod]].
+
 ## Source facts the transform encodes
 
 | Finding | Consequence |

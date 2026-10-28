@@ -50,6 +50,7 @@
   - [CI Admin Frontend Workflows](CI-Admin-Frontend-Workflows) — eagle-demi-admin checks and deploys
 - [Release Process](Release-Process) — cutting, tagging, shipping and rolling back a version
 - [Runbook: Search Outage](Runbook-Search-Outage) — index/app schema drift, diagnose, fix, roll back
+- [Runbook: Re-seed Test from Prod](Runbook-Test-Reseed-from-Prod) — refill test DEMI for a demo, steps and rollback
 - [BC Gov Landing Zone](BC-Gov-Azure-Landing-Zone)
 
 ### Domain
