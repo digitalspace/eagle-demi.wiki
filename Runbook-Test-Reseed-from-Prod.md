@@ -17,8 +17,8 @@ Each approval below is a decision for the DEMI owner unless the table says other
 | Approval | Decision | Needed before |
 |---|---|---|
 | A1 | Accept that `--reconcile` purges every test Eagle project and document that prod does not publish, with their chunks and search entries | S3 |
-| A2 | The `--max-surplus` value, set after the S2 dry run | S3 |
-| A3 | Stage the prod object-store key, run S5, delete the key | S5 |
+| A2 | The `--max-surplus` value. Not needed at the S2 dry-run numbers (ceiling 1,247 against 751 documents to delete); ask only if a rerun of S2 refuses | S3 |
+| A3 | Stage the prod object-store key, run the live S5 copy, delete the key. Decide it after the object dry run that follows the live seed; skip it when that run shows no missing objects | S5 live |
 | A4 | The freeze window, and whether to suspend the `eagle-cron-demi-sweep` cronjob in `6cdc9e-test` | S3 |
 | A5 | Which test-only updates and comment periods S6 deletes; ENGAGE comment periods stay unless A5 says otherwise | S6 |
 | A6 | A prod read to enrich the demo projects | S7 |
@@ -46,6 +46,8 @@ Seed commands run on the devbox: [[Operating-DEMI-Data-Plane#reach-the-data-plan
 
 Every seed command sets `RECONCILE_LOG`. Without it the reconcile log goes to `/home`, which the `demi` user cannot write, and the run aborts.
 
+The devbox shell has no app settings, so each command exports what it needs. The seed takes its Keycloak issuer from `KEYCLOAK_URL` and defaults to the dev realm, so without the test URL the Track token call returns 401. The object backfill defaults to `127.0.0.1:9000` unless the `MINIO_*` values are set.
+
 Run all `demi-devbox.sh` commands from the `eagle-demi` repo as `scripts/demi-devbox.sh`.
 
 ### 1. Baseline (S1)
@@ -69,12 +71,12 @@ The dry run reads prod and Track test, keeps Pacific Link and writes nothing. Th
 The keep file lists Pacific Link's id. Add the id of any DEMI document whose `projectId` is `eagle-6abf251529e23409d1307085`; the baseline found none.
 
 ```bash
-scripts/demi-devbox.sh run --env test -- 'cd /home/demi/eagle-demi-keepids && export EAGLE_API_BASE=https://projects.eao.gov.bc.ca/api/public TRACK_API_BASE=https://epictrack-api-c8b80a-test.apps.gold.devops.gov.bc.ca TRACK_CLIENT_ID=demi-track-reader RECONCILE_LOG=/home/demi/reconcile-s2.ndjson && TRACK_CLIENT_SECRET=$(az keyvault secret show --vault-name demi-kv-test -n track-client-secret --query value -o tsv) && export TRACK_CLIENT_SECRET && [ -n "$TRACK_CLIENT_SECRET" ] || exit 2; printf "%s\n" 6abf251529e23409d1307085 > /home/demi/keep-ids.txt; setsid nohup node src/scripts/seed-nosql.js --reconcile --keep-ids /home/demi/keep-ids.txt > /home/demi/s2-dry.log 2>&1 < /dev/null & echo started'
+scripts/demi-devbox.sh run --env test -- 'cd /home/demi/eagle-demi-keepids && export RECONCILE_LOG=/home/demi/reconcile-s2.ndjson KEYCLOAK_URL=https://test.loginproxy.gov.bc.ca/auth KEYCLOAK_REALM=eao-epic EAGLE_API_BASE=https://projects.eao.gov.bc.ca/api/public TRACK_API_BASE=https://epictrack-api-c8b80a-test.apps.gold.devops.gov.bc.ca TRACK_CLIENT_ID=demi-track-reader && TRACK_CLIENT_SECRET=$(az keyvault secret show --vault-name demi-kv-test -n track-client-secret --query value -o tsv) && export TRACK_CLIENT_SECRET && [ -n "$TRACK_CLIENT_SECRET" ] || exit 2; printf "%s\n" 6abf251529e23409d1307085 > /home/demi/keep-ids.txt; setsid nohup node src/scripts/seed-nosql.js --reconcile --keep-ids /home/demi/keep-ids.txt > /home/demi/s2-dry.log 2>&1 < /dev/null & echo started'
 ```
 
 The guard stops the run with exit 2 when the secret is empty. Without it the seed falls back to `src/data/track_projects_enriched.json` and logs nothing about it.
 
-Check after about an hour:
+Check after about an hour. To wait inside one command, loop on `pgrep -x node`. Do not use `pgrep -f <script>` inside a `bash -c` that names the script: it matches itself and never exits.
 
 ```bash
 scripts/demi-devbox.sh run --env test -- 'tail -n 5 /home/demi/s2-dry.log'
@@ -83,24 +85,26 @@ scripts/demi-devbox.sh run --env test -- 'grep -E "Track projects|wouldDelete|wo
 
 Expect all of these:
 
-- A `<n> Track projects` line where `n` is not 382. 382 is the snapshot file's length, so 382 means Track test was not read.
+- A `<n> Track projects` line where `n` is not 382. 382 is the snapshot file's length, so 382 means Track test was not read. A 401 in the log means the Keycloak exports are missing.
 - No gate failure.
 - `wouldDelete` per container is recorded. `6abf251529e23409d1307085` is in `wouldKeep` and not in `wouldDelete`.
 - A ceiling refusal, if any, is recorded with the number it asks for.
 
-The ceiling is `max(50, 2% of the container, --max-surplus)`. It counts kept rows. Set `--max-surplus` to at least `wouldDelete + wouldKeep` for the larger container, and ask for A2.
+The ceiling is `max(50, 2% of the container, --max-surplus)`. It counts kept rows, so a run that refuses needs `--max-surplus` of at least `wouldDelete + wouldKeep` for the larger container, and A2.
+
+At the measured numbers no `--max-surplus` is needed. Rerun S2 just before S3, because a prod change can move them.
 
 Stop if the log shows no Track count, a gate failure, or Pacific Link in `wouldDelete`. Also check that the registry built from Track test has no row whose `epic_guid` is the Pacific Link id. If one exists, A9 decides.
 
 ### 3. Seed live (S3)
 
-Needs S2, A1, A2, A4 and A9. Use the S2 command with these changes: log names `s3-live`, and the node line becomes:
+Needs S2, A1, A4 and A9, and A2 only when S2 refused. Use the S2 command with these changes: log names `s3-live`, and the node line becomes:
 
 ```bash
-RECONCILE_LOG=/home/demi/reconcile-s3.ndjson node src/scripts/seed-nosql.js --reconcile --live --keep-ids /home/demi/keep-ids.txt --max-surplus <n> > /home/demi/s3-live.log 2>&1
+RECONCILE_LOG=/home/demi/reconcile-s3.ndjson node src/scripts/seed-nosql.js --reconcile --live --keep-ids /home/demi/keep-ids.txt > /home/demi/s3-live.log 2>&1
 ```
 
-Keep the exports, the secret read and the guard from S2. Expect these:
+Keep the exports, the secret read and the guard from S2. Add `--max-surplus <n>` only when S2 refused, with the A2 value. Expect these:
 
 - `failures` is empty and the Track count is not 382.
 - The reconcile log lists the Pacific Link id as `kept`.
@@ -128,17 +132,30 @@ Expect each stage to be `finished`. A stage finishes only with zero errors and z
 
 ### 5. Objects (S5)
 
-Needs S4 and A3. This copies document files from the prod bucket into `zdspnb`, which downloads read. Full steps and flags are in [[Bulk-Download-Operations]].
+Needs S4. Downloads read objects from bucket `zdspnb` by `s3Key`.
 
-The operator stages the prod key from secret `nr-object-store-credential` (`6cdc9e-prod`) into `/home/demi/.minio-env` by hand, and deletes the file afterwards.
+This step counts the documents whose object is missing there and, if any are, copies them from the prod bucket. Full steps and flags are in [[Bulk-Download-Operations]].
+
+Run the dry run first. It stats the target bucket only and needs no prod key. The keys for `zdspnb` come from Key Vault `demi-kv-test`, secrets `minio-access-key` and `minio-secret-key`, read inside the same command:
+
+```bash
+scripts/demi-devbox.sh run --env test -- 'cd /home/demi/eagle-demi-keepids && export MINIO_HOST=nrs.objectstore.gov.bc.ca MINIO_PORT=443 MINIO_USE_SSL=true MINIO_BUCKET_NAME=zdspnb MINIO_KEY_PREFIX= && MINIO_ACCESS_KEY=$(az keyvault secret show --vault-name demi-kv-test -n minio-access-key --query value -o tsv) && MINIO_SECRET_KEY=$(az keyvault secret show --vault-name demi-kv-test -n minio-secret-key --query value -o tsv) && export MINIO_ACCESS_KEY MINIO_SECRET_KEY && [ -n "$MINIO_SECRET_KEY" ] || exit 3; setsid nohup node src/scripts/backfill-objects.js > /home/demi/s5-dry.log 2>&1 < /dev/null & echo started'
+```
+
+The scan takes about 20 minutes for 62,000 keys. Wait, then read the summary:
+
+```bash
+scripts/demi-devbox.sh run --env test -- 'timeout 3300 bash -c "while pgrep -x node >/dev/null; do sleep 30; done"; tail -n 4 /home/demi/s5-dry.log'
+```
+
+Record `scanned`, `present`, `noKey`, `missing` and `failed`. Run this dry run again after the live seed (S3 and S4). With `missing` at 0 there is nothing to copy, A3 is not needed, and the step ends here.
+
+If `missing` is above 0, get A3. The operator stages the prod key from secret `nr-object-store-credential` (`6cdc9e-prod`) into `/home/demi/.minio-env` by hand, runs the probe, then the live copy, and deletes the file afterwards. Exit 0 from the probe means the key can read the prod bucket; anything else stops the step.
 
 ```bash
 sudo -u demi /usr/local/bin/demi-run 'cd /opt/eagle-demi && set -a && . /home/demi/.minio-env && set +a && node src/scripts/backfill-objects.js --probe'
-sudo -u demi /usr/local/bin/demi-run 'cd /opt/eagle-demi && set -a && . /home/demi/.minio-env && set +a && node src/scripts/backfill-objects.js --since 1970-01-01'
 sudo -u demi /usr/local/bin/demi-run 'cd /opt/eagle-demi && set -a && . /home/demi/.minio-env && set +a && node src/scripts/backfill-objects.js --since 1970-01-01 --live'
 ```
-
-The commands are, in order, the probe, the dry run and the live run. Exit 0 from the probe means the key can read the prod bucket; anything else stops the step.
 
 Run the live command detached with a log, as the Bulk Download page shows. The summary must show `failed=0`. Record `missingInSource`: those keys are absent from prod too.
 
@@ -264,7 +281,38 @@ The enrichment dry run reported 1 project, 3 organizations, 1 CommentPeriod and 
 
 ### S2, S4, S5
 
-Pending; filled in when the devbox runs finish.
+Measured on the devbox against the prod public API and Track test. Nothing was written.
+
+**S2, seed dry run.** The run exited 0 and verification passed. It read 386 Track projects (the live feed, not the 382 snapshot) and refused nothing.
+
+| Item | Value |
+|---|---|
+| Documents in Cosmos | 62,326 |
+| Documents `wouldDelete` | 751 (ceiling 1,247, so no `--max-surplus`) |
+| Eagle project rows in Cosmos | 28, of which 18 are not in the fetch |
+| Projects `wouldDelete` | 17 |
+| Projects `wouldKeep` | `eagle-6abf251529e23409d1307085` (Pacific Link) |
+| Built projects | 397 (Track 386, Eagle 359, matched 348, Track only without guid 32, Track only with dangling guid 6, Eagle only 11) |
+| Documents | 61,767 fetched, 61,747 built, 81 parented by notification, 20 dropped as unresolvable (4 unresolved parent refs) |
+
+The project ceiling is 50, because 2% of 28 is below the floor of 50. Seventeen to delete and one kept stay under it.
+
+**S4, public-reads dry run.** The run exited 0 with no errors and read prod. Each stage would write exactly what it fetched, and no stage was skipped as already done.
+
+| Stage | Fetched and would write |
+|---|---|
+| lists | 218 |
+| organizations | 816 |
+| notifications | 18 |
+| updates | 1,159 |
+| commentPeriods | 144 |
+| comments | 7,610 (45 skipped) |
+
+The script prints no project or document counts; those belong to S2.
+
+**S5, object dry run.** It scanned 62,326 keys: all present, `noKey` 0, `missing` 0, `failed` 0.
+
+Nothing needs copying for the current test corpus. Run it again after the live seed before deciding on the prod key.
 
 ## Roll back and recover
 
