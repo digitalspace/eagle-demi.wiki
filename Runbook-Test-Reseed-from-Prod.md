@@ -46,7 +46,7 @@ Seed commands run on the devbox: [[Operating-DEMI-Data-Plane#reach-the-data-plan
 
 Every seed command sets `RECONCILE_LOG`. Without it the reconcile log goes to `/home`, which the `demi` user cannot write, and the run aborts.
 
-The devbox shell has no app settings, so each command exports what it needs. The seed takes its Keycloak issuer from `KEYCLOAK_URL` and defaults to the dev realm, so without the test URL the Track token call returns 401. The object backfill defaults to `127.0.0.1:9000` unless the `MINIO_*` values are set.
+The devbox shell has no app settings, so each command exports what it needs. The seed takes its Keycloak issuer from `KEYCLOAK_URL` and defaults to the dev realm, so without the test URL the Track token call returns 401. The object backfill defaults to `localhost:9000` unless the `MINIO_*` values are set.
 
 Run all `demi-devbox.sh` commands from the `eagle-demi` repo as `scripts/demi-devbox.sh`.
 
@@ -148,9 +148,9 @@ The scan takes about 20 minutes for 62,000 keys. Wait, then read the summary:
 scripts/demi-devbox.sh run --env test -- 'timeout 3300 bash -c "while pgrep -x node >/dev/null; do sleep 30; done"; tail -n 4 /home/demi/s5-dry.log'
 ```
 
-Record `scanned`, `present`, `noKey`, `missing` and `failed`. Run this dry run again after the live seed (S3 and S4). With `missing` at 0 there is nothing to copy, A3 is not needed, and the step ends here.
+Record `scanned`, `present`, `noKey`, `planned` and `failed`. Run this dry run again after the live seed (S3 and S4). With `planned` at 0 there is nothing to copy, A3 is not needed, and the step ends here.
 
-If `missing` is above 0, get A3. The operator stages the prod key from secret `nr-object-store-credential` (`6cdc9e-prod`) into `/home/demi/.minio-env` by hand, runs the probe, then the live copy, and deletes the file afterwards. Exit 0 from the probe means the key can read the prod bucket; anything else stops the step.
+If `planned` is above 0, get A3. The operator stages the prod key from secret `nr-object-store-credential` (`6cdc9e-prod`) into `/home/demi/.minio-env` by hand, runs the probe, then the live copy, and deletes the file afterwards. Exit 0 from the probe means the key can read the prod bucket; anything else stops the step.
 
 ```bash
 sudo -u demi /usr/local/bin/demi-run 'cd /opt/eagle-demi && set -a && . /home/demi/.minio-env && set +a && node src/scripts/backfill-objects.js --probe'
@@ -310,7 +310,7 @@ The project ceiling is 50, because 2% of 28 is below the floor of 50. Seventeen 
 
 The script prints no project or document counts; those belong to S2.
 
-**S5, object dry run.** It scanned 62,326 keys: all present, `noKey` 0, `missing` 0, `failed` 0.
+**S5, object dry run.** It scanned 62,326 keys: all present, `noKey` 0, `planned` 0, `failed` 0.
 
 Nothing needs copying for the current test corpus. Run it again after the live seed before deciding on the prod key.
 
