@@ -85,7 +85,32 @@ Keep the S2 exports, secret read and guard. Add `--max-surplus <n>` with the A2 
 
 Record the reconcile log path. Stop on any failure; a run that refuses over the ceiling deleted nothing. See [[Runbook-Test-Reseed-from-Prod#roll-back-and-recover]].
 
-### 4. Public reads (S4)
+### 4. Track works, phases and assessments
+
+Needs S3. The live seed rebuilds each project row from eagle-api and never writes `works`, `phases`, `legislationTransitions`, `phaseIds` or `activeWork`. It derives `assessments` again from a row with no phases.
+
+On test all of these stay empty until the next `syncTrackTeams` run, which is 10:00 UTC (`SYNC_TEAMS_SCHEDULE` `0 0 10 * * *`). Rules for the run: [[Sync-Architecture#track-works]] and [[Sync-Architecture#assessment-pass]].
+
+To fill them now, run the script by hand. It also runs the Keycloak team and role sync, so a live run grants and revokes `project:<id>` roles as the timer does. Drop `--live` for a dry run that writes nothing.
+
+The secrets come from Key Vault `demi-kv-test`, secrets `track-client-secret` and `role-sync-client-secret`; never print or save them. `demi-run` supplies `COSMOS_ENDPOINT`. The script is on `main`, so use `/opt/eagle-demi` after `git pull --ff-only`.
+
+```bash
+scripts/demi-devbox.sh run --env test -- 'cd /opt/eagle-demi && git pull --ff-only && export KEYCLOAK_URL=https://test.loginproxy.gov.bc.ca/auth KEYCLOAK_REALM=eao-epic TRACK_API_BASE=https://epictrack-api-c8b80a-test.apps.gold.devops.gov.bc.ca TRACK_CLIENT_ID=demi-track-reader KEYCLOAK_ADMIN_CLIENT_ID=demi-role-sync TRACK_WORKS_SYNC=true ASSESSMENT_PASS=true && TRACK_CLIENT_SECRET=$(az keyvault secret show --vault-name demi-kv-test -n track-client-secret --query value -o tsv) && KEYCLOAK_ADMIN_CLIENT_SECRET=$(az keyvault secret show --vault-name demi-kv-test -n role-sync-client-secret --query value -o tsv) && export TRACK_CLIENT_SECRET KEYCLOAK_ADMIN_CLIENT_SECRET && [ -n "$TRACK_CLIENT_SECRET" ] && [ -n "$KEYCLOAK_ADMIN_CLIENT_SECRET" ] || (exit 2) && { setsid nohup node src/scripts/sync-track-teams.js --live > /home/demi/track-teams-live.log 2>&1 < /dev/null & echo started; }'
+scripts/demi-devbox.sh run --env test -- 'timeout 3300 bash -c "while pgrep -x node >/dev/null; do sleep 30; done"; grep -E "\[track-teams\] mode=|\[assessment-phases\] mode=" /home/demi/track-teams-live.log | tail -n 4'
+```
+
+Expect the `[track-teams] mode=live` line to show `failures=0` and `trackWorks` above 0, and the `[assessment-phases] mode=live` line to show `failures=0`. The assessment pass alone is `node src/scripts/date-assessment-phases.js --live` with the same exports.
+
+Then check a project that Track holds, such as `5` (Angus), after the run from the timer or by hand. Its `phases`, `works` and the `trackWorkIds` of `assessments` are empty before the run and non-empty after it.
+
+Measured 2026-10-29, Angus had 10 phases, 1 work and `trackWorkIds` `[[89]]`. Pacific Link is no check: its `trackProjectId` is null.
+
+```bash
+curl -s https://test.projects.eao.gov.bc.ca/demi/api/projects/5 | jq '{phases: (.phases | length), works: (.works | length), trackWorkIds: [.assessments[]?.trackWorkIds]}'
+```
+
+### 5. Public reads (S4)
 
 Needs S3. This fills lists, organizations, notifications, updates, comment periods and comments, in that order ([[Public-Read-Backfill]]). The script adds and updates rows and never deletes.
 
@@ -103,7 +128,7 @@ scripts/demi-devbox.sh run --env test -- 'cd /home/demi/eagle-demi-keepids && ex
 
 Expect each stage to be `finished`, which needs zero errors and zero drops. For a stage that dropped rows, write down each dropped row's parent id and why.
 
-### 5. Objects (S5)
+### 6. Objects (S5)
 
 Needs S4. Downloads read objects from bucket `zdspnb` by `s3Key`.
 
@@ -132,7 +157,7 @@ sudo -u demi /usr/local/bin/demi-run 'cd /opt/eagle-demi && set -a && . /home/de
 
 Run the live command detached with a log, as [[Bulk-Download-Operations]] shows. The summary must show `failed=0`. Record `missingInSource`: those keys are absent from prod too.
 
-### 6. Test-only residue (S6)
+### 7. Test-only residue (S6)
 
 Needs S4 and A5. The seed never deletes updates, notifications, comment periods, lists, organizations or comments, so test-only rows stay on the demo site. List the ids of public rows that prod does not publish:
 
@@ -173,7 +198,7 @@ Notifications, lists, organizations and comments have no delete route. Record th
 
 Whether `DELETE /comment-periods/:id` removes an Eagle-sourced period, or only native ones, is unchecked: try one id and read it back.
 
-### 7. Optional enrichment (S7)
+### 8. Optional enrichment (S7)
 
 Needs S3 and A6. Four fields are written only by an eagle-api push: `proponentId`, `applicableRegulation`, `featuredDocuments` and `eaglePushedAt`. They are empty on projects that are absent from test DEMI before the seed.
 
@@ -197,9 +222,9 @@ node scripts/demi-repush.js --kinds project --concurrency 1 --ids-file <file> --
 
 The step is done when a demo project's decisions tab shows its regulation link and the overview shows featured documents.
 
-### 8. Verify (S8)
+### 9. Verify (S8)
 
-Needs S5 and S6, and S7 if it ran. Open `https://test.projects.eao.gov.bc.ca` with the access-gate key seeded. Prod serves a different front end, so "matches prod" means equal to its public API counts.
+Needs S5 and S6, S7 if it ran, and the check in step 4. Open `https://test.projects.eao.gov.bc.ca` with the access-gate key seeded. Prod serves a different front end, so "matches prod" means equal to its public API counts.
 
 | Route | Check |
 |---|---|

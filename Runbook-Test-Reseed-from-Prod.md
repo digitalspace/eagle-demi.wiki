@@ -110,7 +110,35 @@ scripts/reseed-test.sh wait seed
 
 Gate: the same as step 4. Add `--max-surplus N` and A2 only when the dry run refused. A run that refuses over the ceiling deleted nothing ([[#roll-back-and-recover]]).
 
-### 6. Public reads (S4)
+### 6. Track works, phases and assessments
+
+Needs a passing `seed --live` in the run. The tool does not run this step.
+
+The live seed rebuilds each project row from eagle-api and never writes `works`, `phases`, `legislationTransitions`, `phaseIds` or `activeWork`. It derives `assessments` again from a row with no phases, so those entries hold no Track works. On test all of these stay empty until the next `syncTrackTeams` run.
+
+The timer run mirrors Track works and phases (`TRACK_WORKS_SYNC` is true on test) and ends with the assessment pass (`ASSESSMENT_PASS` is true). See [[Sync-Architecture#track-works]] and [[Sync-Architecture#assessment-pass]]. Pick one:
+
+- Wait for the timer. On test `SYNC_TEAMS_SCHEDULE` is `0 0 10 * * *`, which is 10:00 UTC. No HTTP route starts it.
+- Run it by hand on the devbox with the command below.
+
+The script also runs the Keycloak team and role sync, so a live run grants and revokes `project:<id>` roles as the timer does. Drop `--live` for a dry run that writes nothing. The secrets come from Key Vault `demi-kv-test`, secrets `track-client-secret` and `role-sync-client-secret`; never print or save them. `demi-run` supplies `COSMOS_ENDPOINT`.
+
+```bash
+scripts/demi-devbox.sh run --env test -- 'cd /opt/eagle-demi && export KEYCLOAK_URL=https://test.loginproxy.gov.bc.ca/auth KEYCLOAK_REALM=eao-epic TRACK_API_BASE=https://epictrack-api-c8b80a-test.apps.gold.devops.gov.bc.ca TRACK_CLIENT_ID=demi-track-reader KEYCLOAK_ADMIN_CLIENT_ID=demi-role-sync TRACK_WORKS_SYNC=true ASSESSMENT_PASS=true && TRACK_CLIENT_SECRET=$(az keyvault secret show --vault-name demi-kv-test -n track-client-secret --query value -o tsv) && KEYCLOAK_ADMIN_CLIENT_SECRET=$(az keyvault secret show --vault-name demi-kv-test -n role-sync-client-secret --query value -o tsv) && export TRACK_CLIENT_SECRET KEYCLOAK_ADMIN_CLIENT_SECRET && [ -n "$TRACK_CLIENT_SECRET" ] && [ -n "$KEYCLOAK_ADMIN_CLIENT_SECRET" ] || (exit 2) && { setsid nohup node src/scripts/sync-track-teams.js --live > /home/demi/track-teams-live.log 2>&1 < /dev/null & echo started; }'
+scripts/demi-devbox.sh run --env test -- 'timeout 3300 bash -c "while pgrep -x node >/dev/null; do sleep 30; done"; grep -E "\[track-teams\] mode=|\[assessment-phases\] mode=" /home/demi/track-teams-live.log | tail -n 4'
+```
+
+Gate: the `[track-teams] mode=live` line shows `failures=0` and `trackWorks` above 0, and the `[assessment-phases] mode=live` line shows `failures=0`. The assessment pass alone is `node src/scripts/date-assessment-phases.js --live` with the same exports.
+
+Verify after the run, from the timer or by hand. Use a project that Track holds, such as `5` (Angus). Its `phases`, `works` and the `trackWorkIds` of `assessments` are empty before the run and non-empty after it.
+
+Measured 2026-10-29, Angus had 10 phases, 1 work and `trackWorkIds` `[[89]]`. Pacific Link is no check: its `trackProjectId` is null.
+
+```bash
+curl -s https://test.projects.eao.gov.bc.ca/demi/api/projects/5 | jq '{phases: (.phases | length), works: (.works | length), trackWorkIds: [.assessments[]?.trackWorkIds]}'
+```
+
+### 7. Public reads (S4)
 
 Needs a passing `seed --live` in the run. It fills lists, organizations, notifications, updates, comment periods and comments ([[Public-Read-Backfill]]). The live run uses a fresh state file, so every stage runs again.
 
@@ -123,7 +151,7 @@ scripts/reseed-test.sh wait public-reads
 
 Gate: `unfinished` is empty. A stage is unfinished when it has errors or dropped rows. For a stage that dropped rows, write down each dropped row's parent id and why.
 
-### 7. Objects (S5)
+### 8. Objects (S5)
 
 Needs S4. Downloads read objects from bucket `zdspnb` by `s3Key`. Run the dry scan after the live seed and S4.
 
@@ -136,7 +164,7 @@ Gate: `failed` is 0. With `planned` at 0 there is nothing to copy and the step e
 
 If `planned` is above 0, the tool prints the A3 commands: stage the prod key, probe, copy, delete the key. It never runs them. `scripts/reseed-test.sh manual` prints them again, and [[Bulk-Download-Operations]] has the flags.
 
-### 8. Test-only residue (S6)
+### 9. Test-only residue (S6)
 
 Needs S4 and A5. The seed never deletes updates, notifications, comment periods, lists, organizations or comments, so test-only rows stay on the demo site.
 
@@ -150,13 +178,13 @@ The first command lists the test-only rows and saves `ids-updates.txt` and `ids-
 
 The live commands need a `STAFF_TOKEN` environment variable that you mint. They delete on the test site only, and read each id back. Notifications, lists, organizations and comments have no delete route, so they stay as known residue.
 
-### 9. Optional enrichment (S7)
+### 10. Optional enrichment (S7)
 
-Needs S3 and A6. It fills `proponentId`, `applicableRegulation`, `featuredDocuments` and `eaglePushedAt` for chosen demo projects. The tool does not run it. `scripts/reseed-test.sh manual` prints the commands, which are also in step 7 of the manual page.
+Needs S3 and A6. It fills `proponentId`, `applicableRegulation`, `featuredDocuments` and `eaglePushedAt` for chosen demo projects. The tool does not run it. `scripts/reseed-test.sh manual` prints the commands, which are also in step 8 of the manual page.
 
-### 10. Verify (S8)
+### 11. Verify (S8)
 
-Needs S5 and S6, and S7 if it ran.
+Needs S5 and S6, S7 if it ran, and the check in step 6.
 
 ```bash
 scripts/reseed-test.sh verify
@@ -168,7 +196,7 @@ It then prints the browser checklist. Work through it on `https://test.projects.
 
 `/health/search-data` returned 503 before any change. The tool reports a failure only if the probe passed at baseline.
 
-### 11. Stop the VM
+### 12. Stop the VM
 
 ```bash
 scripts/reseed-test.sh stop
