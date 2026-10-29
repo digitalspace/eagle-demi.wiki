@@ -13,8 +13,9 @@ fields are searchable, retrievable and filterable — read it, not the live serv
 | `documents` | `documents-indexer` | `demi-documents-ds` | `documents` |
 | `projects` | `projects-indexer` | `demi-projects-ds` | `projects` |
 
-Routes that read the `projects` index: `GET /search`, `GET /search/counts`, native `GET /projects` and
-native `GET /counts?kind=projects`. Which routes read `documents` and `chunks`: [[Search-Query-Construction]] for `GET /search`, [[Native-List-Reads]] for native lists, [[Deep-Search-Queries]] for chunks.
+Routes that read the `projects` index: `GET /search`, `GET /search/counts`, native `GET /projects`,
+native `GET /counts?kind=projects` and `GET /suggest?kind=projects`. `GET /suggest` reads the same index as the native
+list of each kind it serves. Which routes read `documents` and `chunks`: [[Search-Query-Construction]] for `GET /search`, [[Native-List-Reads]] for native lists, [[Deep-Search-Queries]] for chunks.
 
 Index names come from `SEARCH_INDEX`, `SEARCH_INDEX_DOCUMENTS` and `SEARCH_INDEX_PROJECTS` and
 default to the names above. Each indexer runs on a `PT5M` schedule with `maxFailedItems: 0` and an

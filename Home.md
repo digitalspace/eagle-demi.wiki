@@ -60,6 +60,7 @@ Three developer briefs are the requirements source and stay frozen: [[Developer-
 | [[Document-Intake]] | Upload link, Defender malware scan, release to the object store, scan cap |
 | [[Connecting-an-Application-to-DEMI]] | How another application gets a credential |
 | [[Recent-Uploads]] | `GET /api/documents/recent-uploads` — the eagle-public homepage panel |
+| [[Native-List-Reads]] | `GET /api/suggest` — suggestions under the eagle-public homepage search box, read like the native lists |
 | [[Reports]] | The comment export and BCGW CSV reads |
 | [[User-Data]] | Saved map areas and preferences, `/me` routes, the `userdata` container |
 | [[API-Gateway]] | The APIM gateway, its two APIs, the Front Door edge secret, caller IP |

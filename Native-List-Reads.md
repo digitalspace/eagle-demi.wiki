@@ -125,6 +125,12 @@ Default order `notificationReceivedDate desc`. Sort keys: `notificationReceivedD
 
 `type`, `region` and `decision` are repeatable. `pcp` takes one value, and `none` is a real value. A notification has no project axis, so role ACL alone decides which rows a caller sees.
 
+## GET /suggest
+
+`GET /suggest?kind=&q=&limit=` is a slim projection of the native `/projects`, `/documents`, `/updates` and `/notifications` lists with `q`. It uses the same index, access filter and redaction, and returns a few fields per row. `limit` is at most 8, and no `search` analytics event is logged.
+
+`kind=comment-periods` is refused with 400. The swagger entry for `/api/suggest` lists the fields of each kind and every error.
+
 ## Eagle mirror datasets, `_schemaName` and `x-total-count`
 
 `GET /search` accepts `dataset` values `User`, `Group`, `Inspection`, `InspectionElement` and `InspectionItem`. These are Cosmos list reads of the Eagle mirrors under the caller's access, not index queries. They take no keywords: `q` answers 400.
