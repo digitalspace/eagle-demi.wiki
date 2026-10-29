@@ -53,7 +53,7 @@ Check after about an hour. To wait inside one command, loop on `pgrep -x node`. 
 
 ```bash
 scripts/demi-devbox.sh run --env test -- 'tail -n 5 /home/demi/s2-dry.log'
-scripts/demi-devbox.sh run --env test -- 'grep -E "Track projects|wouldDelete|wouldKeep|kept|refused|VERIFICATION|reconcile:" /home/demi/s2-dry.log | tail -n 40'
+scripts/demi-devbox.sh run --env test -- 'grep -E "Track projects|wouldDelete|wouldKeep|kept|surplusHeld|refused|VERIFICATION|reconcile:" /home/demi/s2-dry.log | tail -n 40'
 ```
 
 Expect all of these:

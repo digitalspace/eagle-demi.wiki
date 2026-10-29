@@ -201,6 +201,8 @@ Take the baseline first. It is the only record of the starting state. Each seed 
 | Failure | Action |
 |---|---|
 | `seed` refuses over the ceiling | Nothing was deleted. `wait seed` prints the `--max-surplus` it needs. Get A2 and rerun |
+| `seed` fails with `reconcile: N surplus ids still live upstream` | Nothing was deleted. The paged fetch skipped rows that eagle-api still serves, so they looked like surplus. The summary shows `keptLive` ids and `surplusHeld` for both containers, with `wouldDelete` 0. Rerun the seed. If it repeats, check eagle-api paging: sorted by `_id`, page size 100 |
+| `seed` stops with `eagle-api ignored the id filter` | Nothing was deleted. The id lookup got items without the asked id, or a total above 1. eagle-api changed its search filter syntax. Do not run the tool until the lookup in `src/seed/sources.js` is fixed |
 | `wait seed` reports `track.source` as `file` | The Track secret or exports did not reach the run. Fix them and rerun; do not go live |
 | `wait` reports the VM rebooted, or the process died without a result | The run is gone. Start the step again |
 | Prod public read blocked | The operator runs the command by hand from their own shell |
