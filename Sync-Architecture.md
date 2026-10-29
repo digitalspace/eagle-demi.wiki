@@ -228,7 +228,7 @@ The same merge also sets these project fields:
 
 ### Assessment pass
 
-The nightly `syncTrackTeams` run ends with the assessment pass, `src/scripts/date-assessment-phases.js`, when `ASSESSMENT_PASS` is `true`. The Bicep parameter is `assessmentPass` in `azure/main.bicep`, and it defaults to `false`. Test sets it `true`; prod stays `false`.
+The nightly `syncTrackTeams` run ends with the assessment pass, `src/scripts/date-assessment-phases.js`, when `ASSESSMENT_PASS` is `true`. The Bicep parameter is `assessmentPass` in `azure/main.bicep`, and it defaults to `false`. Test and prod set it `true`.
 
 | Part | Rule |
 |---|---|
