@@ -113,13 +113,13 @@ the controllers use.
 
 ```bash
 node scripts/demi-repush.js --kind project                       # dry run, default
-node scripts/demi-repush.js --kind project --live
+node scripts/demi-repush.js --kind project --concurrency 1 --ids-file <file> --live
 node scripts/demi-repush.js --kind document --live --state ./repush.state.json
 node scripts/demi-repush.js --kind commentPeriod --live --concurrency 1
 ```
 
 - `--kind` takes `project` (default), `document`, `commentPeriod`, `comment`, `organization` or
-  `projectNotification`.
+  `projectNotification`. A live `project` run needs `--ids-file <file>` and `--concurrency 1`.
 - `--since <ISO>` filters on the record's own update timestamp. `projectNotification` has none and
   refuses `--since`.
 - `--concurrency` sets pushes in flight, default 4.
@@ -131,9 +131,10 @@ Exit codes: `0` everything pushed, `1` the run itself failed, `2` bad arguments 
 `DEMI_APIM_KEY` not set, `3` the run finished with records DEMI did not accept (see the logged
 `failed ids` and retry with `--state`, which resumes past the last clean batch).
 
-A full `--kind project` re-push at the default concurrency 4 hit APIM's rate limit on test. Rerunning
-with `--concurrency 1` from the same `--state` file finished the remaining records (376/376, measured
-2026-09-08). Start a fresh environment's first repush at `--concurrency 1`.
+A project re-push runs from an id file at `--concurrency 1`, because the default concurrency 4 hit
+APIM's rate limit on test. At `--concurrency 1` from the same `--state` file it finished the
+remaining records (376/376, measured 2026-09-08). Start a fresh environment's first repush at
+`--concurrency 1`.
 
 ## See also
 
