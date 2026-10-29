@@ -6,7 +6,7 @@ The test project Pacific Link must survive the run. It is test Mongo project `6a
 
 ## Status
 
-The tool has not yet run against the devbox. Until that run passes, use [[Runbook-Test-Reseed-Manual-Commands]] for the process.
+Every step has passed a dry run on the devbox. [[Runbook-Test-Reseed-Manual-Commands]] holds the hand commands as a fallback.
 
 The tool lands on `main` with the `--keep-ids` change at A10. The re-seed waits for the business go: every live step, and the A10 merge, wait for it. Measured numbers are in [[#measured-2026-10-28]].
 
