@@ -203,7 +203,7 @@ block. Without that, every Eagle save would erase them until the next nightly ru
 
 ### Track works
 
-The nightly `syncTrackTeams` run mirrors each project's Track works into `works[]` when `TRACK_WORKS_SYNC` is `true`. The Bicep parameter is `trackWorksSync` in `azure/main.bicep`, and it defaults to `false`. Test sets it `true`; prod stays `false`.
+The nightly `syncTrackTeams` run mirrors each project's Track works into `works[]` when `TRACK_WORKS_SYNC` is `true`. The Bicep parameter is `trackWorksSync` in `azure/main.bicep`, and it defaults to `false`. Test and prod set it `true`.
 
 | Part | Rule |
 |---|---|
