@@ -97,6 +97,7 @@ reconcile: [[ENGAGE-Rows-Reference]]. The request: [[Connecting-an-Application-t
   the last attempt records nothing and logs a warning. A host redelivery of a last attempt that already
   failed at the same version is dropped with a warning, unless the message is a resend or a `--repair`
   message.
+- **Held.** A send that resolves `held` records nothing, so the version stays owed. DEMI-native rows resolve `held` while `SYNC_OUT_EAGLE_NATIVE_ENABLED` is off.
 - **Failed enqueue.** Ingest logs it and the push still succeeds. `reconcile-engage.js --repair`
   queues the row again.
 - **Echo.** eagle-api pushes the period back through `PUT /api/eagle/commentperiods/{eagleId}`. The

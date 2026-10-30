@@ -133,6 +133,8 @@ when `RECONCILE_ENGAGE_SCHEDULE` is set.
 |---|---|
 | `SYNC_OUT_QUEUE` | Queue name. Empty: no worker is registered and enqueue fails. |
 | `SYNC_OUT_EAGLE_ENABLED` | `true` turns the Eagle consumer on. Anything else queues nothing for it. |
+| `SYNC_OUT_EAGLE_NATIVE_ENABLED` | `true` also sends DEMI-native comment periods to eagle-api, which creates them with a minted id. Default `false`: such rows are held, not recorded as sent. |
+| `SYNC_OUT_EAGLE_DOCUMENT_ENABLED` | `true` lets the document consumer send DEMI document edits and level changes to eagle-api. Default `false`. The consumer is not registered yet, so the setting has no effect until it is. |
 | `EAGLE_PROTECTED_API_BASE` | eagle-api's authenticated `/api` base. Not `EAGLE_API_BASE`, which is the public base the seed reads. |
 | `EAGLE_KC_CLIENT_ID`, `EAGLE_KC_CLIENT_SECRET` | Client-credentials login at the realm `KEYCLOAK_URL` and `KEYCLOAK_REALM` name. The client id is `demi-sync-out`; the secret is a Key Vault reference. |
 | `EAGLE_ENGAGE_MILESTONE` | Milestone id sent on every Eagle write. eagle-api stores an invalid id when it is missing. |
