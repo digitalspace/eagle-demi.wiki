@@ -43,7 +43,7 @@ A project push also resolves fields Mongo cannot serve on its own: each legislat
 `applicableRegulation` becomes `{_id, name, item}`, its `proponent` reference becomes `proponentId`
 and `proponentName`, `pins` becomes `[{_id, name, province}]`, and `featuredDocuments` becomes a
 plain id list. DEMI's project merge flattens these onto the top-level record — see
-`EAGLE_ONLY_FIELDS` and `PUSH_ONLY_FIELDS` in `src/merge/project.js`. `proponentId` is also what
+`EAGLE_ONLY_FIELDS` and `PUSH_ONLY_FIELDS` in `src/ownership/project.js`. `proponentId` is also what
 lets `and[proponent]=<ObjectId>` be expressed as a filter — see [[Search-Index-Reference]].
 
 The merge reads every `legislation_YYYY` key on the pushed project, so an added Act needs no code
@@ -194,7 +194,7 @@ evidence of a run.
 
 A timer is registered only when its setting is set. A Track edit to name, description,
 `proponentName`, type, address or state reaches the DEMI row within five minutes, because Track wins
-those fields (`TRACK_PRECEDENCE` in `src/merge/project.js`), and eagle-public reads DEMI directly.
+those fields (`TRACK_PRECEDENCE` in `src/ownership/project.js`), and eagle-public reads DEMI directly.
 
 A push from eagle-api carries no Track phases or works, so `mergeEaglePush` in
 `src/controllers/nosql/project.js` puts the stored `phases` and `works` back on a row that has a Track
