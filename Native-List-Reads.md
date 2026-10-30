@@ -127,9 +127,9 @@ Default order `notificationReceivedDate desc`. Sort keys: `notificationReceivedD
 
 ## GET /suggest
 
-`GET /suggest?kind=&q=&limit=` is a slim projection of the native `/projects`, `/documents`, `/updates` and `/notifications` lists with `q`. It uses the same index, access filter and redaction, and returns a few fields per row. `limit` is at most 8, and no `search` analytics event is logged.
+`GET /suggest?kind=&q=&limit=` is a slim projection of the native `/projects`, `/documents`, `/updates`, `/notifications` and `/comment-periods` lists with `q`. It uses the same index or Cosmos read, access filter and redaction, and returns a few fields per row. `limit` is at most 8, and no `search` analytics event is logged.
 
-`kind=comment-periods` is refused with 400. The swagger entry for `/api/suggest` lists the fields of each kind and every error.
+`kind=comment-periods` matches `q` as the native list does: the period label or the parent project name. When the label is blank or withheld from the caller, the suggestion uses `projectName`. A period with neither is dropped. The swagger entry for `/api/suggest` lists the fields of each kind and every error.
 
 ## Eagle mirror datasets, `_schemaName` and `x-total-count`
 
