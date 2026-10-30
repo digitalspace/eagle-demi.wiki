@@ -10,8 +10,8 @@ documents, chunks and administrative boundaries. It holds a merged model across 
 
 Track project ids are the master project ids — see [[Identity-Model]]. eagle-api pushes every
 record it writes into DEMI, and ENGAGE pushes its engagements into DEMI. Nothing in DEMI writes
-Eagle's MongoDB; DEMI's sync-out writes the ENGAGE comment periods into Eagle through eagle-api's
-HTTP API — see [[Sync-Architecture]] and [[ADR-014-Sync-Out]].
+Eagle's MongoDB; DEMI's sync-out writes the ENGAGE comment periods and, when its switch is on, document updates
+into Eagle through eagle-api's HTTP API — see [[Sync-Architecture]] and [[ADR-014-Sync-Out]].
 
 ## Environments
 

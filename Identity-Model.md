@@ -88,7 +88,7 @@ It was populated on 0 of 200 sampled projects in test and prod (measured 2026-08
 
 The Eagle-to-Track mapping therefore lives only in DEMI (via `track.epic_guid`) and in Track. By
 decision, DEMI keeps that mapping and writes nothing into Eagle Mongo. Sync-out sends comment periods
-to eagle-api's HTTP API with no `trackProjectId` ([[ADR-014-Sync-Out]]), so the redirect middleware
+and, when its switch is on, document updates to eagle-api's HTTP API with no `trackProjectId` ([[ADR-014-Sync-Out]]), so the redirect middleware
 stays dormant.
 
 ## Where the master id comes from

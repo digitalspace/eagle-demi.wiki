@@ -67,7 +67,7 @@ Eagle consumer writes the period into eagle-api. Why: [[ADR-014-Sync-Out]]. Fiel
 reconcile: [[ENGAGE-Rows-Reference]]. The request: [[Connecting-an-Application-to-DEMI]].
 
 - **Queue.** A Storage queue named by `SYNC_OUT_QUEUE`, with a `<queue>-poison` queue beside it. A
-  message carries the consumer name, the row id, the project id and the attempt number, never row
+  message carries the kind, the consumer name, the row id, the project id and the attempt number, never row
   data. Empty `SYNC_OUT_QUEUE` registers no worker and queues nothing.
 - **Worker.** The `syncOutWorker` storage queue trigger (`api/index.js`) calls `src/sync-out`. It
   re-reads the row, so the newest state is sent whatever the message order.
@@ -75,6 +75,12 @@ reconcile: [[ENGAGE-Rows-Reference]]. The request: [[Connecting-an-Application-t
   credentials. It sends `PUT /commentperiod/{id}` when the row has an `eagleId`; otherwise it finds a
   period under the project with the same `metURL` and updates it, or sends `POST /commentperiod` and
   stores the new `eagleId`. A deleted row sends `DELETE`.
+- **Document kind.** A second kind, `document`, goes through the same queue and worker; its consumer
+  is also named `eagle`. `src/sync-out/eagle-document.js` sends updates to documents that already
+  hold an `eagleId`: `PUT /document/{id}`, then publish or unpublish when the level changed. It
+  never creates a document. `SYNC_OUT_EAGLE_DOCUMENT_ENABLED` turns it on and defaults to false.
+  `node src/scripts/sync-out-pending.js --kind document` lists the rows still owed, and `--repair`
+  queues them again.
 - **Create claim.** A claim written to the row before the lookup stops two deliveries from both
   creating the period. It holds for 180 s and is renewed just before the `POST`.
 - **Create guards.** A row with no `metURL` is never created in Eagle: it is recorded `skipped` and
