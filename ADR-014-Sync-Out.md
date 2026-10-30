@@ -31,13 +31,23 @@ Engagements flow **ENGAGE → DEMI → Eagle**. DEMI is the source of truth for 
   domain `writeRow`. The Eagle mirror does not. The worker sends a row whose version is past the one
   it last sent, and skips the rest.
 - **Kind registry.** `src/sync-out/kinds.js` lists each kind with its repository, the names of the
-  consumers that send it, and its reconcile hook. `commentPeriod` is the only kind; it reconciles
-  through `reconcile-engage.js`. The `reconcileEngage` timer runs every kind's hook. A Flip adds
-  one line here and its consumer.
-- **Consumer registry.** `src/sync-out/index.js` lists consumers, each with `name`, `enabled()`,
-  `wants(row)` and `send(row)`. Eagle is the first. Removing it means deleting
-  `src/sync-out/eagle.js`, one line in the registry, its name in `kinds.js`, the `syncOut.eagle`
-  settings and their bicep app settings, and the Eagle half of `reconcile-engage.js`.
+  consumers that send it, and its reconcile hook. Two kinds are registered. `commentPeriod`
+  reconciles through `reconcile-engage.js`. `document` reconciles through the pending hook
+  (`src/sync-out/pending.js`), which lists the rows that owe a send and queues them again on
+  `--repair`. The `reconcileEngage` timer runs every kind's hook. A Flip adds one line here and its
+  consumer.
+- **Consumer registry.** `src/sync-out/index.js` lists consumers per kind, each with `name`,
+  `enabled()`, `wants(row)` and `send(row)`. Both kinds have a consumer named `eagle`, so the worker
+  picks the consumer by the message's kind and name. `src/sync-out/eagle.js` sends comment periods.
+  `src/sync-out/eagle-document.js` sends documents.
+- **Document kind.** It sends updates only. The consumer takes a DEMI-owned row that already holds an
+  Eagle id and never creates an Eagle document. It writes the fields with `PUT /document/{id}`, then
+  calls publish or unpublish when the row's public level differs from Eagle's. The consumer is off
+  unless `SYNC_OUT_EAGLE_ENABLED` and `SYNC_OUT_EAGLE_DOCUMENT_ENABLED` are both `true`; the second
+  defaults to false.
+- **Removing Eagle.** Delete `src/sync-out/eagle.js` and `eagle-document.js`, their lines in the
+  registry, the `eagle` names in `kinds.js`, the `syncOut.eagle` settings and their bicep app
+  settings, and the Eagle half of `reconcile-engage.js`.
 - **Eagle writes go through eagle-api's HTTP API.** DEMI signs in as the Keycloak client
   `demi-sync-out`. Nothing writes Eagle Mongo directly.
 - **Ownership by `sourceSystem`.** A row with `sourceSystem: 'engage'` belongs to ENGAGE. The Eagle
@@ -47,7 +57,8 @@ Engagements flow **ENGAGE → DEMI → Eagle**. DEMI is the source of truth for 
   queues nothing, so the loop ends after one hop. It never refuses the echo: eagle-api would report
   the refusal as a failure of DEMI's own push.
 - **Reconcile.** `reconcile-engage.js` compares ENGAGE rows with Eagle's copy and with ENGAGE's
-  public list. `--repair` queues drifted rows again, and DEMI's copy wins.
+  public list. `--repair` queues drifted rows again, and DEMI's copy wins. The pending hook compares
+  no copy: it lists document rows whose `syncVersion` is past the one sent, and `--repair` queues them.
 
 ## Consequences
 
@@ -58,7 +69,7 @@ Engagements flow **ENGAGE → DEMI → Eagle**. DEMI is the source of truth for 
   `demi-sync-out` secret is therefore broad write access to Eagle and lives only in Key Vault.
 - A staff edit in eagle-admin to an ENGAGE-owned period is overwritten by the next send or
   `--repair`.
-- When the Angular line retires, deleting the Eagle consumer is the only change.
+- When the Angular line retires, deleting the Eagle consumers is the only change.
 - The rollback order is in [[Sync-Architecture]].
 
 ## Alternatives rejected
