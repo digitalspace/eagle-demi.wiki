@@ -23,7 +23,7 @@ because DEMI does not copy that field.
 ## BCGW report
 
 The feed of published projects for the BC Geographic Warehouse. It always reads as an anonymous
-caller, so a signed-in caller gets the same file. Columns and values match eagle-api's file,
-including the `Project GUID` cell wrapped in quotes.
+caller, so a signed-in caller gets the same file. Columns and the project set match eagle-api's file, including the `Project GUID` cell wrapped in quotes.
+Values follow DEMI's merged project, which prefers Track's value where Track has one, so Name, Description, Type, Proponent and Coordinates can differ from eagle-api's file.
 
 Both responses are built whole, because the Functions host sends one buffered body.
