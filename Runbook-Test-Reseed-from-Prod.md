@@ -114,7 +114,7 @@ Gate: the same as step 4. Add `--max-surplus N` and A2 only when the dry run ref
 
 Needs a passing `seed --live` in the run. The tool does not run this step.
 
-The live seed rebuilds each project row from eagle-api and never writes `works`, `phases`, `legislationTransitions`, `phaseIds` or `activeWork`. It derives `assessments` again from a row with no phases, so those entries hold no Track works. On test all of these stay empty until the next `syncTrackTeams` run.
+The live seed rebuilds each project row from eagle-api and never writes `works`, `phases`, `legislationTransitions`, `phaseIds`, `activeWork` or the legislation fields (`legislationYearList`, `currentLegislationYear`, `legislation_<year>`). It derives `assessments` again from a row with no phases, so those entries hold no Track works. On test the Track fields stay empty until the next `syncTrackTeams` run, and the legislation fields need the restore under [[#legislation-blocks]].
 
 The timer run mirrors Track works and phases (`TRACK_WORKS_SYNC` is true on test) and ends with the assessment pass (`ASSESSMENT_PASS` is true). See [[Sync-Architecture#track-works]] and [[Sync-Architecture#assessment-pass]]. Pick one:
 
@@ -136,6 +136,22 @@ Measured 2026-10-29, Angus had 10 phases, 1 work and `trackWorkIds` `[[89]]`. Pa
 
 ```bash
 curl -s https://test.projects.eao.gov.bc.ca/demi/api/projects/5 | jq '{phases: (.phases | length), works: (.works | length), trackWorkIds: [.assessments[]?.trackWorkIds]}'
+```
+
+#### Legislation blocks
+
+The live seed builds each Eagle record from eagle-api's public search endpoint. That endpoint returns a flattened record: the fields of the current legislation block sit at the top level, and `legislationYearList`, `currentLegislationYear` and the per-year `legislation_<year>` blocks are absent. After `seed --live` these fields are null on every test project row, at the top level and inside `sources.eagle`. The Track sync above never touches them.
+
+Only the eagle-api machine push (`PUT /api/eagle/projects/:eagleId`, raw Eagle document) writes these fields. Test eagle-api does not push projects, because `DEMI_PUSH_OPT_IN_KINDS` lacks `project`, so nothing restores them.
+
+After the Track sync, copy them from prod DEMI's public project reads (`https://projects.eao.gov.bc.ca/demi/api/projects/<id>`, same ids as test) into each test row, at the top level and in `sources.eagle`. Use a one-off script on the devbox under `demi-run`; it is dry by default and `--live` writes.
+
+Measured 2026-11-02: 360 rows updated, 0 failures. The 40 Track-only rows have no `sources.eagle` and are skipped. Pacific Link is absent on prod and is skipped.
+
+Gate: after the restore, `legislationYearList` is `[2018]`, `currentLegislationYear` is `"legislation_2018"` and `blocks` lists four names.
+
+```bash
+curl -s https://test.projects.eao.gov.bc.ca/demi/api/projects/5 | jq '{legislationYearList, currentLegislationYear, blocks: [keys[]|select(test("^legislation_"))]}'
 ```
 
 ### 7. Public reads (S4)
