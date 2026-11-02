@@ -96,7 +96,7 @@ Engagements flow **ENGAGE → DEMI → Eagle**. DEMI is the source of truth for 
   `demi-sync-out` secret is therefore broad write access to Eagle and lives only in Key Vault.
 - A staff edit in eagle-admin to an ENGAGE-owned period is overwritten by the next send or
   `--repair`.
-- When the Angular line retires, deleting the Eagle consumers is the only change.
+- When the Angular line retires, the change is the one in the "Removing Eagle" bullet.
 - The rollback order is in [[Sync-Architecture]].
 
 ## Alternatives rejected
