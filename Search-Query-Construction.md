@@ -55,9 +55,9 @@ Leg two's documents matched on their project's name, so they carry no `@search.h
 
 ## Deletes
 
-The `_ts` high-water mark cannot see deletes and no data source declares a deletion detection policy. A hard-deleted row stays searchable until the app deletes it from the index with `aiSearch.deleteFromIndex`: the seed's `purgeProject`, `deleteDocument`, and `deleteChunksForDocument` for chunk text. Deleting from the index is a write, so the app identity needs Search Index Data Contributor, not Reader.
+The `_ts` high-water mark cannot see deletes and no data source declares a deletion detection policy. A hard-deleted row stays searchable until the app deletes it from the index with `aiSearch.deleteFromIndex`: `deleteDocument` and the seed's `--reconcile` for a document, and `deleteChunksForDocument` for its chunk text. No path deletes a project from the index. Deleting from the index is a write, so the app identity needs Search Index Data Contributor, not Reader.
 
-`DELETE /projects/:id` keeps the row, so it removes nothing from the index. The visibility cascade caps the index row's `read[]` at staff, which takes the project out of public lists and search.
+`DELETE /projects/:id` keeps the row, so it removes nothing from the index. The visibility cascade caps the index row's `read[]` at staff, which takes the project out of public lists and search. The seed's `--reconcile` retires a project that Eagle deleted or no longer lists the same way: it flags the row `isDeleted` and caps its `read[]` at staff, and the indexer carries the change.
 
 `deleteChunksForDocument` pages, because a search returns at most 1000 keys and a document can hold more chunks. It loops until the reported count is exhausted, capped at 25 rounds. Deletes are not read-your-write, so re-seeing keys is expected; a total that stops falling ends the loop.
 
