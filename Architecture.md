@@ -29,7 +29,18 @@ cascades, is [[Sync-Architecture]]. Which resources exist in which subscription 
 `buildRegistry` (`src/merge/project.js`) joins the two on `epic_guid`, the Eagle project `_id`. It
 matched 348 projects, left 28 Track rows with no `epic_guid` and 6 whose `epic_guid` points at nothing,
 and found 10 Eagle projects with no Track row (measured 2026-08-26). An Eagle project with no Track
-counterpart is kept as `eagle-<eagleId>` with `sourceSystem: 'eagle'`.
+counterpart is kept as `eagle-<eagleId>` with `sourceSystem: 'eagle'`, unless a DEMI-created project
+holds that Eagle id.
+
+A re-seed keeps DEMI-created projects whole. When Cosmos is configured, `seed-nosql.js` reads them
+with `listNative` and passes them to `buildRegistry` as `nativeRows`.
+
+- A native row is not rewritten, and its `eagleId` makes no `eagle-<eagleId>` row.
+- A Track row with the same id as a native row is not merged.
+- A Track `epic_guid` that names an Eagle id sync-out minted for a native row builds with no Eagle id
+  and counts as `nativeClash`. The stored documents of that Track row move to the native project.
+- Other conflicts between Track rows and native rows stop a live seed
+  ([[Seeding#running-a-seed]]).
 
 [[Sources-and-Status]] has the row counts per container.
 

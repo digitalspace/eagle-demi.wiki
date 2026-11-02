@@ -7,6 +7,9 @@ Accepted 2026-10-08. The product owner made the decision.
 Amended 2026-10-19: sync-out sends more than one kind of row. The outbox, kind registry and echo
 bullets below cover every kind that moves from Eagle to DEMI, one Flip slice at a time.
 
+Amended 2026-11-02: sync-out also creates the documents, organizations, projects and comment periods
+that DEMI made, under an Eagle id that DEMI mints.
+
 ## Context
 
 ENGAGE (`met-api`) creates an engagement for a project and pushes it to eagle-api as a comment
@@ -31,23 +34,47 @@ Engagements flow **ENGAGE → DEMI → Eagle**. DEMI is the source of truth for 
   domain `writeRow`. The Eagle mirror does not. The worker sends a row whose version is past the one
   it last sent, and skips the rest.
 - **Kind registry.** `src/sync-out/kinds.js` lists each kind with its repository, the names of the
-  consumers that send it, and its reconcile hook. Two kinds are registered. `commentPeriod`
-  reconciles through `reconcile-engage.js`. `document` reconciles through the pending hook
-  (`src/sync-out/pending.js`), which lists the rows that owe a send and queues them again on
-  `--repair`. The `reconcileEngage` timer runs every kind's hook. A Flip adds one line here and its
-  consumer.
+  consumers that send it, and its reconcile hook. Four kinds are registered: `commentPeriod`,
+  `document`, `organization` and `project`. A Flip adds one line here and its consumer.
+- **Kind reconcile.** Every kind reconciles through the pending hook (`src/sync-out/pending.js`),
+  which lists the rows that owe a send and queues them again on `--repair`. `commentPeriod` first
+  runs the ENGAGE checks in `reconcile-engage.js`. The `reconcileEngage` timer runs every kind's hook.
 - **Consumer registry.** `src/sync-out/index.js` lists consumers per kind, each with `name`,
-  `enabled()`, `wants(row)` and `send(row)`. Both kinds have a consumer named `eagle`, so the worker
-  picks the consumer by the message's kind and name. `src/sync-out/eagle.js` sends comment periods.
-  `src/sync-out/eagle-document.js` sends documents.
-- **Document kind.** It sends updates only. The consumer takes a DEMI-owned row that already holds an
-  Eagle id and never creates an Eagle document. It writes the fields with `PUT /document/{id}`, then
-  calls publish or unpublish when the row's public level differs from Eagle's. The consumer is off
-  unless `SYNC_OUT_EAGLE_ENABLED` and `SYNC_OUT_EAGLE_DOCUMENT_ENABLED` are both `true`; the second
-  defaults to false.
-- **Removing Eagle.** Delete `src/sync-out/eagle.js` and `eagle-document.js`, their lines in the
-  registry, the `eagle` names in `kinds.js`, the `syncOut.eagle` settings and their bicep app
-  settings, and the Eagle half of `reconcile-engage.js`.
+  `enabled()`, `wants(row)` and `send(row)`. Every kind has a consumer named `eagle`, so the worker
+  picks the consumer by the message's kind and name. `src/sync-out/eagle.js` sends comment periods,
+  `eagle-document.js` documents, `eagle-organization.js` organizations and `eagle-project.js` projects.
+- **Document kind.** The consumer writes a DEMI-owned row with `PUT /document/{id}`, then calls
+  publish or unpublish when the row's public level differs from Eagle's.
+- **Kind switches.** Documents, organizations and projects send only when `SYNC_OUT_EAGLE_ENABLED`
+  and the kind's switch are both `true`: `SYNC_OUT_EAGLE_DOCUMENT_ENABLED`,
+  `SYNC_OUT_EAGLE_ORGANIZATION_ENABLED` or `SYNC_OUT_EAGLE_PROJECT_ENABLED`
+  ([[ENGAGE-Rows-Reference#settings]]).
+- **Create.** Creating a row DEMI made needs `SYNC_OUT_EAGLE_NATIVE_ENABLED`. For a DEMI-native
+  comment period it gates every send, PUT and DELETE included; ENGAGE periods are not affected
+  ([[Sync-Architecture]]).
+- **Create trigger.** What starts a create depends on the kind:
+  - Document: no Eagle id, or a minted id whose create never recorded a send.
+  - Project: no Eagle id, or a minted id that Eagle answers 404 for.
+  - Organization: no Eagle id, or an id that Eagle answers 404 or an empty body for.
+  - DEMI-native comment period: no recorded send, or an Eagle id that Eagle answers 404 or a zero
+    match count for.
+- **Minted id.** DEMI mints a 24-hex id and stores it on the row in the same write that claims it
+  ([[Identity-Model#rows-demi-creates]]). It then POSTs with the id as `_id`, so the echo finds the row.
+- **Duplicate id.** A 409 means Eagle already holds the id, so the consumer PUTs instead.
+- **Document create.** The POST goes to eagle-api `POST /document/stored` as JSON and names the object
+  DEMI stored, so no bytes are sent. The route is pending in eagle-api, and the parent project must
+  be in Eagle first ([[Sync-Architecture]]).
+- **eagle-api POST.** For projects, organizations and comment periods it keeps a client `_id` and
+  answers a duplicate with 409. It answers 400 to an `_id` that is not 24 lowercase hex.
+- **Twin check.** After a create, the consumer looks for a DEMI row that the echo made under the
+  Eagle id. It logs an error naming the row, which needs a hand merge.
+- **Removing Eagle.** Delete `src/sync-out/eagle.js` and the `eagle-document.js`,
+  `eagle-organization.js` and `eagle-project.js` consumers, their lines in the registry, and the
+  `eagle` names in `kinds.js`. Then delete the `syncOut.eagle` settings, their bicep app settings,
+  and the Eagle half of `reconcile-engage.js`.
+- **Minted marker readers.** `isMintedNative` and its callers, and the document `listSyncPending`
+  query, read `syncOut.eagle.mintedId`. They stay in place and match nothing when sync-out mints
+  no id.
 - **Eagle writes go through eagle-api's HTTP API.** DEMI signs in as the Keycloak client
   `demi-sync-out`. Nothing writes Eagle Mongo directly.
 - **Ownership by `sourceSystem`.** A row with `sourceSystem: 'engage'` belongs to ENGAGE. The Eagle
@@ -58,7 +85,7 @@ Engagements flow **ENGAGE → DEMI → Eagle**. DEMI is the source of truth for 
   the refusal as a failure of DEMI's own push.
 - **Reconcile.** `reconcile-engage.js` compares ENGAGE rows with Eagle's copy and with ENGAGE's
   public list. `--repair` queues drifted rows again, and DEMI's copy wins. The pending hook compares
-  no copy: it lists document rows whose `syncVersion` is past the one sent, and `--repair` queues them.
+  no copy: it lists rows whose `syncVersion` is past the one sent, and `--repair` queues them.
 
 ## Consequences
 

@@ -75,12 +75,14 @@ reconcile: [[ENGAGE-Rows-Reference]]. The request: [[Connecting-an-Application-t
   credentials. It sends `PUT /commentperiod/{id}` when the row has an `eagleId`; otherwise it finds a
   period under the project with the same `metURL` and updates it, or sends `POST /commentperiod` and
   stores the new `eagleId`. A deleted row sends `DELETE`.
-- **Document kind.** A second kind, `document`, goes through the same queue and worker; its consumer
-  is also named `eagle`. `src/sync-out/eagle-document.js` sends updates to documents that already
-  hold an `eagleId`: `PUT /document/{id}`, then publish or unpublish when the level changed. It
-  never creates a document. `SYNC_OUT_EAGLE_DOCUMENT_ENABLED` turns it on and defaults to false.
-  `node src/scripts/sync-out-pending.js --kind document` lists the rows still owed, and `--repair`
-  queues them again.
+- **Other kinds.** `document`, `organization` and `project` go through the same queue and worker.
+  Each consumer is named `eagle` and has its own switch beside `SYNC_OUT_EAGLE_ENABLED`. What each
+  kind sends and how a create works: [[ADR-014-Sync-Out]].
+- **Pending rows.** `node src/scripts/sync-out-pending.js --kind <kind>` lists the rows still owed,
+  and `--repair` queues them again. A row that used all its attempts waits for `--repair`.
+- **Parent first.** A document create fails while its parent project is missing from Eagle, with the
+  warn line `not yet in Eagle`, and the retry rules above apply. A Track parent with no `eagleId`
+  fails with the error line `has no eagleId, nothing sent`.
 - **Create claim.** A claim written to the row before the lookup stops two deliveries from both
   creating the period. It holds for 180 s and is renewed just before the `POST`.
 - **Create guards.** A row with no `metURL` is never created in Eagle: it is recorded `skipped` and
@@ -103,7 +105,7 @@ reconcile: [[ENGAGE-Rows-Reference]]. The request: [[Connecting-an-Application-t
   the last attempt records nothing and logs a warning. A host redelivery of a last attempt that already
   failed at the same version is dropped with a warning, unless the message is a resend or a `--repair`
   message.
-- **Held.** A send that resolves `held` records nothing, so the version stays owed. DEMI-native rows resolve `held` while `SYNC_OUT_EAGLE_NATIVE_ENABLED` is off.
+- **Held.** A send that resolves `held` records nothing, so the version stays owed. Creates, and DEMI-native comment periods, resolve `held` while `SYNC_OUT_EAGLE_NATIVE_ENABLED` is off.
 - **Failed enqueue.** Ingest logs it and the push still succeeds. `reconcile-engage.js --repair`
   queues the row again.
 - **Echo.** eagle-api pushes the period back through `PUT /api/eagle/commentperiods/{eagleId}`. The
@@ -117,6 +119,14 @@ reconcile: [[ENGAGE-Rows-Reference]]. The request: [[Connecting-an-Application-t
 2. Run the ENGAGE backfill job so each engagement carries its current Eagle period id as
    `trackingId`.
 3. Switch ENGAGE back to pushing to Eagle.
+
+Step 1 stops all four kinds. To stop one kind, set its switch to `false`; that stops every send of
+the kind, PUTs of staff-linked documents and organizations included. Comment periods have no switch
+of their own.
+
+Held or dropped rows go out again only through
+`node src/scripts/sync-out-pending.js --kind <kind> --repair`, after the switch is back on. The
+timer never repairs.
 
 ## Deletes
 

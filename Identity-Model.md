@@ -87,9 +87,25 @@ that 301-redirects an ObjectId path segment to it (`eagle-api/api/middleware/pro
 It was populated on 0 of 200 sampled projects in test and prod (measured 2026-08-23).
 
 The Eagle-to-Track mapping therefore lives only in DEMI (via `track.epic_guid`) and in Track. By
-decision, DEMI keeps that mapping and writes nothing into Eagle Mongo. Sync-out sends comment periods
-and, when its switch is on, document updates to eagle-api's HTTP API with no `trackProjectId` ([[ADR-014-Sync-Out]]), so the redirect middleware
+decision, DEMI keeps that mapping and writes nothing into Eagle Mongo. Sync-out sends rows to
+eagle-api's HTTP API with no `trackProjectId` ([[ADR-014-Sync-Out]]), so the redirect middleware
 stays dormant.
+
+## Rows DEMI creates
+
+A project made in DEMI is native: it has no `sources.track`, and its row id is the Track project id.
+Sync-out mints its Eagle id and stores it as `eagleId` and as `syncOut.eagle.mintedId`
+([[ADR-014-Sync-Out]]).
+
+`mintedId` equal to `eagleId` marks a native row whose Eagle id sync-out minted. A native project
+linked to an existing Eagle project by staff is still native, but sync-out does not send it. A document
+linked by staff is updated with PUT and never created.
+
+Eagle's echo of the create lands on the row by `eagleId`, so the row stays single. A second row made
+under that Eagle id is a twin, `eagle-<eagleId>` for a project; [[ADR-014-Sync-Out]] describes the
+check that finds it.
+
+A re-seed keeps native rows whole ([[Architecture]]).
 
 ## Where the master id comes from
 

@@ -9,9 +9,11 @@ documents, chunks and administrative boundaries. It holds a merged model across 
 (Flex Consumption), Cosmos DB for NoSQL and Azure AI Search, all private-endpoint only.
 
 Track project ids are the master project ids — see [[Identity-Model]]. eagle-api pushes every
-record it writes into DEMI, and ENGAGE pushes its engagements into DEMI. Nothing in DEMI writes
-Eagle's MongoDB; DEMI's sync-out writes the ENGAGE comment periods and, when its switch is on, document updates
-into Eagle through eagle-api's HTTP API — see [[Sync-Architecture]] and [[ADR-014-Sync-Out]].
+record it writes into DEMI, and ENGAGE pushes its engagements; nothing in DEMI writes Eagle's MongoDB.
+DEMI's sync-out sends ENGAGE comment periods through eagle-api's HTTP API. It sends DEMI-created
+comment periods when `SYNC_OUT_EAGLE_NATIVE_ENABLED` is on, and documents, organizations and projects
+when their switches are on — see [[Sync-Architecture]] and
+[[ADR-014-Sync-Out]].
 
 ## Environments
 

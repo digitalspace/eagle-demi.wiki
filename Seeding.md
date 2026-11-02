@@ -29,6 +29,15 @@ Order is forced. Projects go first, because only the merged registry supplies th
 id that partitions every other container. `--only` still builds the registry when projects are not
 written. A stale index would misfile documents.
 
+The seed keeps DEMI-created projects whole ([[Architecture]]). A dry run without `COSMOS_ENDPOINT`
+reads no native rows and warns. A run reports each of these conflicts as a failure, and `--live`
+stops before writing:
+
+- A Track row names an Eagle id held by a native row that sync-out did not mint.
+- Two native rows hold one Eagle id.
+- A Track row with a native row's id has an `epic_guid` that differs from the native row's Eagle id,
+  including a native row with none.
+
 Cosmos is behind a private endpoint, so a full seed runs on the devbox VM, detached with a log file,
 because a 60k-document run outlasts one run-command invocation. See
 [[Operating-DEMI-Data-Plane#reach-the-data-plane]].
