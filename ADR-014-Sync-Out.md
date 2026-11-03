@@ -34,26 +34,29 @@ Engagements flow **ENGAGE → DEMI → Eagle**. DEMI is the source of truth for 
   domain `writeRow`. The Eagle mirror does not. The worker sends a row whose version is past the one
   it last sent, and skips the rest.
 - **Kind registry.** `src/sync-out/kinds.js` lists each kind with its repository, the names of the
-  consumers that send it, and its reconcile hook. Four kinds are registered: `commentPeriod`,
-  `document`, `organization` and `project`. A Flip adds one line here and its consumer.
+  consumers that send it, and its reconcile hook. Five kinds are registered: `commentPeriod`,
+  `document`, `notification`, `organization` and `project`. A Flip adds one line here and its consumer.
 - **Kind reconcile.** Every kind reconciles through the pending hook (`src/sync-out/pending.js`),
   which lists the rows that owe a send and queues them again on `--repair`. `commentPeriod` first
   runs the ENGAGE checks in `reconcile-engage.js`. The `reconcileEngage` timer runs every kind's hook.
 - **Consumer registry.** `src/sync-out/index.js` lists consumers per kind, each with `name`,
   `enabled()`, `wants(row)` and `send(row)`. Every kind has a consumer named `eagle`, so the worker
   picks the consumer by the message's kind and name. `src/sync-out/eagle.js` sends comment periods,
-  `eagle-document.js` documents, `eagle-organization.js` organizations and `eagle-project.js` projects.
+  `eagle-document.js` documents, `eagle-notification.js` notifications, `eagle-organization.js`
+  organizations and `eagle-project.js` projects.
 - **Document kind.** The consumer writes a DEMI-owned row with `PUT /document/{id}`, then calls
   publish or unpublish when the row's public level differs from Eagle's.
-- **Kind switches.** Documents, organizations and projects send only when `SYNC_OUT_EAGLE_ENABLED`
-  and the kind's switch are both `true`: `SYNC_OUT_EAGLE_DOCUMENT_ENABLED`,
-  `SYNC_OUT_EAGLE_ORGANIZATION_ENABLED` or `SYNC_OUT_EAGLE_PROJECT_ENABLED`
-  ([[ENGAGE-Rows-Reference#settings]]).
+- **Kind switches.** Documents, notifications, organizations and projects send only when
+  `SYNC_OUT_EAGLE_ENABLED` and the kind's switch are both `true`: `SYNC_OUT_EAGLE_DOCUMENT_ENABLED`,
+  `SYNC_OUT_EAGLE_NOTIFICATION_ENABLED`, `SYNC_OUT_EAGLE_ORGANIZATION_ENABLED` or
+  `SYNC_OUT_EAGLE_PROJECT_ENABLED` ([[ENGAGE-Rows-Reference#settings]]). `SYNC_OUT_EAGLE_UPDATE_ENABLED`
+  and `SYNC_OUT_EAGLE_COMMENT_ENABLED` exist, default `false`, and no consumer reads them.
 - **Create.** Creating a row DEMI made needs `SYNC_OUT_EAGLE_NATIVE_ENABLED`. For a DEMI-native
   comment period it gates every send, PUT and DELETE included; ENGAGE periods are not affected
   ([[Sync-Architecture]]).
 - **Create trigger.** What starts a create depends on the kind:
   - Document: no Eagle id, or a minted id whose create never recorded a send.
+  - Notification: no Eagle id, or an id that Eagle answers 404 for.
   - Project: no Eagle id, or a minted id that Eagle answers 404 for.
   - Organization: no Eagle id, or an id that Eagle answers 404 or an empty body for.
   - DEMI-native comment period: no recorded send, or an Eagle id that Eagle answers 404 or a zero

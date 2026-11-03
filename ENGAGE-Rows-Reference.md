@@ -137,6 +137,9 @@ when `RECONCILE_ENGAGE_SCHEDULE` is set.
 | `SYNC_OUT_EAGLE_DOCUMENT_ENABLED` | `true`, with `SYNC_OUT_EAGLE_ENABLED`, lets the document consumer send DEMI document edits and level changes to eagle-api, and create documents when the native switch is on. Default `false`. |
 | `SYNC_OUT_EAGLE_ORGANIZATION_ENABLED` | `true`, with `SYNC_OUT_EAGLE_ENABLED`, lets the organization consumer send DEMI-created organizations to eagle-api. Default `false`. |
 | `SYNC_OUT_EAGLE_PROJECT_ENABLED` | `true`, with `SYNC_OUT_EAGLE_ENABLED`, lets the project consumer send DEMI-created projects to eagle-api. Default `false`. |
+| `SYNC_OUT_EAGLE_NOTIFICATION_ENABLED` | `true`, with `SYNC_OUT_EAGLE_ENABLED`, lets the notification consumer send DEMI-created notifications to eagle-api. Creating one also needs `SYNC_OUT_EAGLE_NATIVE_ENABLED`. Default `false`. |
+| `SYNC_OUT_EAGLE_UPDATE_ENABLED` | Default `false`. No consumer reads it. |
+| `SYNC_OUT_EAGLE_COMMENT_ENABLED` | Default `false`. No consumer reads it. |
 | `EAGLE_PROTECTED_API_BASE` | eagle-api's authenticated `/api` base. Not `EAGLE_API_BASE`, which is the public base the seed reads. |
 | `EAGLE_KC_CLIENT_ID`, `EAGLE_KC_CLIENT_SECRET` | Client-credentials login at the realm `KEYCLOAK_URL` and `KEYCLOAK_REALM` name. The client id is `demi-sync-out`; the secret is a Key Vault reference. |
 | `EAGLE_ENGAGE_MILESTONE` | Milestone id sent on every Eagle write. eagle-api stores an invalid id when it is missing. |
