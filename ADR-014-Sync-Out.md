@@ -62,8 +62,8 @@ Engagements flow **ENGAGE → DEMI → Eagle**. DEMI is the source of truth for 
   ([[Identity-Model#rows-demi-creates]]). It then POSTs with the id as `_id`, so the echo finds the row.
 - **Duplicate id.** A 409 means Eagle already holds the id, so the consumer PUTs instead.
 - **Document create.** The POST goes to eagle-api `POST /document/stored` as JSON and names the object
-  DEMI stored, so no bytes are sent. The route is pending in eagle-api, and the parent project must
-  be in Eagle first ([[Sync-Architecture]]).
+  DEMI stored, so no bytes are sent. The parent project must be in Eagle first
+  ([[Sync-Architecture]]).
 - **eagle-api POST.** For projects, organizations and comment periods it keeps a client `_id` and
   answers a duplicate with 409. It answers 400 to an `_id` that is not 24 lowercase hex.
 - **Twin check.** After a create, the consumer looks for a DEMI row that the echo made under the

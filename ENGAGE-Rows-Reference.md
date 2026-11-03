@@ -133,7 +133,7 @@ when `RECONCILE_ENGAGE_SCHEDULE` is set.
 |---|---|
 | `SYNC_OUT_QUEUE` | Queue name. Empty: no worker is registered and enqueue fails. |
 | `SYNC_OUT_EAGLE_ENABLED` | `true` turns the Eagle consumers on. Anything else queues nothing for them. |
-| `SYNC_OUT_EAGLE_NATIVE_ENABLED` | `true` lets sync-out create documents, organizations, projects and comment periods that DEMI made, and send DEMI-native comment periods. Sync-out mints the id for a row that has none. Default `false`: those sends are held, not recorded as sent. A document create fails until eagle-api serves `POST /document/stored`. |
+| `SYNC_OUT_EAGLE_NATIVE_ENABLED` | `true` lets sync-out create documents, organizations, projects and comment periods that DEMI made, and send DEMI-native comment periods. Sync-out mints the id for a row that has none. Default `false`: those sends are held, not recorded as sent. |
 | `SYNC_OUT_EAGLE_DOCUMENT_ENABLED` | `true`, with `SYNC_OUT_EAGLE_ENABLED`, lets the document consumer send DEMI document edits and level changes to eagle-api, and create documents when the native switch is on. Default `false`. |
 | `SYNC_OUT_EAGLE_ORGANIZATION_ENABLED` | `true`, with `SYNC_OUT_EAGLE_ENABLED`, lets the organization consumer send DEMI-created organizations to eagle-api. Default `false`. |
 | `SYNC_OUT_EAGLE_PROJECT_ENABLED` | `true`, with `SYNC_OUT_EAGLE_ENABLED`, lets the project consumer send DEMI-created projects to eagle-api. Default `false`. |
