@@ -7,8 +7,8 @@ Accepted 2026-10-08. The product owner made the decision.
 Amended 2026-10-19: sync-out sends more than one kind of row. The outbox, kind registry and echo
 bullets below cover every kind that moves from Eagle to DEMI, one Flip slice at a time.
 
-Amended 2026-11-02: sync-out also creates the documents, organizations, projects and comment periods
-that DEMI made, under an Eagle id that DEMI mints.
+Amended 2026-11-02: sync-out also creates the documents, notifications, organizations, projects, comment
+periods and Updates that DEMI made, under an Eagle id that DEMI mints.
 
 ## Context
 
@@ -34,8 +34,8 @@ Engagements flow **ENGAGE → DEMI → Eagle**. DEMI is the source of truth for 
   domain `writeRow`. The Eagle mirror does not. The worker sends a row whose version is past the one
   it last sent, and skips the rest.
 - **Kind registry.** `src/sync-out/kinds.js` lists each kind with its repository, the names of the
-  consumers that send it, and its reconcile hook. Five kinds are registered: `commentPeriod`,
-  `document`, `notification`, `organization` and `project`. A Flip adds one line here and its consumer.
+  consumers that send it, and its reconcile hook. Six kinds are registered: `commentPeriod`,
+  `document`, `notification`, `organization`, `project` and `update`. A Flip adds one line here and its consumer.
 - **Kind reconcile.** Every kind reconciles through the pending hook (`src/sync-out/pending.js`),
   which lists the rows that owe a send and queues them again on `--repair`. `commentPeriod` first
   runs the ENGAGE checks in `reconcile-engage.js`. The `reconcileEngage` timer runs every kind's hook.
@@ -43,14 +43,24 @@ Engagements flow **ENGAGE → DEMI → Eagle**. DEMI is the source of truth for 
   `enabled()`, `wants(row)` and `send(row)`. Every kind has a consumer named `eagle`, so the worker
   picks the consumer by the message's kind and name. `src/sync-out/eagle.js` sends comment periods,
   `eagle-document.js` documents, `eagle-notification.js` notifications, `eagle-organization.js`
-  organizations and `eagle-project.js` projects.
+  organizations, `eagle-project.js` projects and `eagle-update.js` Updates.
 - **Document kind.** The consumer writes a DEMI-owned row with `PUT /document/{id}`, then calls
   publish or unpublish when the row's public level differs from Eagle's.
-- **Kind switches.** Documents, notifications, organizations and projects send only when
+- **Update kind.** The consumer sends Updates with `sourceSystem: 'demi'` to `/recentActivity/{id}`, and
+  names the parent, comment period, notification, images and attachments by their Eagle ids. An Update
+  whose named document, notification or comment period is not in Eagle yet, or whose document is still in
+  the intake scan, is held, not failed: the version stays owed. When that record is sent, the engine
+  queues the Updates held on it by name. A record the intake scan rejected, one DEMI does not hold, one
+  deleted in DEMI, ENGAGE or Eagle, or an Eagle-owned one with no Eagle id fails the Update. The wake-up
+  skips an Update with a stray Eagle id or one that failed at its current version; a new write or
+  `--repair` sends those again.
+- **Kind switches.** Documents, notifications, organizations, projects and Updates send only when
   `SYNC_OUT_EAGLE_ENABLED` and the kind's switch are both `true`: `SYNC_OUT_EAGLE_DOCUMENT_ENABLED`,
-  `SYNC_OUT_EAGLE_NOTIFICATION_ENABLED`, `SYNC_OUT_EAGLE_ORGANIZATION_ENABLED` or
-  `SYNC_OUT_EAGLE_PROJECT_ENABLED` ([[ENGAGE-Rows-Reference#settings]]). `SYNC_OUT_EAGLE_UPDATE_ENABLED`
-  and `SYNC_OUT_EAGLE_COMMENT_ENABLED` exist, default `false`, and no consumer reads them.
+  `SYNC_OUT_EAGLE_NOTIFICATION_ENABLED`, `SYNC_OUT_EAGLE_ORGANIZATION_ENABLED`,
+  `SYNC_OUT_EAGLE_PROJECT_ENABLED` or `SYNC_OUT_EAGLE_UPDATE_ENABLED`
+  ([[ENGAGE-Rows-Reference#settings]]). `SYNC_OUT_EAGLE_COMMENT_ENABLED` exists, defaults `false`, and no
+  consumer reads it. An Update that names a DEMI document or notification stays held while that kind's
+  switch is off.
 - **Create.** Creating a row DEMI made needs `SYNC_OUT_EAGLE_NATIVE_ENABLED`. For a DEMI-native
   comment period it gates every send, PUT and DELETE included; ENGAGE periods are not affected
   ([[Sync-Architecture]]).
@@ -59,6 +69,7 @@ Engagements flow **ENGAGE → DEMI → Eagle**. DEMI is the source of truth for 
   - Notification: no Eagle id, or an id that Eagle answers 404 for.
   - Project: no Eagle id, or a minted id that Eagle answers 404 for.
   - Organization: no Eagle id, or an id that Eagle answers 404 or an empty body for.
+  - Update: no Eagle id, or an id that Eagle answers 404 for.
   - DEMI-native comment period: no recorded send, or an Eagle id that Eagle answers 404 or a zero
     match count for.
 - **Minted id.** DEMI mints a 24-hex id and stores it on the row in the same write that claims it
@@ -72,8 +83,8 @@ Engagements flow **ENGAGE → DEMI → Eagle**. DEMI is the source of truth for 
 - **Twin check.** After a create, the consumer looks for a DEMI row that the echo made under the
   Eagle id. It logs an error naming the row, which needs a hand merge.
 - **Removing Eagle.** Delete `src/sync-out/eagle.js` and the `eagle-document.js`,
-  `eagle-organization.js` and `eagle-project.js` consumers, their lines in the registry, and the
-  `eagle` names in `kinds.js`. Then delete the `syncOut.eagle` settings, their bicep app settings,
+  `eagle-notification.js`, `eagle-organization.js`, `eagle-project.js` and `eagle-update.js`
+  consumers, their lines in the registry, and the `eagle` names in `kinds.js`. Then delete the `syncOut.eagle` settings, their bicep app settings,
   and the Eagle half of `reconcile-engage.js`.
 - **Minted marker readers.** `isMintedNative` and its callers, and the document `listSyncPending`
   query, read `syncOut.eagle.mintedId`. They stay in place and match nothing when sync-out mints
