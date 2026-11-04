@@ -49,7 +49,7 @@ through `demi-apim-prod`.
 | Identity | `demi-identity-prod` | UAMI; holds Search Index Data Contributor on `demi-search-prod`, Log Analytics Reader on `demi-audit-prod` and `demi-logs-prod`, Cost Management Reader on `rg-demi-prod`, and its client id is the API's `AZURE_CLIENT_ID`. Same grants on `demi-identity-test`, scoped to `c4b0a8-test-rg` |
 | Private endpoints | `pe-cosmos-nosql-prod`, `pe-demi-search-prod`, `pe-demi-kv-prod` | All in `c4b0a8-prod-cond-ext-pe-subnet` |
 | Logging | `demi-logs-prod`, `demi-insights-prod`, `demi-audit-prod`, `demi-audit-dcr-prod` | Log Analytics, App Insights, audit workspace and its data collection rule |
-| Alerts / budget | `demi-alerts-prod`, `demi-budget-prod` | Action group and monthly budget. Alerts `demi-reconcile-drift-prod`, `demi-cosmos-ru-prod`, `demi-chunk-ingest-failures-prod` and webtest `demi-search-availability-prod` fire into the group |
+| Alerts / budget | `demi-alerts-prod`, `demi-budget-prod`, `evgt-demi-kv-prod` | Action group and monthly budget. Alerts `demi-reconcile-drift-prod`, `demi-cosmos-ru-prod`, `demi-chunk-ingest-failures-prod` and webtest `demi-search-availability-prod` fire into the group. The Event Grid system topic on `demi-kv-prod` raises a Sev2 alert into the same group 30 days before a secret expires (`SecretNearExpiry`) |
 | Storage | `demistgproduvtikwlcqtpga` | The Flex app's own storage account. No `$web` |
 | Admin frontend | `demiadmproduvtikwlcqtpga` | Static website for `eagle-demi-admin`; origin `demiadmproduvtikwlcqtpga.z9.web.core.windows.net`, published behind Front Door endpoint `demi-admin-prod-hfgebphjbucqd5bt.a01.azurefd.net`. CI, roles and identity are [[CI-Admin-Frontend-Workflows]] |
 
