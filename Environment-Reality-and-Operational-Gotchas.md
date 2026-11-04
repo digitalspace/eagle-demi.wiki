@@ -13,6 +13,7 @@ system wins. Deploying and verifying it is [[Operating-DEMI-in-Azure]]; probing 
 | Frontend | Storage static website, test only. Blobs in `$web` on `demiwebtestvymaysch2agdq`, no compute of its own. Origin host `demiwebtestvymaysch2agdq.z9.web.core.windows.net` |
 | Frontend edge | Azure **Front Door Standard**, profile `eagle-edge-test`, endpoint `demi-frontend-test-eaa9cyfydsb0ejet.a02.azurefd.net`. **Deployed from `eagle-edge`, not from this repo** — one profile fronts both DEMI and eagle-public because the AFD base charge is per profile |
 | API gateway | `demi-apim-<env>`, Azure API Management Consumption, in both test and prod, fronts the Flex app `demi-api-fc-<env>`. Details: [[API-Gateway]] |
+| Secret rotator | `demi-secret-rotator-<env>`, a Flex Consumption app with one hourly timer, `secretRotatorHourly`, in test and prod. It rotates `edge-secret`, `apim-gateway-secret`, `analytics-shared-header` and `analytics-audit-header` in `demi-kv-<env>`, and renews the expiry of every other secret. Its own identity, `demi-rotator-identity-<env>`. Steps and kill switch: the eagle-demi README, "Secret rotator"; the two secrets on the request path: [[API-Gateway]] "Rotation" |
 | Database | `demi-cosmos-test` — Cosmos DB for **NoSQL**, serverless, keyless (`disableLocalAuth: true`), `publicNetworkAccess: Disabled` |
 | Search | `demi-search-test` — Azure AI Search **Basic**, one replica, one partition, keyless, `publicNetworkAccess: Disabled` |
 | Summariser | `demi-foundry-test` — Azure AI Foundry in canadaeast, deployment `gpt-4.1-mini`, behind a private endpoint. Test only; there is no Foundry account in prod |
@@ -61,8 +62,8 @@ On test, `snet-servers` (the devbox) and `snet-demi-func-fc1-test` carry it, the
 | `WEBSITE_VNET_ROUTE_ALL` | `1`. Flex already routes all outbound traffic through its integrated subnet, so this is inert — kept because it costs nothing and a wrong guess would be a total outage |
 | `WEBSITE_DNS_SERVER` | `10.53.244.4`, the hub resolver. Without it a VNet-integrated app resolves private-endpoint names to public addresses and every call is rejected |
 | `CORS_ORIGIN` | the Front Door endpoint hostname. Empty fails closed, so the frontend breaks in one visible request |
-| `APIM_GATEWAY_SECRET` | Key Vault reference to `apim-gateway-secret`. Empty is the off switch — the API ignores the gateway headers. See [[API-Gateway]] |
-| `EDGE_SECRET` | Key Vault reference to `edge-secret`. Empty is the off switch. See [[API-Gateway]] "Front Door edge secret" |
+| `APIM_GATEWAY_SECRET` | Key Vault reference to `apim-gateway-secret`. Counts only until the first vault read succeeds; after that `APIM_GATEWAY_SECRET_URI` decides, and the rotator changes the value without a restart. With neither set, the API ignores the gateway headers. See [[API-Gateway]] |
+| `EDGE_SECRET` | Key Vault reference to `edge-secret`. Counts only until the first vault read succeeds; after that `EDGE_SECRET_URI` decides, and the rotator changes the value without a restart. With neither set, the edge check is off. See [[API-Gateway]] "Front Door edge secret" and "Rotation" |
 | `SUMMARY_ENABLED`, `FOUNDRY_*` | the summariser, on in test |
 | `AUDIT_WORKSPACE_CUSTOMER_ID`, `APP_LOGS_WORKSPACE_CUSTOMER_ID` | `demi-audit-test`, `demi-logs-test` workspace ids. Back `/admin/audit`, `/admin/analytics`; empty answers 503 |
 | `COST_SCOPE`, `BUDGET_NAME` | `c4b0a8-test-rg` resource id, `demi-budget-test`. Back `/admin/cost`; empty `COST_SCOPE` answers 503, empty `BUDGET_NAME` drops `budget` from the response |
@@ -116,6 +117,7 @@ api-version split. The operational traps:
   the SDK does a bucket-region lookup. eagle-api reads its credentials from the OpenShift secret
   `nr-object-store-credential` in each namespace (`6cdc9e-test`, `6cdc9e-prod`); DEMI reads Key
   Vault secrets `minio-access-key` / `minio-secret-key` in `demi-kv-test` / `demi-kv-prod` instead.
+- **Rotated secrets are not changed by hand or by an eagle-edge deploy.** Writing a new version of one of the four rotated secrets skips the order the rotator keeps between the vault, APIM, Front Door and the checkers. An eagle-edge deploy run with `EDGE_SECRET_BOOTSTRAP=1` and a value overwrites the value in every `stampedgesecret` rule; without that variable the deploy leaves the rules alone. A Front Door `409` on a rotator write is retried on the next hourly run. The rotator's CI identity needs Website Contributor on the app, granted by hand after the first infrastructure deploy, or the workflow skips with a notice.
 - **`/name` is indexed on the NoSQL API** precisely so `ORDER BY` works, so sorting belongs in the
   query rather than in memory.
 - **The OpenShift `eagle-demi-api` pod crash-loops on its own unpaginated `/documents`.** Seed

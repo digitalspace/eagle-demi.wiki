@@ -25,7 +25,7 @@ The global policy deletes any client-supplied `X-Gateway-Secret`, `X-APIM-Subscr
 | `X-APIM-Subscription` | the resolved subscription name |
 | `X-Client-Ip` | the address APIM saw the request arrive from |
 
-`demi-api` trusts these headers only when the secret matches app setting `APIM_GATEWAY_SECRET` (a Key Vault reference). The caller's identity then resolves through an `apikeys` row `apim:<subscription-name>` with no key material, minted with `POST /api/admin/api-keys` and `id: "apim:<name>"`.
+`demi-api` trusts these headers only when the secret matches the latest `apim-gateway-secret` or `apim-gateway-secret-standby` in the vault (setting `APIM_GATEWAY_SECRET_URI`). The rotator changes the value; see "Rotation" below. The caller's identity then resolves through an `apikeys` row `apim:<subscription-name>` with no key material, minted with `POST /api/admin/api-keys` and `id: "apim:<name>"`.
 
 ## What reaches the gateway
 
@@ -38,19 +38,28 @@ The global policy deletes any client-supplied `X-Gateway-Secret`, `X-APIM-Subscr
 
 Front Door (`eagle-edge`, profile `eagle-edge-<env>`) terminates every connection one hop outside APIM. Without a check, the address APIM asserts is Front Door's own egress address, shared by every visitor.
 
-- Rule sets `rulesbackend` (the `/demi-search/*` and `/demi-projects/*` passthrough) and `rulesapi` (the DEMI frontend and admin `/api/*` routes) each carry a rule `stampedgesecret`. It overwrites the request header `X-Edge-Secret` with a shared value and drops whatever a client sent.
-- `demi-api` trusts the header only when it matches app setting `EDGE_SECRET`, with a constant-time compare (same helper as the gateway secret). A match lets it read `X-Azure-SocketIP`, the peer Front Door accepted the connection from, as the caller's address.
+- Rule sets `rulesdemi` (the `/demi-search/*`, `/demi-projects/*` and `/demi/api/*` routes), `rulesdemidocs` (document downloads) and `rulesapi` (the DEMI frontends' own `/api/*` routes) each carry a rule `stampedgesecret`. It overwrites the request header `X-Edge-Secret` with a shared value and drops whatever a client sent.
+- `demi-api` trusts the header only when it matches the latest `edge-secret` or `edge-secret-standby` in the vault (setting `EDGE_SECRET_URI`), with a constant-time compare (same helper as the gateway secret). A match lets it read `X-Azure-SocketIP`, the peer Front Door accepted the connection from, as the caller's address.
 - `X-Azure-ClientIP` is never read: Front Door derives it from the caller's own `X-Forwarded-For`, so any browser can pick it.
-- An empty `EDGE_SECRET` is the off switch: `demi-api` ignores the header and keys the anonymous bulk quota on the address APIM asserts.
+- With no vault URI and no `EDGE_SECRET` value, the check is off: `demi-api` ignores the header and keys the anonymous bulk quota on the address APIM asserts.
 
 The value is one shared secret per environment.
 
 | Side | Where it lives |
 |---|---|
-| DEMI | Key Vault secret `edge-secret`, set by hand from the environment's devbox, read by `demi-api-fc-<env>` as a reference (see [[Secret-Sync]]). Both param files name it in `optionalSecretNames`. |
-| eagle-edge | No Key Vault. `scripts/deploy-infra.sh` reads `EDGE_SECRET` from the environment, falling back to OpenShift secret `demi-app-secrets` in `6cdc9e-test` for test only; prod needs it exported. GitHub Actions reads the environment secret `EDGE_SECRET`. |
+| DEMI | Key Vault secret `edge-secret` in `demi-kv-<env>`, with `edge-secret-standby` beside it. `demi-api-fc-<env>` reads both from the vault every 5 minutes. Both param files name `edge-secret` in `optionalSecretNames`. |
+| eagle-edge | The `stampedgesecret` rule in each of the three rule sets. eagle-edge no longer reads `EDGE_SECRET` from the environment or from OpenShift; its deploys leave the rules as they are. |
 
-Rotate both sides together; a mismatch only drops callers back to the APIM path. Deploying eagle-edge with an empty value leaves an existing `stampedgesecret` rule in place with its old value, because the deploy is Incremental. Removing the header takes an explicit `az afd rule delete`.
+## Rotation
+
+`demi-secret-rotator-<env>` rotates `edge-secret` and `apim-gateway-secret`, and the two analytics headers, hourly and without a restart. Nothing is stopped or started. The full steps, timings, alerts and kill switch are in the eagle-demi README, "Secret rotator". For the two secrets on this page:
+
+- **`apim-gateway-secret`**: the rotator writes the new value to the vault. APIM re-reads the named value within 4 hours; the rotator waits 6 hours before it retires the old value.
+- **`edge-secret`**: the rotator patches the `stampedgesecret` rule in `rulesdemi`, `rulesapi` and `rulesdemidocs` through the Front Door API. Its identity, `demi-rotator-identity-<env>`, holds CDN Profile Contributor on those three rule sets. It retires the old value after every rule reads back the new one, 45 minutes after the last patch, and `GET /demi/api/health/trust` answers `edge: true`.
+- During a rotation the checkers accept both the old and the new value. If a step fails, the rotator logs `FAILED` and the alert `demi-secret-rotator-failed-<env>` mails `demi-alerts-<env>`.
+- The kill switch is an empty `rotatorTargets` and `rotatorRenew = false` in the param file.
+
+An eagle-edge deploy with an empty value leaves an existing `stampedgesecret` rule as it is, because the deploy is Incremental. Removing the header takes an explicit `az afd rule delete`. A deploy that carried a value would overwrite the one the rotator wrote; only `EDGE_SECRET_BOOTSTRAP=1`, for a profile with no such rule yet, does that. A Front Door `409` during a rotator write is retried on the next run. The GitHub environment secret `EDGE_SECRET` in eagle-edge is no longer read; its deletion is pending.
 
 ## Caller IP reads from the right
 

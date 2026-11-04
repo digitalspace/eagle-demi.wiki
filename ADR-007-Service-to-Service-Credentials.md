@@ -119,3 +119,11 @@ the problem an API gateway is bought for.
   app's managed identity cannot do it. See [[Azure-Environments]].
 - Key expiry defaults to 90 days, matching the landing zone's maximum secret lifetime. `lastUsedAt`
   finds the keys nobody uses before they lapse in production.
+- Registry keys that DEMI itself presents, such as the PDF title worker's `pdf-title-worker-api-key`
+  held in `demi-kv-<env>`, are still replaced by hand with issue-new-then-revoke-old. The secret
+  rotator renews the vault copy's expiry but does not touch the registry row, so the key lapses at
+  its own `expiresAt`.
+- The shared secrets between DEMI's own components are not registry keys: `edge-secret`,
+  `apim-gateway-secret`, `analytics-shared-header` and `analytics-audit-header`. They live in Key
+  Vault and the secret rotator replaces them every cycle with no revocation step, because checkers
+  accept the old and the new value for the overlap. See the eagle-demi README, "Secret rotator".
