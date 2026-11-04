@@ -136,7 +136,7 @@ when `RECONCILE_ENGAGE_SCHEDULE` is set.
 | `SYNC_OUT_EAGLE_NATIVE_ENABLED` | `true` lets sync-out create documents, notifications, organizations, projects, comment periods and Updates that DEMI made, and send DEMI-native comment periods. Sync-out mints the id for a row that has none. Default `false`: those sends are held, not recorded as sent. |
 | `SYNC_OUT_EAGLE_DOCUMENT_ENABLED` | `true`, with `SYNC_OUT_EAGLE_ENABLED`, lets the document consumer send DEMI document edits and level changes to eagle-api, and create documents when the native switch is on. Default `false`. |
 | `SYNC_OUT_EAGLE_ORGANIZATION_ENABLED` | `true`, with `SYNC_OUT_EAGLE_ENABLED`, lets the organization consumer send DEMI-created organizations to eagle-api. Default `false`. |
-| `SYNC_OUT_EAGLE_PROJECT_ENABLED` | `true`, with `SYNC_OUT_EAGLE_ENABLED`, lets the project consumer send DEMI-created projects to eagle-api. Default `false`. |
+| `SYNC_OUT_EAGLE_PROJECT_ENABLED` | `true`, with `SYNC_OUT_EAGLE_ENABLED`, lets the project consumer send DEMI-created projects, and DEMI-owned Eagle projects by PUT only (never created), to eagle-api. Default `false`. |
 | `SYNC_OUT_EAGLE_NOTIFICATION_ENABLED` | `true`, with `SYNC_OUT_EAGLE_ENABLED`, lets the notification consumer send DEMI-created notifications to eagle-api. Creating one also needs `SYNC_OUT_EAGLE_NATIVE_ENABLED`. Default `false`. |
 | `SYNC_OUT_EAGLE_UPDATE_ENABLED` | `true`, with `SYNC_OUT_EAGLE_ENABLED`, lets the update consumer send DEMI-created Updates to eagle-api. Creating one also needs `SYNC_OUT_EAGLE_NATIVE_ENABLED`. An Update that names a record not yet in Eagle is held until that record is sent. Default `false`. |
 | `SYNC_OUT_EAGLE_COMMENT_ENABLED` | Default `false`. No consumer reads it. |
