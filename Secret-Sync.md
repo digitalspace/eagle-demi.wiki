@@ -83,6 +83,10 @@ Optional per environment, named in that environment's `optionalSecretNames` para
 | `openshift-token-<env>` | ServiceAccount token the sync writes OpenShift Secrets with | every environment that syncs |
 | `dev-openshift-token` | the same, for `6cdc9e-dev` | `demi-kv-test` only |
 
+The secret sync does not map `apim-gateway-secret`, `edge-secret`, `analytics-shared-header` or
+`analytics-audit-header`. `demi-secret-rotator-<env>` owns those four; see the eagle-demi README,
+"Secret rotator", and [[API-Gateway]] "Rotation".
+
 ## OpenShift side
 
 Each synced namespace carries a ServiceAccount `secret-sync` with a Role scoped to `secrets`
