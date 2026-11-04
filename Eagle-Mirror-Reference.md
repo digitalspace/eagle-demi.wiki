@@ -9,6 +9,8 @@ The push design is in [[Sync-Architecture]].
 and document. Each takes the raw Eagle record. DEMI stores it under `sources.eagle` and derives the
 row's `read[]` and `isPublished` from it.
 
+A DEMI write to a mirrored row takes it over, so a later Eagle push changes only its Eagle copy, plus a comment period's staff fields.
+
 | Kind (Eagle model of the same name) | DEMI route | Cosmos container | Partition key |
 |---|---|---|---|
 | `commentPeriod` | `PUT /api/eagle/commentperiods/{eagleId}` | `commentPeriods` | `/projectId` (the DEMI project id) |
