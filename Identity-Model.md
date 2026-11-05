@@ -5,8 +5,11 @@ right.
 
 ## The rule
 
-Track project ids are the master id for projects in DEMI. Track (`epictrack-api`) is a superset of
-Eagle: projects are created in Track, and business syncs them into Eagle by hand. Eagle's MongoDB is
+Track project ids are the master id for every project that has a Track record. Track
+(`epictrack-api`) is a superset of Eagle: projects are created in Track, and business syncs them
+into Eagle by hand.
+
+A project made in DEMI with no Track id gets a UUID id (see Rows DEMI creates). Eagle's MongoDB is
 being retired.
 
 ## Projects
@@ -93,7 +96,7 @@ stays dormant.
 
 ## Rows DEMI creates
 
-A project made in DEMI is native: it has no `sources.track`. Its row id is the `trackProjectId` the create named, or a UUID when the create named none. The eagle-admin create sends none.
+A project made in DEMI is native: it has no `sources.track`. Its row id is the `trackProjectId` the create named, or a UUID when the create named none.
 Sync-out mints its Eagle id and stores it as `eagleId` and as `syncOut.eagle.mintedId`
 ([[ADR-014-Sync-Out]]).
 

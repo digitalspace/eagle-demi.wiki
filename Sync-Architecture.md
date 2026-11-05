@@ -259,10 +259,10 @@ The nightly `syncTrackTeams` run ends with the assessment pass, `src/scripts/dat
 
 `documentPhases` is staff-only (`defaultVis: 2`). Each Eagle push or Track mirror keeps the stored `documentPhases` and derives `assessments` again from it.
 
-A Track project's DEMI `id` **is** its Track project id, so `PUT /api/projects/<trackProjectId>` is the existing
-update route, behind `authMiddleware` + `requireWrite`. `createProject` takes the `id` from a `trackProjectId` in the
-body. A body with none gets a UUID `id`, `trackProjectId: null` and `sourceSystem: 'demi'`. Track does not call the route; [[ADR-009-Track-Feed]] holds the options considered
-for the feed.
+A Track project's DEMI `id` **is** its Track project id, so `PUT /api/projects/<trackProjectId>`
+is the existing update route, behind `authMiddleware` + `requireWrite`. [[Identity-Model]] owns
+the id a create gets. Track does not call the route; [[ADR-009-Track-Feed]] holds the options
+considered for the feed.
 
 ## The seed
 
