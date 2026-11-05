@@ -13,8 +13,8 @@ being retired.
 
 | Field | Value | Why |
 |---|---|---|
-| `id` | Track project id, as a String | It is also the Cosmos partition key |
-| `trackProjectId` | the same value, as a Number | `merge/project.js` writes it this way |
+| `id` | Track project id, as a String; a UUID on a project made in DEMI with no Track id | It is also the Cosmos partition key |
+| `trackProjectId` | the same value, as a Number; null on a UUID row | `merge/project.js` writes it this way |
 | `eagleId` | the Eagle `_id`, an attribute | Keeps existing Eagle URLs resolvable |
 | `sourceSystem` | `track` \| `eagle` \| `demi` | Provenance |
 
@@ -93,7 +93,7 @@ stays dormant.
 
 ## Rows DEMI creates
 
-A project made in DEMI is native: it has no `sources.track`, and its row id is the Track project id.
+A project made in DEMI is native: it has no `sources.track`. Its row id is the `trackProjectId` the create named, or a UUID when the create named none. The eagle-admin create sends none.
 Sync-out mints its Eagle id and stores it as `eagleId` and as `syncOut.eagle.mintedId`
 ([[ADR-014-Sync-Out]]).
 
