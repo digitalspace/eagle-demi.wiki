@@ -108,8 +108,9 @@ Engagements flow **ENGAGE → DEMI → Eagle**. DEMI is the source of truth for 
 - A second system that needs these rows, or a kind moved to DEMI, is one more registry line.
 - `staff` is a bypass role in eagle-api (`JWT_BYPASS_ROLES` in `api/helpers/auth.js`). The
   `demi-sync-out` secret is therefore broad write access to Eagle and lives only in Key Vault.
-- A staff edit in eagle-admin to an ENGAGE-owned period is overwritten by the next send or
-  `--repair`.
+- A staff edit to an ENGAGE-owned period through eagle-api, as the released eagle-admin does, is
+  overwritten by the next send or `--repair`. eagle-admin `develop` writes through DEMI, which refuses
+  that edit with a 409.
 - When the Angular line retires, the change is the one in the "Removing Eagle" bullet.
 - The rollback order is in [[Sync-Architecture]].
 
