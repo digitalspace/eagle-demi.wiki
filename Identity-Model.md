@@ -6,11 +6,10 @@ right.
 ## The rule
 
 Track project ids are the master id for every project that has a Track record. Track
-(`epictrack-api`) is a superset of Eagle: projects are created in Track, and business syncs them
-into Eagle by hand.
+(`epictrack-api`) is a superset of Eagle: projects with a Track record are created there, and
+business syncs them into Eagle by hand. Eagle's MongoDB is being retired.
 
-A project made in DEMI with no Track id gets a UUID id (see Rows DEMI creates). Eagle's MongoDB is
-being retired.
+A project made in DEMI with no Track id gets a UUID id (see Rows DEMI creates).
 
 ## Projects
 
@@ -96,9 +95,13 @@ stays dormant.
 
 ## Rows DEMI creates
 
-A project made in DEMI is native: it has no `sources.track`. Its row id is the `trackProjectId` the create named, or a UUID when the create named none.
+A project made in DEMI is native: it has no `sources.track`. Its row id is the `trackProjectId`
+the create named, or a UUID when the create named none.
 Sync-out mints its Eagle id and stores it as `eagleId` and as `syncOut.eagle.mintedId`
 ([[ADR-014-Sync-Out]]).
+
+The eagle-admin builds that create this way are listed in the eagle-dev-guides wiki page
+[Architecture Overview](https://github.com/bcgov/eagle-dev-guides/wiki/Architecture-Overview).
 
 `mintedId` equal to `eagleId` marks a native row whose Eagle id sync-out minted. A native project
 linked to an existing Eagle project by staff is still native, but sync-out does not send it. A document
