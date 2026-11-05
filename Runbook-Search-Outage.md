@@ -13,8 +13,10 @@ and `azure/search/README.md` in the repo.
 
 ## 1. Name the cause
 
+The Function host answers this check, not the edge.
+
 ```bash
-curl -s https://www.projects.eao.gov.bc.ca/demi-search/health/search-schema
+curl -s https://demi-api-fc-prod.azurewebsites.net/health/search-schema
 ```
 
 `{"ok":true}` means every committed field is in the live index. A 503 names the index and the
