@@ -212,14 +212,18 @@ evidence of a run.
 A timer is registered only when its setting is set. A Track edit to name, description,
 `proponentName`, type or address reaches the DEMI row within five minutes, because Track is the
 source for those fields (`SOURCE_FIRST` in `src/ownership/project.js`), and eagle-public reads DEMI directly.
-Eagle wins `projectState`, so the poll sets it from Eagle's `status` on a row that has one.
+Eagle wins `projectState`, so the poll sets it from Eagle's `status` on a row whose Eagle copy has one.
 
-A field staff saved with `PUT /projects/:id` stops following Track and Eagle. The PUT stamps it in
-`staffEditedAt`, and the poll, the seed and the Eagle push keep the stored value. No route clears a stamp.
+A field staff saved with `PUT /projects/:id` stops following Track and Eagle. Held fields are the fields
+Track feeds, `centroid`, `currentPhaseName` and `phaseHistory`. The PUT stamps each held field it changes
+in `staffEditedAt`, and the poll, the seed (`--reconcile` included) and the Eagle push keep the stored
+value, an absent one included. One exception: a re-seed that unlinks a row from its Eagle project drops a
+stamped `phaseHistory`. Clearing a stored valid `centroid` is stamped. A `POST /projects` over a stored
+row stamps again only fields that are already stamped and adds no new stamp. No route clears a stamp.
 
-The poll line carries `held=`, the rows with at least one staff-saved field the feed disagrees with,
+The poll line carries `held=`, the rows with at least one staff-saved Track field the feed disagrees with,
 and `stateMoved=`, the rows whose `projectState` changed. When `stateMoved` is above 0 the poll also logs
-`[track-projects] projectState moves "<from>" -> "<to>" x<count>`, one entry per pair.
+one line, `[track-projects] projectState moves "<from>" -> "<to>" x<count>`, with the pairs joined by `; `.
 
 A push from eagle-api carries no Track phases or works, so `mergeEaglePush` in
 `src/controllers/nosql/project.js` puts the stored `phases` and `works` back on a row that has a Track
@@ -267,7 +271,7 @@ The nightly `syncTrackTeams` run ends with the assessment pass, `src/scripts/dat
 
 `documentPhases` is staff-only (`defaultVis: 2`). Each Eagle push or Track mirror keeps the stored `documentPhases` and derives `assessments` again from it.
 
-The phase timeline is Eagle first (`src/merge/assessments.js`). A phase dated from Eagle documents replaces Track's phase of the same stage. A tie in rank sorts the documents phase first. `activeWork.currentPhase` is the current block's Eagle phase name when the row has one, else Track's open phase.
+The phase timeline is Eagle first (`src/merge/assessments.js`). A phase dated from Eagle documents replaces Track's phase of the same stage. A tie in rank sorts the documents phase first. `activeWork.currentPhase` is the current block's Eagle phase name when the work is under the current Act and the row has one, else Track's open phase. A Track work with no Act counts as the 2018 Act, so it never takes the Eagle phase of another Act.
 
 Document phases are kept, so a project's `phaseIds` can include their ids. A phase filter in search can then match more projects.
 

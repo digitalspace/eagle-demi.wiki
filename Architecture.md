@@ -51,6 +51,7 @@ the field meanings.
   other fills a gap. The fields come from `TRACK_PRECEDENCE`, an explicit
   `[target, trackField, eagleField]` map rather than `{...eagle, ...track}`. A spread overwrites with
   `undefined` and would erase real data, such as the `abbreviation` that 12 Track records lack.
+  A field staff saved keeps its stored value over both sources ([[Sync-Architecture]]).
 - `isPublished` mirrors the `read[]` ACL and is never an independent signal, on both the Track and the
   Eagle-only path.
 - `buildProjectIndex(projects).resolve(ref)` returning null is load-bearing. A row whose parent does
