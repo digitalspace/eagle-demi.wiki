@@ -111,6 +111,10 @@ Eagle's echo of the create lands on the row by `eagleId`, so the row stays singl
 under that Eagle id is a twin, `eagle-<eagleId>` for a project; [[ADR-014-Sync-Out]] describes the
 check that finds it.
 
+A read by Eagle id, such as `GET /projects/<eagleId>`, answers the Track row when a Track row and its
+twin both carry that id. The twin answers only when it is the one row (`pickByEagleId` in
+`src/repositories/projects.js`).
+
 A re-seed keeps native rows whole ([[Architecture]]).
 
 ## Where the master id comes from
