@@ -210,8 +210,16 @@ Cosmos has no sync status field and the admin API has no sync endpoint. The log 
 evidence of a run.
 
 A timer is registered only when its setting is set. A Track edit to name, description,
-`proponentName`, type, address or state reaches the DEMI row within five minutes, because Track wins
-those fields (`TRACK_PRECEDENCE` in `src/ownership/project.js`), and eagle-public reads DEMI directly.
+`proponentName`, type or address reaches the DEMI row within five minutes, because Track is the
+source for those fields (`SOURCE_FIRST` in `src/ownership/project.js`), and eagle-public reads DEMI directly.
+Eagle wins `projectState`, so the poll sets it from Eagle's `status` on a row that has one.
+
+A field staff saved with `PUT /projects/:id` stops following Track and Eagle. The PUT stamps it in
+`staffEditedAt`, and the poll, the seed and the Eagle push keep the stored value. No route clears a stamp.
+
+The poll line carries `held=`, the rows with at least one staff-saved field the feed disagrees with,
+and `stateMoved=`, the rows whose `projectState` changed. When `stateMoved` is above 0 the poll also logs
+`[track-projects] projectState moves "<from>" -> "<to>" x<count>`, one entry per pair.
 
 A push from eagle-api carries no Track phases or works, so `mergeEaglePush` in
 `src/controllers/nosql/project.js` puts the stored `phases` and `works` back on a row that has a Track
@@ -258,6 +266,10 @@ The nightly `syncTrackTeams` run ends with the assessment pass, `src/scripts/dat
 | Log | Its own `[assessment-phases] mode=… projects=… written=… unchanged=… failures=…` line. |
 
 `documentPhases` is staff-only (`defaultVis: 2`). Each Eagle push or Track mirror keeps the stored `documentPhases` and derives `assessments` again from it.
+
+The phase timeline is Eagle first (`src/merge/assessments.js`). A phase dated from Eagle documents replaces Track's phase of the same stage. A tie in rank sorts the documents phase first. `activeWork.currentPhase` is the current block's Eagle phase name when the row has one, else Track's open phase.
+
+Document phases are kept, so a project's `phaseIds` can include their ids. A phase filter in search can then match more projects.
 
 A Track project's DEMI `id` **is** its Track project id, so `PUT /api/projects/<trackProjectId>`
 is the existing update route, behind `authMiddleware` + `requireWrite`. [[Identity-Model]] owns

@@ -47,7 +47,8 @@ with `listNative` and passes them to `buildRegistry` as `nativeRows`.
 Merge rules are pure functions with no I/O, so every rule is tested as data. [[Identity-Model]] owns
 the field meanings.
 
-- Track wins and Eagle fills gaps, through `TRACK_PRECEDENCE`, an explicit
+- `SOURCE_FIRST` names the source that wins each field (Eagle for `projectState`, Track for the rest); the
+  other fills a gap. The fields come from `TRACK_PRECEDENCE`, an explicit
   `[target, trackField, eagleField]` map rather than `{...eagle, ...track}`. A spread overwrites with
   `undefined` and would erase real data, such as the `abbreviation` that 12 Track records lack.
 - `isPublished` mirrors the `read[]` ACL and is never an independent signal, on both the Track and the
