@@ -42,7 +42,30 @@ An ENGAGE push writes to the first of these that exists:
 1. the row whose `engagementId` matches the path, in the parent's partition first, then in any other;
 2. the row whose `id` equals `engagement.trackingId` (an Eagle period ENGAGE already pushed, adopted
    on the first push);
-3. the row `engage-<engagementId>`, created when none exists.
+3. the row `engage-<engagementId>`;
+4. the one Eagle period that matches on URL under the rules below, adopted like join 2.
+
+With no match, the push creates `engage-<engagementId>`.
+
+Join 4 runs only for a published engagement with no `trackingId`, so a draft, a delete or a tracked
+push never joins. It compares `metURL` path and query, because ENGAGE and Eagle can hold one period
+under different hosts. The scheme, host, fragment and a trailing slash are ignored, and a URL with no
+path never matches.
+
+A draft-first engagement keeps its own row: its first push creates `engage-<engagementId>`, and join 1
+finds that row on every later push.
+
+| A candidate must | Why |
+|---|---|
+| sit in the same project | Two projects can share a path. |
+| have `sourceSystem: 'eagle'` and no `engagementId` | A DEMI row or another engagement's row is never taken. |
+| not be deleted | The join must not revive a deleted period. |
+| be public, with `public` in `read` | The join must not make a staff-only period public. |
+| have `dateStarted` to `dateCompleted` overlap the push's `start` to `end` | An older or newer period can share the path. |
+| have all four of those dates | A missing or unparseable date on either side means no join. |
+
+Exactly one candidate joins. With more than one, the push logs a URL ambiguity warning and creates
+`engage-<engagementId>`. The ENGAGE reconcile reports those periods under `duplicates`.
 
 A row id never changes after creation. If the row found already carries a different `engagementId`,
 the push is refused with `TRACKING_ID_CLAIMED`.
@@ -107,7 +130,7 @@ the rows checked against Eagle.
 | `skipped` | A live row with no `eagleId` that sync-out will not create in Eagle: it has no `metURL`, or sync-out recorded `skipped` at its current `syncVersion`. |
 | `missingInEagle` | The row has an `eagleId` and Eagle holds no such period. |
 | `drift` | Eagle's copy differs in `dateStarted`, `dateCompleted` (compared to the minute), `isPublished` or `metURL`; or the row is deleted and Eagle still holds the period (`isDeleted`). |
-| `duplicates` | An Eagle project with more than one period on the same `metURL`. |
+| `duplicates` | An Eagle project with more than one period on the same `metURL` path, hosts ignored. |
 | `conflicts` | Sync-out found an Eagle period on the row's `metURL` that DEMI already holds as an Eagle-owned row, and did not adopt it. Carries `candidateEagleId`. |
 | `engageMissingInDemi` | ENGAGE lists an engagement under a project and DEMI has no row for it. Engagements under a notification are skipped. |
 | `queued` | Rows `--repair` queued. |
