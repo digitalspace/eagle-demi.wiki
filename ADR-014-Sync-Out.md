@@ -33,9 +33,10 @@ Engagements flow **ENGAGE → DEMI → Eagle**. DEMI is the source of truth for 
 - **Version.** Every DEMI-side write raises the row's `syncVersion`: the ENGAGE ingest and every
   domain `writeRow`. The Eagle mirror does not. The worker sends a row whose version is past the one
   it last sent, and skips the rest.
-- **Kind registry.** `src/sync-out/kinds.js` lists each kind with its repository, the names of the
-  consumers that send it, and its reconcile hook. Six kinds are registered: `commentPeriod`,
-  `document`, `notification`, `organization`, `project` and `update`. A Flip adds one line here and its consumer.
+- **Kind registry.** `src/sync-out/kinds.js` lists each kind with its repository and consumer names;
+  `HOOKS` in `src/sync-out/reconcile.js` holds the reconcile hooks, and `reconcileOf(kind)` returns one.
+  Seven kinds are registered: `comment`, `commentPeriod`, `document`, `notification`, `organization`,
+  `project` and `update`. A Flip adds one line here and its consumer.
 - **Kind reconcile.** Every kind reconciles through the pending hook (`src/sync-out/pending.js`),
   which lists the rows that owe a send and queues them again on `--repair`. `commentPeriod` first
   runs the ENGAGE checks in `reconcile-engage.js`. The `reconcileEngage` timer runs every kind's hook.
