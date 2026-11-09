@@ -73,4 +73,4 @@ A saved lasso's filter chip shows the lasso's name instead of "Lasso area". An a
 
 Run `yarn dev` for a local server, `yarn lint`, `yarn test` (Vitest) and `yarn build`, which writes to `frontend/dist`. `node scripts/e2e-smoke.mjs` smoke-tests a build against `yarn preview`. It needs Playwright's Chromium, found on the module path or through `PLAYWRIGHT_MODULE`.
 
-`design/README.md` and `design/handoffs/2026-08-28-revision/` in the `eagle-demi` repo hold the design handoff material for this shell.
+`design/README.md` in the `eagle-demi` repo describes how a design handoff becomes code.

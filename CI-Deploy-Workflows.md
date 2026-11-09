@@ -56,12 +56,11 @@ This workflow deploys `pdf-title/` to `demi-pdf-title-test`. What the worker doe
 This workflow is `workflow_dispatch` only. It takes a `version` input shaped `vX.Y.Z`, plus the break-glass inputs below, and it must never gain a `push:` trigger. The deploy jobs validate the version shape, then check out `refs/tags/<version>` into a subdirectory while scripts come from the ref the workflow runs.
 
 1. **verify-search-schema** builds a probe body from the tag's `azure/search/indexes/*.json` and POSTs it to `/health/search-schema` on the app serving production (`scripts/search-schema-probe.sh`). The endpoint runs each select and orderby against the live index with `top: 0`. It then runs `scripts/search-data-probe.sh`, which checks that live rows carry the values the site reads.
-2. **deploy-extractor** (needs verify-search-schema) probes whether `eagle-extractor-prod` exists. It skips its own steps when the app is absent and otherwise packages `extractor/`, runs `config-zip` and waits for `extract_document`.
-3. **deploy-api** (needs verify-search-schema and deploy-extractor) deploys through `.github/actions/deploy-api-flex`: install, `yarn workspaces focus --production`, package, `config-zip`, wait for the `api` route. It then warms the app with `/health` and runs `scripts/search-smoke.sh` through the Front Door route `https://projects.eao.gov.bc.ca/demi-search`.
-4. **deploy-pdf-title** (needs deploy-api, because the worker calls it) uses the staging probe-and-skip pattern, then waits for `pdf_title_run`. The rollback job redeploys the API only, so a worker failure leaves the new API serving and the release unpublished.
-5. **rollback** and **publish-release** are described in [[Release-Process]].
+2. **deploy-api** (needs verify-search-schema) deploys through `.github/actions/deploy-api-flex`: install, `yarn workspaces focus --production`, package, `config-zip`, wait for the `api` route. It then warms the app with `/health` and runs `scripts/search-smoke.sh` through the Front Door route `https://projects.eao.gov.bc.ca/demi-search`.
+3. **deploy-pdf-title** (needs deploy-api, because the worker calls it) uses the staging probe-and-skip pattern, then waits for `pdf_title_run`. The rollback job redeploys the API only, so a worker failure leaves the new API serving and the release unpublished.
+4. **rollback** and **publish-release** are described in [[Release-Process]].
 
-The ordering exists because all deploy jobs sit behind the same `prod` environment and would otherwise start together. The API must not serve while the extractor feeding it is still coming up, and must not ship selects the live indexes cannot answer.
+The ordering exists because all deploy jobs sit behind the same `prod` environment and would otherwise start together. The API must not ship selects the live indexes cannot answer.
 
 ### Schema probe outcomes
 

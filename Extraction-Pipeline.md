@@ -69,9 +69,7 @@ package.
 OCR, docling, page batching and tiling all run on the box. One POST of markdown per document crosses
 into Azure, because Cosmos is the system of record and AI Search indexes it on a `PT5M` schedule.
 
-No Azure-side extraction path is in service. `extractor/` (queue-triggered Python Azure Functions) and
-`azure/modules/extractor.bicep` exist in the repo. `azure/main.bicep` does not reference the module, and
-no extractor function app exists in either subscription.
+No Azure-side extraction path is in service.
 
 `src/extract.js` is the only in-repo docling-serve client and PDF page-batching code. It splits PDFs
 into `DEMI_BATCH_PAGES` batches (default 10).
@@ -157,10 +155,9 @@ emit over a thousand chunks. A per-block bound would let peak memory follow bloc
 
 ## Page numbers
 
-The extractor writes a form feed (`\f`) between consecutive pages, never leading or trailing, and still
-marks an empty page so later pages keep their number. The text path (`extract.py`, `join_pages` in
-`ocr.py`) and the OCR path both emit it. On the host, `worker.py` calls `export_to_markdown(page_no=N)`
-per page and joins with the marker.
+The host writes a form feed (`\f`) between consecutive pages, never leading or trailing, and still
+marks an empty page so later pages keep their number. `worker.py` calls `export_to_markdown(page_no=N)`
+per page and joins with the marker in `join_pages`.
 
 Formats with no page map (office files, images) export once with no marker.
 

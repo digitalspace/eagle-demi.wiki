@@ -85,7 +85,7 @@ azure/
                                # search-existing, api-function-flex, apim, devbox, secret-sync,
                                # pdf-title-worker, availability, observability, audit-logs,
                                # cost-budget, static-site, foundry, document-storage,
-                               # document-intake, document-backup, extractor
+                               # document-intake, document-backup
 ```
 
 `main.bicep` always wires `api-function-flex` when the Flex subnet id is set. Foundation modules
@@ -102,7 +102,7 @@ Each of these deploys only when its flag is true:
 | `pdf-title-worker` | `deployPdfTitleWorker` and its API-key secret in `optionalSecretNames` |
 
 Prod deploys none of `ai-search`, `document-storage`, `document-intake`, `foundry` or `static-site`.
-`document-backup` deploys on its own from its two param files. `extractor` is not referenced.
+`document-backup` deploys on its own from its two param files.
 
 The frontend is not an App Service. The bundle is blobs in the `$web` container of a storage
 account, published through a shared **Azure Front Door Standard** profile, `eagle-edge-<env>`. Two

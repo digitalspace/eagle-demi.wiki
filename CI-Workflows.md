@@ -25,10 +25,10 @@ Each deploy declares its own concurrency group, so a React-only change under `fr
 
 PR Validation runs on every pull request against `main`. It has four jobs and sets `permissions: contents: read`, so a Dependabot or fork PR gets the same token scope as a maintainer's.
 
-- **Test & Lint API**: `yarn lint`, `yarn test`, the extractor suite `extractor/test_extract.py` (checks `decide()` against `extraction-host/worker.py` over 3,000 generated inputs, with `requests` pinned) and the `pdf-title` pytest suite. Node 22 matches the Flex host runtime; Python is 3.11.
+- **Test & Lint API**: `yarn lint`, `yarn test`, the extraction host check `python3 extraction-host/worker.py --selfcheck` (pins the `decide()` routing rule, touches no network, with `requests` pinned) and the `pdf-title` pytest suite. Node 22 matches the Flex host runtime; Python is 3.11.
 - **Test & Build Frontend**: `yarn --cwd frontend lint`, `test` and `build`, then a browser smoke test. Node 24, 15-minute timeout.
 - **Search Schema Change**: acts only when the diff touches `azure/search/**` or a `*_SELECT` constant in `src/search/ai-search.js`. It probes the test API with the branch's index definitions (`scripts/search-schema-probe.sh`). The PR description must carry `Search-Schema: applied test`, which says the author ran `scripts/demi-devbox.sh apply --env test`.
-- **Validate Bicep Template**: `az bicep build` on `main.bicep` and `modules/extractor.bicep`, then `az bicep build-params` on `main.test.bicepparam` and `main.prod.bicepparam`. The job has no Azure login, so it cannot deploy.
+- **Validate Bicep Template**: `az bicep build` on `main.bicep`, then `az bicep build-params` on `main.test.bicepparam` and `main.prod.bicepparam`. The job has no Azure login, so it cannot deploy.
 
 The smoke step serves the build with `vite preview` on `127.0.0.1:4173`, then runs `frontend/scripts/e2e-smoke.mjs`. The job installs a pinned Playwright and headless Chromium into `$RUNNER_TEMP` and passes its path in `PLAYWRIGHT_MODULE`, because the app does not depend on Playwright.
 

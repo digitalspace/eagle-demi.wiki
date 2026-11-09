@@ -37,7 +37,6 @@ The notes cover a different range than the version bump. The bump counts from th
 Prerequisites, all created by hand once and none created by the workflow:
 
 - Resource group `rg-demi-prod` exists.
-- The extractor Function App, if wanted in prod, is deployed once from `azure/modules/extractor.bicep`. The workflow ships code to it only when it exists and never runs an ARM deployment.
 - UAMI `demi-cicd-prod` has the roles in [[CI-Deploy-Workflows]] and nothing on `demi-search-prod` or Storage.
 - A federated credential `gh-env-prod` on that UAMI has issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange` and subject `repo:digitalspace/eagle-demi:environment:prod`.
 - The `prod` GitHub environment has secrets `AZURE_CLIENT_ID` and `AZURE_TENANT_ID`, variables `AZURE_SUBSCRIPTION_ID` and `AZURE_RESOURCE_GROUP` (`rg-demi-prod`), and a deployment tag policy limited to `v*`.
@@ -47,7 +46,7 @@ Before you dispatch:
 1. Run `scripts/demi-devbox.sh drift --env prod` and apply if it reports drift ([[Runbook-Search-Outage]]). The workflow's `verify-search-schema` job stops the release on drift, but running it first catches drift before a human is waiting on a dispatch.
 2. Confirm someone reads the action group that mails the alerts `demi-search-failures-prod` and `demi-search-5xx-ratio-prod`, which page on the two shapes of a search outage. A third alert, `demi-search-availability-prod`, checks the public endpoint every five minutes.
 
-The deploy jobs run in sequence even though they sit behind the same `prod` approval. The API, which serves live traffic, deploys only after the extractor feeding it is up, and a failure anywhere stops the release instead of leaving half of it shipped.
+The deploy jobs run in sequence even though they sit behind the same `prod` approval. The API, which serves live traffic, deploys only after the search schema check passes, and a failure anywhere stops the release instead of leaving half of it shipped.
 
 `publish-release` runs last and needs every deploy job to succeed, so nothing publishes a release for code that is not serving. It also appends the note naming any skipped search probe to the release notes.
 
