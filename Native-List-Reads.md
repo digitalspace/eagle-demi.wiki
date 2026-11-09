@@ -85,7 +85,7 @@ A list without `q` is read from Cosmos alone. `/documents` is described above.
 
 Default order `name asc`. Sort keys: `name`, `dateUpdated`, `proponentName`, `projectType`, `sector`, `region`, `currentPhaseName.name`, `eacDecisionSort`. Phase sorts on the phase's name, not its id.
 
-`eacDecisionSort` holds `eacDecision.name`. It is a separate field so that a project with no decision does not gain an `eacDecision` object that readers show as a decision. `src/scripts/backfill-project-sort-fields.js` fills it on rows written earlier.
+`eacDecisionSort` holds `eacDecision.name`. It is a separate field so that a project with no decision does not gain an `eacDecision` object that readers show as a decision.
 
 | Filter | Takes |
 |---|---|
@@ -108,7 +108,7 @@ A field the row already holds, null included, is left alone.
 
 ## Native GET /updates
 
-Default order `dateAdded desc`. Sort keys: `dateAdded`, `dateUpdated`, `publishDate`, `headline`, `type`, `pinned`, `status`. The mirror stores `pinned` and `complianceAndEnforcement` as booleans (false when Eagle sets none) and `status` as null when there is none. `src/scripts/backfill-update-sort-fields.js` fills rows written earlier.
+Default order `dateAdded desc`. Sort keys: `dateAdded`, `dateUpdated`, `publishDate`, `headline`, `type`, `pinned`, `status`. The mirror stores `pinned` and `complianceAndEnforcement` as booleans (false when Eagle sets none) and `status` as null when there is none.
 
 | Filter | Takes |
 |---|---|

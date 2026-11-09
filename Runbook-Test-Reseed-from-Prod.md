@@ -84,7 +84,7 @@ scripts/reseed-test.sh baseline
 
 Gate: exit 0. It saves container counts, the public snapshot (Pacific Link row, `EXTENDED_PROJECT_PAGES`, prod and test counts) and `drift`. `drift` pulls `/opt/eagle-demi`, so the tool skips it with a warning for any other checkout.
 
-Stop if `drift` fails: fix the index first ([[Runbook-Search-Outage]]). The baseline is the only record of the starting state, so keep it.
+Stop if `drift` fails: fix the index first ([Runbook-Search-Outage](https://github.com/digitalspace/eagle-demi/blob/main/docs/runbook-search-outage.md)). The baseline is the only record of the starting state, so keep it.
 
 ### 4. Seed dry run (S2)
 

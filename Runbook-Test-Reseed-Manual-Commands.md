@@ -35,7 +35,7 @@ curl -s https://test.projects.eao.gov.bc.ca/demi-search/config
 
 Also record the per-container counts (a `COUNT` query per container through `demi-run`), `/admin/index-progress`, and the `/admin/reconcile` output. Save the Pacific Link row and the `EXTENDED_PROJECT_PAGES` value from the config.
 
-Expect `drift` to exit 0 and the config value to be `{"6abf251529e23409d1307085": "pacific-link"}`. Stop if `drift` fails: fix the index first ([[Runbook-Search-Outage]]).
+Expect `drift` to exit 0 and the config value to be `{"6abf251529e23409d1307085": "pacific-link"}`. Stop if `drift` fails: fix the index first ([Runbook-Search-Outage](https://github.com/digitalspace/eagle-demi/blob/main/docs/runbook-search-outage.md)).
 
 ### 2. Seed dry run (S2)
 

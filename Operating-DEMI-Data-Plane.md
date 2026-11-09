@@ -35,7 +35,7 @@ from a live index — the failure class that is otherwise invisible until a quer
 and 400s. The repo README documents the underlying command. `GET /health/search-schema` checks the
 same thing over HTTP, unauthenticated, without touching the devbox: 200 means every live index can
 answer what the app asks; 503 names the index and the missing field. Outage response, the fix
-(`demi-devbox.sh apply`) and rollback: [[Runbook-Search-Outage]].
+(`demi-devbox.sh apply`) and rollback: [Runbook-Search-Outage](https://github.com/digitalspace/eagle-demi/blob/main/docs/runbook-search-outage.md).
 
 `drift` is one run command. `apply` is three or four, one per phase, because each call is a 20-45 s
 ARM round trip and per-index writes loop inside one payload:
@@ -148,5 +148,5 @@ runbook: `docs/prod-flip-runbook.md` in the `eagle-demi` repo.
 - [[Operating-DEMI-in-Azure]] — deploy, restart, verify
 - [[Environment-Reality-and-Operational-Gotchas]] — what exists, network reality, app settings,
   indexer and runtime gotchas
-- [[Runbook-Search-Outage]] — index/app schema drift, diagnose, fix, roll back
+- [Runbook-Search-Outage](https://github.com/digitalspace/eagle-demi/blob/main/docs/runbook-search-outage.md) — index/app schema drift, diagnose, fix, roll back
 - [[Edge-Ban-Detector]] — the hourly timer that bans scraper addresses at Front Door

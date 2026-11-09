@@ -7,10 +7,9 @@ heuristics cannot see the dominant defect ([[Extraction-Pipeline]]). Query mecha
 
 ## The harness
 
-`src/scripts/score-retrieval.js` runs on the devbox VM ([[Operating-DEMI-Data-Plane]] § Reach the
-data plane), because the data plane is private and keyless. The label sets are committed as
-`src/scripts/retrieval-labels-{A-text,B-ocr-legacy,C-ocr-pdfium,D-ocr-tiled,E-control-textless}.jsonl`,
-so every number here is reproducible from a checkout.
+The scores ran on the devbox VM ([[Operating-DEMI-Data-Plane]] § Reach the data plane), because the
+data plane is private and keyless. The label sets are committed as
+`src/scripts/retrieval-labels-{A-text,B-ocr-legacy,C-ocr-pdfium,D-ocr-tiled,E-control-textless}.jsonl`.
 
 Labels come from a reader independent of the pipeline under measurement, because a phrase lifted
 from docling's own markdown retrieves itself by construction. Two readers share no code with
@@ -89,8 +88,8 @@ missed documents stayed missed. A document excluded by a filter would reappear w
 these did not. The code has no `anyTerms` knob, because a parameter that exists only to be false is
 maintenance, not a finding.
 
-**The phrase not being in the chunk: ruled out.** `src/scripts/probe-phrase-presence.js` reads each
-labelled document's chunks from Cosmos and finds the strictest rung at which the phrase is present:
+**The phrase not being in the chunk: ruled out.** A probe read each labelled document's chunks from
+Cosmos and found the strictest rung at which the phrase is present:
 `exact` → `whitespace` → `punct` → `despaced`. Measured 2026-08-04:
 
 | | phrase present | `despaced` | `straddle-*` | not contiguous |
@@ -168,7 +167,7 @@ to be on the page.
 **Tiled retrieval is binary, and one miss is a pure ranking failure.** recall@1, @5 and @10 are all
 0.333 on the tiled stratum (n=9, measured 2026-08-04). Every hit ranks first and nothing lands at 2–10.
 
-Cross-tabulating `probe-phrase-presence.js` against the scorecard splits the 6 misses three ways:
+Cross-tabulating the phrase-presence probe against the scorecard splits the 6 misses three ways:
 
 - 4 where the text is absent from the extraction.
 - 1 word-joining.

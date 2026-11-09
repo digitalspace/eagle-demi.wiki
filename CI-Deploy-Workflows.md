@@ -25,7 +25,7 @@ This workflow deploys `src/**`, `api/**`, `index.js`, `host.json`, `package.json
 6. Smoke test: `curl -fsS --retry 3 --retry-delay 5` against `https://<default hostname>/health`. `/health` needs no auth and sits outside `/api` because `host.json` sets `routePrefix: ""`.
 7. `scripts/search-smoke.sh` against `https://test.projects.eao.gov.bc.ca/demi-search`: three real queries (Document, Project, Document filtered by a project). The two unfiltered ones must answer 200 with `searchResultsTotal > 0`; the filtered one only needs 200.
 
-Nothing rolls back on staging, because staging is where a bad build is meant to stop. [[Runbook-Search-Outage]] covers a smoke failure or a live index that disagrees.
+Nothing rolls back on staging, because staging is where a bad build is meant to stop. [Runbook-Search-Outage](https://github.com/digitalspace/eagle-demi/blob/main/docs/runbook-search-outage.md) covers a smoke failure or a live index that disagrees.
 
 ## Deploy DEMI Frontend to Azure staging
 
@@ -70,7 +70,7 @@ The ordering exists because all deploy jobs sit behind the same `prod` environme
 | 404 | The running app has no probe route. The release stops unless `allow_missing_schema_probe` is ticked, which is for the rollout that first adds the endpoint. |
 | 500 from `/health/search-schema` or `/health/search-data` | The probe endpoint is broken, not the schema. `skip_schema_probe` (default `false`) skips both probes, logs a warning naming the dispatcher and the tag, and records the skip in the release notes. |
 
-A failed data probe means live rows lack values the site reads. Do not widen an index. [[Runbook-Search-Outage]] covers this case and `skip_schema_probe`. `prod-health.yaml` runs the data probe every 6 hours, because a deploy gate cannot catch live data going wrong under a release that already shipped.
+A failed data probe means live rows lack values the site reads. Do not widen an index. [Runbook-Search-Outage](https://github.com/digitalspace/eagle-demi/blob/main/docs/runbook-search-outage.md) covers this case and `skip_schema_probe`. `prod-health.yaml` runs the data probe every 6 hours, because a deploy gate cannot catch live data going wrong under a release that already shipped.
 
 ### GitHub `prod` environment
 

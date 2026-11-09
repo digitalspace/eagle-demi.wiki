@@ -24,17 +24,13 @@ Leaving the setting empty weakens nothing: the quota key falls back to the rprox
 
 ## Natural sort rollout
 
-`sortBy=displayName` on `GET /api/documents` orders by `displayNameSort`, a zero-padded copy of `displayName` from `src/helpers/natural-sort.js` (see [[Search-Index-Reference]]). Rolling the field into an environment takes four steps, in order:
+`sortBy=displayName` on `GET /api/documents` orders by `displayNameSort`, a zero-padded copy of `displayName` from `src/helpers/natural-sort.js` (see [[Search-Index-Reference]]). Rolling the field into an environment takes three steps, in order:
 
 1. **Index PUT.** Apply the `documents` index definition (`azure/search/indexes/documents.json`) with `src/scripts/apply-search-definitions.js`. The script widens a live index in place and never refuses a change that only adds a field.
 2. **Data source PUT.** Confirm the `SELECT` of `demi-documents-ds` returns `displayNameSort`; write it with `src/scripts/put-search-datasources.js` if not. The indexer forwards only what the data source selects, so skipping this leaves the index field null for good.
-3. **Backfill.** Run `node src/scripts/backfill-display-name-sort.js`, a dry run by default; add `--live` to write. It stamps `displayNameSort` onto every document row written before the write sites computed it.
-   - Cosmos is private-endpoint-only and keyless, so a live run executes on the devbox (`demi-devbox-<env>`) via `demi-run`; see the root `README.md` "Running anything against the database".
-   - The walk covers every partition the document rows name, plus one bucket for rows whose `projectId` is JSON null or absent. That bucket is read cross-partition and patched on its own null key.
-   - The bucket counts toward `expected`. A `scanned` count short of `expected` prints INCOMPLETE and exits 1.
-4. **Indexer catch-up.** No manual run is needed. A Patch moves a row's `_ts`, so the `PT5M` schedule of `documents-indexer` re-pulls every patched row.
+3. **Indexer reset.** Reset and run `documents-indexer`. A schema-only change re-pulls nothing, because the high-water mark is `_ts`, so the reset fills the new column.
 
-Out of order, `sortBy=displayName` orders on a null field for the rows that have not yet passed through the step already done. The app never errors; it orders wrong.
+Without steps 1 and 2 the index field stays null, so `sortBy=displayName` orders on a null field. The app never errors; it orders wrong.
 
 ## Chunk parent-field rollout
 

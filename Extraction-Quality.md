@@ -20,7 +20,7 @@ Full-corpus run, measured 2026-08-02.
 
 ## Word-joining
 
-`src/scripts/audit-chunk-quality.js` scored 1,299 chunks across 400 documents (measured 2026-07-31):
+A heuristic audit scored 1,299 chunks across 400 documents (measured 2026-07-31):
 71.8% clean, 12.4% marginal, 15.8% garbage. Garbage is an upper bound, since it counts
 table-of-contents pages. OCR word-salad was 3 chunks, 0.23%.
 

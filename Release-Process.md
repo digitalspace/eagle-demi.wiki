@@ -43,7 +43,7 @@ Prerequisites, all created by hand once and none created by the workflow:
 
 Before you dispatch:
 
-1. Run `scripts/demi-devbox.sh drift --env prod` and apply if it reports drift ([[Runbook-Search-Outage]]). The workflow's `verify-search-schema` job stops the release on drift, but running it first catches drift before a human is waiting on a dispatch.
+1. Run `scripts/demi-devbox.sh drift --env prod` and apply if it reports drift ([Runbook-Search-Outage](https://github.com/digitalspace/eagle-demi/blob/main/docs/runbook-search-outage.md)). The workflow's `verify-search-schema` job stops the release on drift, but running it first catches drift before a human is waiting on a dispatch.
 2. Confirm someone reads the action group that mails the alerts `demi-search-failures-prod` and `demi-search-5xx-ratio-prod`, which page on the two shapes of a search outage. A third alert, `demi-search-availability-prod`, checks the public endpoint every five minutes.
 
 The deploy jobs run in sequence even though they sit behind the same `prod` approval. The API, which serves live traffic, deploys only after the search schema check passes, and a failure anywhere stops the release instead of leaving half of it shipped.
@@ -56,7 +56,7 @@ Two paths exist.
 
 The automatic path starts when `deploy-api` fails after the zip reached the app, including a failed smoke test. The `rollback` job finds the newest published (non-draft) release other than the one just deployed. It redeploys that release through `.github/actions/deploy-api-flex` and re-runs the smoke test.
 
-The run stays red and the failed tag stays unpublished. With no published release to restore, the job fails and you redeploy by hand. [[Runbook-Search-Outage]] covers the manual trigger for a break found after the deploy.
+The run stays red and the failed tag stays unpublished. With no published release to restore, the job fails and you redeploy by hand. [Runbook-Search-Outage](https://github.com/digitalspace/eagle-demi/blob/main/docs/runbook-search-outage.md) covers the manual trigger for a break found after the deploy.
 
 Rollback redeploys the API only. A failure in `deploy-pdf-title` leaves the new API serving and the release unpublished, and rollback does not run.
 

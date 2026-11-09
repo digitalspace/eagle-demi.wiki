@@ -49,7 +49,7 @@
   - [CI Deploy Workflows](CI-Deploy-Workflows) — eagle-demi staging and production deploys
   - [CI Admin Frontend Workflows](CI-Admin-Frontend-Workflows) — eagle-demi-admin checks and deploys
 - [Release Process](Release-Process) — cutting, tagging, shipping and rolling back a version
-- [Runbook: Search Outage](Runbook-Search-Outage) — index/app schema drift, diagnose, fix, roll back
+- [Runbook: Search Outage](https://github.com/digitalspace/eagle-demi/blob/main/docs/runbook-search-outage.md) — index/app schema drift, diagnose, fix, roll back
 - [Runbook: Re-seed Test from Prod](Runbook-Test-Reseed-from-Prod) — refill test DEMI for a demo, steps and rollback
 - [Runbook: Re-seed Test, Manual Commands](Runbook-Test-Reseed-Manual-Commands) — the hand-run commands for each step
 - [BC Gov Landing Zone](BC-Gov-Azure-Landing-Zone)
