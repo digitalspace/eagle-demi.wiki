@@ -187,8 +187,8 @@ Writes served from `controllers/native` follow one import direction: `routes.js`
 | The stored blob | Never deleted by any request path. The delete response says so explicitly |
 
 Index entries are removed directly, because the change feed emits no deletes in latest-version mode,
-so no soft-delete marker exists. Removal is best-effort: the Cosmos record is already gone, so an
-index failure must not turn a successful delete into a 500. The response reports the outcome.
+so no soft-delete marker exists. They go before the record, so a retried delete finds everything again.
+With search configured, an incomplete search cleanup keeps the record and `DELETE /api/documents/:id` answers 503 with `Retry-After`. A retry finishes it.
 
 ## Object storage
 

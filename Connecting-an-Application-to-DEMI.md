@@ -66,6 +66,7 @@ Use a registry key only for callers that cannot hold a Keycloak client.
 2. **The plaintext key is in that response and nowhere else.** DEMI does not store it, so a lost key is reissued, not looked up.
 3. Send it as `X-Api-Key: demi_<env>_<keyId>_<secret>`.
 4. Keys **expire after 90 days by default**, matching the landing zone's maximum secret lifetime. An expired key fails closed with a 401 that reads exactly like a wrong key.
+5. A 401 means a bad, expired or revoked credential. When DEMI cannot read the key registry, a keyed request answers 503 `Authentication is unavailable. Retry the request.` Retry it.
 
 ### Rotating
 
