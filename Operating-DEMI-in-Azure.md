@@ -111,13 +111,17 @@ object store. The mode is described in [[ADR-011-Public-Read-Surface]]. Four set
 
 | Setting | Where | Effect |
 |---|---|---|
-| `DOWNLOAD_STREAM_MAX_BYTES` | Function app setting, default `33554432` (32 MiB) | Largest file DEMI streams. A larger file gets the `302`. `0` turns streaming off. |
-| `DOWNLOAD_STREAM_MAX_CONCURRENT` | Function app setting, default `8` per instance | Streams one instance serves at once. Above it the signed redirect `302` is sent. `0` means no limit. |
+| `DOWNLOAD_STREAM_MAX_BYTES` | Function app setting, default `33554432` (32 MiB) | Largest single answer DEMI streams, counted as `end - start + 1`. Front Door's 8 MB pieces always fit. A whole file or an open-ended range over it gets the `302`. `0` turns streaming off. |
+| `DOWNLOAD_STREAM_MAX_CONCURRENT` | Function app setting, default `8` per instance | Streams one instance serves at once. Above it the signed redirect `302` is sent, except for a ranged piece stamped by the edge (`X-Edge-Secret`) within the cap, which takes no slot. `0` means no limit. |
 | `enableHttpStream` | `api/index.js`, `app.setup({ enableHttpStream: true })` | The Functions host passes the response body through instead of buffering it. Ships with the API package. |
 | `buffer-response="false"` | APIM policy on `forward-request` (`apim.bicep`) | APIM passes the body through. Needs a `--foundation` run of `deploy-infra.sh` (see "Deploy infrastructure"). |
 
 To turn streaming off without a deploy, set `DOWNLOAD_STREAM_MAX_BYTES=0` on the Function app. Every
 inline link then gets the `302` again, and the edge keeps cached copies for up to 5 minutes.
+
+An edge piece that starts past byte 0 and cannot be streamed gets `503` with `Retry-After: 5`, not
+a `302`. A `503` on a large document through Front Door means the store could not be read or the
+setting is `0` or lower than 8 MB.
 
 The next `deploy-infra.sh` run restores the setting, because it writes `appSettings` as a whole
 collection. Change the default in the Bicep parameters too. Egress cost is in [[Azure-Environments]].
@@ -214,8 +218,8 @@ deploy, wait 10 minutes first: Front Door edges converge unevenly, and until the
    curl -s -o /dev/null -D - "https://test.projects.eao.gov.bc.ca/demi-search/documents/5887d0df3fa55712b70aaf38/download?inline=1"
    ```
    Expect `200`, `Content-Type: application/pdf`, a `Content-Length`, a `Last-Modified` and
-   `Cache-Control: public, max-age=300`. A `302` means the file is over the limit, the setting is `0`,
-   or the store could not be read.
+   `Cache-Control: public, max-age=300`. A `302` means the setting is `0`, the store could not be read,
+   the instance has no free stream slot, or the answer would be over the cap.
 2. Fetch a range:
    ```
    curl -s -o /dev/null -D - -H "Range: bytes=0-1023" "https://test.projects.eao.gov.bc.ca/demi-search/documents/5887d0df3fa55712b70aaf38/download?inline=1"

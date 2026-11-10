@@ -37,9 +37,20 @@ pattern routes it.
 `Last-Modified` is the later of the object's date and the record's `updatedAt`, because a rename or a
 visibility change moves the record, not the object, and Front Door revalidates by date alone.
 
-Stream mode applies to the inline types above, up to `DOWNLOAD_STREAM_MAX_BYTES` (32 MiB by
-default). A larger file, another type, a stat or read failure on the store, or a limit of 0 gets
-the redirect `302`, never JSON. Without `inline=1` the file downloads as an attachment.
+Stream mode applies to the inline types above. `DOWNLOAD_STREAM_MAX_BYTES` (32 MiB by default) caps
+the bytes of each answer, the whole file or the requested range, not the size of the file. Front
+Door fetches a large file from DEMI as ranged pieces of 8 MB or less, in turn, so each piece fits
+and the browser stays on the `/download?inline=1` address. A request for the whole file over the
+cap, an open-ended range over the cap, another type, a stat or read failure on the store, a limit of
+0, or no free stream slot gets the redirect `302`, never JSON. A signed address expires after 5
+minutes, and people had copied it from the browser and shared it.
+
+A ranged piece stamped by the edge (`X-Edge-Secret`) within the cap takes no stream slot. A request
+without the stamp streams too when its answer fits the cap and a slot is free. If a stamped piece
+starts past byte 0 and cannot be streamed, the answer is `503` with `Retry-After: 5` and `no-store`,
+not a `302`: the edge has already sent the start of the file, and a redirect would be spliced into
+it. A stamped piece at byte 0, or any unstamped request, that cannot be streamed still gets the
+`302`. Without `inline=1` the file downloads as an attachment.
 
 An anonymous stream answer says `public, max-age=300`, and a credentialed one says
 `private, no-store`. Every other answer on the route, including the `302` and every error, says
