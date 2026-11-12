@@ -6,6 +6,10 @@ Accepted 2026-08-12, merged as [#90](https://github.com/digitalspace/eagle-demi/
 
 Amended by the eagle-analytics repoint. `auditEvent()` writes to `EagleAudit_CL` in `analytics-logs-<env>`, the EPIC-wide audit table owned by eagle-analytics, with `SourceApp: eagle-demi` on every row.
 
+`EagleAudit_CL` keeps rows 7 years and holds every EPIC app's rows, so readers filter on `SourceApp`. Usage events go to `DemiEvents_CL` in `demi-audit-<env>` through DEMI's own DCR (data collection rule), and the events endpoint falls back to the audit one. The Log Analytics query API keys on the workspace `customerId` GUID, not its resource id.
+
+`AUDIT_STREAM_NAME` must match the DCR: analytics accepts only `Custom-EagleAudit_CL` and DEMI's takes only `Custom-DemiAudit_CL`. A mismatch drops rows silently at ingest.
+
 `DemiAudit_CL` is read-only: nothing writes to it, its rows keep their 2556-day retention, and `GET /admin/audit` unions both tables until the old rows age out. `DemiEvents_CL` and its hourly rollup are unchanged. No rows were migrated, because the Logs Ingestion API overwrites a `TimeGenerated` older than two days with the time of ingest.
 
 ## Context
@@ -65,6 +69,8 @@ Two shapes stay consistent when adding the next one:
 - **A second door onto the same action reuses the action name**, with a `detail` field separating
   them — `document.create` with `via: 'upload'`. Two names would make "who created documents" a
   query the reader has to remember to union.
+
+Requests with an `x-synthetic-probe` header skip the usage counter. The availability web test sends about 1,440 searches a day (every 5 minutes from 5 locations). The header is spoofable, so it never affects audit rows or access checks.
 
 Not recorded: reads, except a download, which is the moment content leaves; denied and failed
 requests; and unauthorised reads. Those return 404 by design, so a row would announce the existence
@@ -131,6 +137,8 @@ For anonymous callers, `AnonId` and `SessionId` in `DemiEvents_CL` are HMACs und
 rotates every 24 hours. No deletion path is needed for a table plan with no cheap targeted delete:
 identity stops being linkable by construction.
 
+`SearchTerm` is free text the caller typed, and it is the one field with real disclosure risk.
+
 `SessionId` is hashed, not stored raw. It is caller-supplied and stable while the client reuses it,
 so a raw value would re-link a person's searches across the salt rotation.
 
@@ -153,6 +161,7 @@ privileged access. It does not extend to the public, whose rows are unlinkable a
 | `service` | Keycloak service account (`client_credentials`) | the client, by `clientId` / `service-account-<clientId>` |
 | `api-key` | registry key, own roles and expiry | the key id |
 | `break-glass` | shared `ADMIN_API_KEY` | the credential, never a person |
+| `unknown` | authenticated, with neither `sub` nor a username | nothing |
 | `anonymous` | none | nothing |
 
 A wrong actor type writes a *false* audit record, which is worse than a gap. Two rules prevent it:
@@ -166,9 +175,10 @@ A wrong actor type writes a *false* audit record, which is worse than a gap. Two
 ### Why masking lives in the DCR, not the app
 
 The transform masks `SourceIp` to two octets at ingest, so whatever calls the ingestion endpoint
-cannot bypass it. The one path around it is the failure path: when a flush is abandoned the rows go
-to the application logger, which redacts by hand. Audit rows keep everything but the IP, and
-analytics rows keep only their shape.
+cannot bypass it. The one path around it is the failure path: when a batch fails three times, the rows go
+to the application logger, which redacts by hand.
+
+That logger lands in `demi-logs-<env>`, which grants read more widely and has no masking transform. Audit rows keep everything but `SourceIp`. Usage rows keep only `TimeGenerated`, `EventName`, `ProjectId` and `Env`.
 
 ### Why fire-and-forget rather than fail-closed
 

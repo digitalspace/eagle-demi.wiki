@@ -10,6 +10,8 @@ is described in [[Architecture]]; which id means what is [[Identity-Model]].
 not Mongo, keeps no cursor and is invoked by no workflow. It preserves extraction state, so a re-run
 does not orphan chunks.
 
+A seed or push carries a raised `parentFieldsPending` flag and its token as stored, because the in-flight re-stamp's clear is guarded on that token.
+
 ```
 node src/scripts/seed-nosql.js [--live] [--only projects,documents,boundaries]
                                [--limit-documents N] [--reconcile] [--max-surplus N]
@@ -85,7 +87,8 @@ To re-seed test DEMI from prod for a demo, follow [[Runbook-Test-Reseed-from-Pro
 | `contentExtracted` is true on 99% upstream, but a fresh DEMI has no chunk data | Reset to false |
 | A small share of documents reference a project absent from the public list | Dropped and counted; a silent drop looks like a complete corpus |
 | Eagle's API caps `pageSize` at 100 regardless of what is requested | Asking for 1000 silently reads a tenth of the data while appearing to work |
-| Eagle `type`, `milestone` and `projectPhase` are ObjectId refs into a 213-item `List` | Resolved to labels at seed time; an unresolvable ref keeps its raw value rather than becoming null |
+| Eagle `type`, `milestone` and `projectPhase` are ObjectId refs into a 213-item `List` | Resolved to labels at seed time; an unresolvable ref keeps its raw value rather than becoming null. The List ObjectId stays beside the label, because eagle-public's filter panel sends ObjectIds and a label-only row matches nothing |
+| Full-resolution district geometry comes near the 2 MB Cosmos item cap | Boundaries store simplified geometry only; the frontend ships its own full GeoJSON |
 
 ## Streaming
 

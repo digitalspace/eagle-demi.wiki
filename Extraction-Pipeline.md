@@ -26,6 +26,8 @@ shows the document. The meaningful pair is `(contentPageCount, contentExtraction
 is never evidence of chunks. `--error-like STR` narrows the purge to failures whose message contains a
 substring.
 
+The flag exists because a non-prod bucket holds a partial copy of prod. Its `download failed: 404` failures are false, and clearing them is correct. `unsupported format` and PDFium errors are permanent, and requeuing them only sends them through the GPU to fail again.
+
 ## Chunking parameters
 
 Set in `src/config.js`, overridable by environment variable.
@@ -36,6 +38,8 @@ Set in `src/config.js`, overridable by environment variable.
 | `MAX_CHUNK_SIZE` | 4000 | A block over this is split into overlapping pieces |
 | `MIN_CHUNK_SIZE` | 100 | A fragment under this is folded into its neighbour |
 | `OVERLAP_SIZE` | 200 | Overlap between consecutive chunks, within and across blocks |
+
+`TARGET_CHUNK_SIZE` was sized for Typesense RAM cost, which AI Search does not have, so it is inherited rather than tuned for retrieval. Larger chunks match AND queries more often and dilute BM25 term density. Only a re-chunk at several sizes with scoring can settle it.
 
 A chunk can therefore reach `MAX_CHUNK_SIZE + OVERLAP_SIZE`: the ceiling bounds a block's own text and
 prepended overlap sits on top of it.
@@ -72,7 +76,9 @@ into Azure, because Cosmos is the system of record and AI Search indexes it on a
 No Azure-side extraction path is in service.
 
 `src/extract.js` is the only in-repo docling-serve client and PDF page-batching code. It splits PDFs
-into `DEMI_BATCH_PAGES` batches (default 10).
+into `DEMI_BATCH_PAGES` batches (default 10) and sends them one at a time, so peak memory stays bounded and a 5,000-page PDF is never one request.
+
+Nothing calls it. It is kept for extraction inside Azure, where a new driver around it would write to Cosmos NoSQL.
 
 ## Provenance
 
@@ -86,6 +92,8 @@ anything else silently, so a typo in the sender is invisible rather than an erro
 | `doclingVersion` | Version string |
 | `options` | JSON-stringified object, capped at 500 characters, so nesting cannot smuggle in depth. For example `force_ocr`, `batch_pages`, `pdf_backend`, `tiled` |
 | `at` | ISO timestamp of the run |
+
+The provenance is recorded for failures too, because which path failed is what a retry policy needs. A row without the field was extracted before provenance existed, so its path is unknown. The field is never an empty object.
 
 Three fields split any quality measurement: `path`, `options.pdf_backend` and `options.tiled`.
 
@@ -145,6 +153,8 @@ The POST route has six ceilings on real documents.
 | Chunk count, `MAX_CHUNKS_PER_DOCUMENT` (25000) | 413 | The chunker produced more chunks than the cap allows. On the streaming door any batches already written for that call are removed before the 413 is returned, so the document never sits half-written |
 | Repeated failures, `CHUNK_INGEST_MAX_FAILURES` (3) in `CHUNK_INGEST_FAILURE_WINDOW_MS` (24 h) | 409 | A document that has failed ingest three times inside the window is refused a fourth try, nothing read or written, until the cause is fixed and a sysadmin retries with `?force=true`. A success clears the count |
 
+`MAX_CHUNKS_PER_DOCUMENT` is 25000 because `deleteChunksForDocument` clears at most 25,000 per document. The largest real markdown (2,198 table lines, 63.3M characters) chunks to about 17,000 to 21,000, which leaves about 16% to spare.
+
 Do not raise the body limit: a 60 MB body parses to a 60 MB JS string plus parser buffer on B1 Basic.
 The ceiling only moves to the next document. Both doors share `createChunkAccumulator`, so a
 document chunks identically through either.
@@ -161,13 +171,16 @@ per page and joins with the marker in `join_pages`.
 
 Formats with no page map (office files, images) export once with no marker.
 
+The caller declares page mode per document. The streaming door holds blocks until the first marker or the end of the stream, with no size cap. A missed marker would number chunks by passage instead of page.
+
+A paged stream holds one page, and a marker-free stream is held whole and logs once past 10 MB (`HOLD_WARN_CHARS`).
+
 `src/chunker.js` splits on the marker before buffering. `pageNumber` is the real 1-based PDF page a
-chunk's text starts on. A page with at least `MIN_CHUNK_SIZE` characters closes its own block; a
-shorter page (a cover, a signature page, a sub-floor form) joins the block before it, so a divider or
-plate page never shifts the next page's citation. It merges forward, into the next page's text, only
-at document start — when there is no block before it yet — or when joining would push that block past
-`MAX_CHUNK_SIZE`. Overlap stays on the page the chunk it came from started on, so a chunk's quoted
-page is never one page ahead of the wording it carries.
+chunk's text starts on.
+
+A page with at least `MIN_CHUNK_SIZE` characters closes its own block. A shorter page (a cover, a signature page, a sub-floor form) joins the block before it. So a divider or plate page never shifts the next page's citation, and a form-feed-dense file does not turn into tens of thousands of tiny chunks.
+
+A short page merges forward, into the next page's text, only at document start, when there is no block before it yet. It also merges forward when joining would push that block past `MAX_CHUNK_SIZE`. Overlap stays on the page the chunk it came from started on, so a chunk's quoted page is never one page ahead of the wording it carries.
 
 Ingest stamps `pageNumbered: true` and `pageCount` on the document, and `pageNumbered: true` on each
 chunk, only when the source markdown carried at least one marker. Without a marker neither field is
