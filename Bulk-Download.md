@@ -156,14 +156,24 @@ each write that stamp under a condition only one can satisfy, and the loser rele
 
 - Zip name: `EPIC documents - <project name>.zip` when every document comes from one project,
   `EPIC documents - <N> projects.zip` when it spans several, and `EPIC documents.zip` when the one
-  project's name is hidden from this caller. A multi-part job adds ` (part <n> of <partCount>)`
-  before the extension. The presigned URL's content-disposition carries the name, not the storage key.
-- One folder per project, named from the project's `name`. A document whose project cannot be
-  resolved goes in `unknown-project/`.
+  project's name is hidden from this caller or cleans to nothing. A multi-part job adds
+  ` (part <n> of <partCount>)` before the extension. The presigned URL's content-disposition carries
+  the name, not the storage key.
+- One folder per project, named from the project's `name`, cleaned and cut to 100 characters. A
+  document whose project cannot be resolved, or whose folder name cleans to nothing, goes in
+  `unknown-project/`. A folder named `errors.txt` in any case becomes `errors.txt (project)`.
 - File name: the document row passes the same field redactor as any other read first, so a withheld
-  name cannot leak. The name is `documentFileName`, then `displayName`, then the document id. It is
-  stripped of path separators and control characters, capped at 150 characters and given an
-  extension from `fileExt` if it has none.
+  name cannot leak. The name is `documentFileName`, else `displayName`. When that cleans to nothing,
+  the cleaned document id names it, else `document`. It ends in the extension from `fileExt`, or its
+  own extension when `fileExt` is missing, and the whole name is cut to 150 characters.
+- Cleaning applies to the project name in the zip name, the folder name and the file name:
+  - Removed: `<>:"|?*`, `/`, `\`, control characters, and bidi and invisible characters. Zero width
+    joiner and zero width non-joiner stay.
+  - Dots and whitespace are trimmed from both ends, again after the length cut. A cut never keeps half
+    of a character.
+  - A Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM` or `LPT` plus a digit) gets `_` in front,
+    for example `CON.pdf` becomes `_CON.pdf`. The check is case-insensitive on the text before the
+    first dot.
 - A name collision in one folder, compared case-insensitively, gets ` (2)`, ` (3)` before the
   extension, because Windows and macOS cannot extract entries that differ only in case.
 - `zip-stream` writes STORE (uncompressed) straight into the multipart upload; no zip is buffered

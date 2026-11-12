@@ -57,6 +57,8 @@ Every native list parses its query with `parseNativeQuery` (`src/helpers/native-
 
 A sort or filter on a field the caller cannot see is a 400 before any read. A caller below staff who filters on a staff-only field gets `[<entity>] cannot filter on a field this caller cannot see: <field>`. Every sort key has an included path in the container's index policy (`azure/modules/cosmos-nosql.bicep`), because Cosmos cannot serve an `ORDER BY` on an unindexed path.
 
+On a Cosmos read, `sort=` also honours the record's own dial on the sort field. A row whose dial hides that field from the caller is left out of the list and of `count=true`. `/project-records` always sorts, by `name` unless `sort` is given, so this applies to its default view.
+
 | Shape | Wire | Rule |
 |---|---|---|
 | exact | `field=value` | A repeatable filter takes several values, at most 100, matched as `in`. Others take one. |
@@ -85,7 +87,7 @@ A list without `q` is read from Cosmos alone. `/documents` is described above.
 
 Default order `name asc`. Sort keys: `name`, `dateUpdated`, `proponentName`, `projectType`, `sector`, `region`, `currentPhaseName.name`, `eacDecisionSort`. Phase sorts on the phase's name, not its id.
 
-`eacDecisionSort` holds `eacDecision.name`. It is a separate field so that a project with no decision does not gain an `eacDecision` object that readers show as a decision.
+`eacDecisionSort` is a stored copy of `eacDecision.name`. It is a separate field so that a project with no decision does not gain an `eacDecision` object that readers show as a decision. It follows the `eacDecision` dial, so a project that hides its decision from the caller is left out of an `eacDecisionSort` list.
 
 | Filter | Takes |
 |---|---|
