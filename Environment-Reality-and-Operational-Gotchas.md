@@ -105,8 +105,6 @@ api-version split. The operational traps:
 
 ## Runtime gotchas
 
-- **`POST /admin/sync/nrpti` 504s at 240 s** on the App Service request timeout and keeps running
-  server-side regardless. Use `?async=true` and watch `/db/stats` records until stable.
 - **List reads are capped**, so never answer a data-loss question from a list response; read the ids
   individually ([[Search-and-Retrieval]] owns the page-size rules).
 - **`_id` is mixed.** EPIC imports carry real ObjectIds, DEMI-created rows use strings.
