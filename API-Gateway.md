@@ -6,7 +6,7 @@ The gateway buys metering and a rate limit, not a security boundary. Consumption
 
 ## APIs and subscriptions
 
-Two APIs share the one backend, in both environments.
+Two APIs share the one backend, in both environments. They are separate because the APIM subscriptions documentation contradicts itself on whether a key sent to a keyless API resolves `context.Subscription`.
 
 | API | Path | Caller | Requires |
 |---|---|---|---|
@@ -27,12 +27,28 @@ The global policy deletes any client-supplied `X-Gateway-Secret`, `X-APIM-Subscr
 
 `demi-api` trusts these headers only when the secret matches the latest `apim-gateway-secret` or `apim-gateway-secret-standby` in the vault (setting `APIM_GATEWAY_SECRET_URI`). The rotator changes the value; see "Rotation" below. The caller's identity then resolves through an `apikeys` row `apim:<subscription-name>` with no key material, minted with `POST /api/admin/api-keys` and `id: "apim:<name>"`.
 
+The first value of `apim-gateway-secret` is set through the ARM control plane, which the vault firewall and the contentType and expiry guardrail policies do not cover. The data plane (`az keyvault secret set`) is Forbidden on the private-endpoint-only vault. Run `az rest --method PUT` against `https://management.azure.com/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.KeyVault/vaults/<vault>/secrets/apim-gateway-secret?api-version=2023-07-01` with body `{"properties":{"value":"<random>"}}`.
+
 ## What reaches the gateway
 
 - The test DEMI frontend reaches it same-origin: its Front Door endpoint routes `/api` and `/api/*` to the gateway (`eagle-edge`, gated by `demiApimDeployed`), so `/api/config` reports `API_LOCATION` empty. Prod has no DEMI frontend.
 - eagle-public's `/demi-search` route on eao-nginx proxies to the gateway in both environments (`demi` origin in `values-test.yaml` and `values-prod.yaml`).
 - eagle-api's push into DEMI (`api/helpers/demiPush.js`) calls `demi-machine` with the `eagle-api` subscription key in `Ocp-Apim-Subscription-Key` (env `DEMI_APIM_KEY`). `DEMI_API_BASE` is `https://demi-apim-<env>.azure-api.net/machine` (eagle-api `helm/eagle-api/values-*.yaml`), so the 300 calls per 60 s limit covers every push.
 - The extraction host does not use the gateway. It posts chunks straight to the Function App host with its own key, because APIM Consumption caps a request at 30 s and NDJSON ingest can run longer.
+
+## Analytics routes
+
+`demi-apim-<env>` also fronts eagle-analytics, with the same keyless and keyed split as DEMI.
+
+| Path | Caller | Routes |
+|---|---|---|
+| `/analytics/...` | browser | ingest, health and the read routes, which carry a Keycloak bearer |
+| `/analytics-machine/audit` | server | `/audit`, with `Ocp-Apim-Subscription-Key` |
+
+- The analytics app strips one leading `/analytics`, so it sees the same route from either path.
+- `X-Analytics-Audit` is deleted on the anonymous API and stamped only on the machine API, so `/audit` needs both the key and that header.
+- The read routes answer CORS only for `analyticsBrowserOrigins`, built from the `demi-admin` hosts in `frontendHostNames`. Prod's one entry is the admin console host `demi-admin-prod-*.azurefd.net`, and it is what turns those policies on.
+- Requests forwarded to the analytics backend have DEMI's `X-Gateway-Secret` removed. The secret proves nothing there and would land in its request logs.
 
 ## Front Door edge secret
 

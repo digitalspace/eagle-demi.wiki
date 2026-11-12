@@ -25,6 +25,8 @@ route tables. The matching assignments are `Deny-VNet-Creation`, `Deny-New-VNet-
 Instance genuinely needs one, so ask before deploying. You also cannot delete `setbypolicy`
 diagnostic settings (`Deny-Delete-Diagnostics`), though you may add your own.
 
+The landing zone owns DEMI's VNet, in the resource group `c4b0a8-<env>-networking` (VNet `c4b0a8-<env>-vwan-spoke`). Private endpoints and the app's VNet integration point into its subnets, and no VNet may be created in the DEMI resource group.
+
 Other rules:
 
 - Every subnet needs an NSG (`Deny-Subnet-Without-Nsg`). The portal cannot create both at once, so
@@ -56,6 +58,8 @@ with private DNS zone" to No: a `DeployIfNotExists` policy attaches a zone group
 `deployedByPolicy` and writes the A-record for you.
 
 The A-record appears about ten minutes after the private endpoint. Before that, the name resolves to the service's public address, which policy has disabled. The connection times out in a way that reads like a missing DNS zone, so wait before you open a ticket; routing settles separately, in under a minute.
+
+DEMI's Key Vault, Cosmos account and AI Search service therefore declare no DNS zone group of their own. The central DNS subscription is not readable from ours, and a second zone group would compete with the policy's.
 
 Linking your own private DNS zone to the VNet does not work. Every query goes to the central Private
 DNS Resolver, which never consults it. There is no self-service DNS fix. A genuinely missing zone
@@ -127,6 +131,7 @@ The Teams channel `CloudAzure-howto` and Microsoft Enterprise Support (vendor is
 ## What this constrains in DEMI
 
 - AI Search has to be created with `publicNetworkAccess: 'Disabled'` plus a private endpoint. There is no start-public-then-lock-down path.
+- The Cosmos account carries the policy's own diagnostic setting `setByPolicy-LogAnalytics`. DEMI's setting is `demi-audit`, because a shared name would make the two fight on every deploy. It sends `ControlPlaneRequests` only, to `demi-audit-<env>`, and `DataPlaneRequests` (one row per operation) is for incidents only.
 - You cannot debug a private-only service from a workstation. Mint a token with `az account get-access-token` and hand it to a request issued from the App Service container.
 - Fabric capacity is blocked by `Deny-Fabric-Capacity`, and Power BI licensing is blocked separately
   on the tenant. Both are covered in [[Environment-Reality-and-Operational-Gotchas]].

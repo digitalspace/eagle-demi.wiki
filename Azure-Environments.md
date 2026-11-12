@@ -44,7 +44,7 @@ through `demi-apim-prod`.
 | Database | `demi-cosmos-prod` | Cosmos DB for NoSQL, serverless, keyless (`disableLocalAuth`), `publicNetworkAccess: Disabled`. Database `demi`; containers `projects`, `documents`, `chunks`, `apikeys`, `boundaries`, `config` — no `wildfires`, no `userdata` (test only) |
 | API | `demi-api-fc-prod` | Flex Consumption (FC1), `kind: functionapp,linux`, functions `api`, `apiRoot`, `reconcileEagle`. VNet-integrated via `snet-demi-func-fc1-prod`. `ENVIRONMENT=prod`, Keycloak `https://loginproxy.gov.bc.ca/auth` realm `eao-epic` client `eagle-admin-console`. Timer `reconcileEagle` runs on `RECONCILE_SCHEDULE` (`0 0 10 * * *`), prod only |
 | API gateway | `demi-apim-prod` | API Management Consumption, gateway `https://demi-apim-prod.azure-api.net`, fronts `demi-api-fc-prod`; see [[API-Gateway]] |
-| Key Vault | `demi-kv-prod` | Source of truth for the API's secrets; see [[Secret-Sync]] |
+| Key Vault | `demi-kv-prod` | Source of truth for the API's secrets; see [[Secret-Sync]]. Purge protection cannot be turned off, so a deleted vault keeps its name for the 90-day retention window |
 | Search | `demi-search-prod` | AI Search Basic, one replica, one partition, keyless, `publicNetworkAccess: Disabled` |
 | Identity | `demi-identity-prod` | UAMI; holds Search Index Data Contributor on `demi-search-prod`, Log Analytics Reader on `demi-audit-prod` and `demi-logs-prod`, Cost Management Reader on `rg-demi-prod`, and its client id is the API's `AZURE_CLIENT_ID`. Same grants on `demi-identity-test`, scoped to `c4b0a8-test-rg` |
 | Private endpoints | `pe-cosmos-nosql-prod`, `pe-demi-search-prod`, `pe-demi-kv-prod` | All in `c4b0a8-prod-cond-ext-pe-subnet` |
@@ -53,8 +53,7 @@ through `demi-apim-prod`.
 | Storage | `demistgproduvtikwlcqtpga` | The Flex app's own storage account. No `$web` |
 | Admin frontend | `demiadmproduvtikwlcqtpga` | Static website for `eagle-demi-admin`; origin `demiadmproduvtikwlcqtpga.z9.web.core.windows.net`, published behind Front Door endpoint `demi-admin-prod-hfgebphjbucqd5bt.a01.azurefd.net`. CI, roles and identity are [[CI-Admin-Frontend-Workflows]] |
 
-Neither environment has an App Service. Access to the private data planes goes through a devbox
-VM ([[Operating-DEMI-Data-Plane]]); prod's is `demi-devbox-prod` (subnet `snet-servers`, Bastion
+Access to the private data planes goes through a devbox VM ([[Operating-DEMI-Data-Plane]]); prod's is `demi-devbox-prod` (subnet `snet-servers`, Bastion
 `bastion-prod`). `rg-eagle-search-prod` holds only `eagle-search-identity-prod`. The vault's secrets
 are in [[Secret-Sync]].
 
@@ -121,11 +120,11 @@ The app's managed identity cannot create containers: creation is control-plane, 
 token gets `403 ... cannot be authorized by AAD token in data plane`. Containers come from ARM or
 Bicep only.
 
-Prod deploys through `scripts/deploy-infra.sh prod`, which runs `what-if` unless `--live` and
-`CONFIRM_PROD=yes` are both given. `main.prod.bicepparam` sets `deploySearch=false` with
-`existingSearchEndpoint` (module `search-existing.bicep`, pointing at the shared `demi-search-prod`),
-`deployEnrichment=false`, `deployFoundry=false`, `deployStaticSite=false` and `deployApim=true`. App
-code and the foundation/application split are in [[Operating-DEMI-in-Azure]].
+`main.prod.bicepparam` sets `deploySearch=false` with `existingSearchEndpoint` (module
+`search-existing.bicep`, pointing at the shared `demi-search-prod`) and `deployEnrichment=false`.
+Deploying, including the prod `CONFIRM_PROD` guard, is in [[Operating-DEMI-in-Azure]].
+
+The Cosmos accounts keep the full-text and vector search preview capabilities enrolled but unused. Removing them needs its own decision, because native fuzzy full-text was a silent no-op.
 
 `demi-search-prod` itself is deployed separately from `azure/ai-search.prod.bicepparam`, which pins
 `semanticSearch: 'disabled'`. The free tier latches off after a 402 and silently drops that worker
@@ -175,8 +174,7 @@ to the App Service, Storage and Front Door lines.
 | Azure App Service | 15.83 |
 | Everything else (Cosmos DB 5.51, PostgreSQL 2.91, Log Analytics 1.03, Storage 0.75) | 10.20 |
 
-`rg-demi-prod` cost about 20 CAD: Azure Cognitive Search 18.45 and Virtual Network 1.83. The API is
-Flex Consumption, billed per execution rather than a reserved plan.
+`rg-demi-prod` cost about 20 CAD: Azure Cognitive Search 18.45 and Virtual Network 1.83.
 
 **Defender for Cloud is roughly a quarter of the test-group bill.** Fourteen plans sit on Standard,
 including `VirtualMachines`, `AppServices`, `StorageAccounts`, `KeyVaults`, `CosmosDbs` and
