@@ -135,6 +135,9 @@ again with a fresh etag when the row moved.
 `src/scripts/find-public-under-closed.js` is read-only. It lists documents and Updates that are public
 under a project that is not, with the options to run the cascade again for each project.
 
+Run it on the devbox with `scripts/demi-devbox.sh run --env <env> -- node src/scripts/find-public-under-closed.js`. The devbox
+checkout must already hold the script, because `run` does not pull. It exits 0 when clean, 1 when it finds rows and 2 on an error.
+
 Every RecentActivity read in `src/controllers/search.js` also drops, at query time, any Update whose
 parent project the caller cannot read (`unreadableProjects`, called from `updateProjects`), so older
 rows need no repush. Known gap: the `count` field on a filtered list, and the count behind the
