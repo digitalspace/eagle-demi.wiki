@@ -107,24 +107,34 @@ The code is shipped by `azure-deploy-staging-pdf-title.yaml` ([[CI-Deploy-Workfl
 ## Stream document downloads
 
 `GET /api/documents/<id>/download?inline=1` sends the file from DEMI instead of redirecting to the
-object store. The mode is described in [[ADR-011-Public-Read-Surface]]. Four settings control it.
+object store. The mode is described in [[ADR-011-Public-Read-Surface]]. Five settings control it.
 
 | Setting | Where | Effect |
 |---|---|---|
-| `DOWNLOAD_STREAM_MAX_BYTES` | Function app setting, default `33554432` (32 MiB) | Largest single answer DEMI streams, counted as `end - start + 1`. Front Door's 8 MB pieces always fit. A whole file or an open-ended range over it gets the `302`. `0` turns streaming off. |
-| `DOWNLOAD_STREAM_MAX_CONCURRENT` | Function app setting, default `8` per instance | Streams one instance serves at once. Above it the signed redirect `302` is sent, except for a ranged piece stamped by the edge (`X-Edge-Secret`) within the cap, which takes no slot. `0` means no limit. |
+| `DOWNLOAD_STREAM_MAX_BYTES` | Function app setting, default `33554432` (32 MiB) | Largest single answer DEMI streams to a direct caller or a caller with a bearer token or API key, counted as `end - start + 1`. A whole file or an open-ended range over it gets the `302`. An anonymous request through the edge has no cap. `0` turns streaming off and sends every caller to the `302`. |
+| `DOWNLOAD_STREAM_MAX_CONCURRENT` | Function app setting, default `2` per instance | The direct pool: streams one instance serves at once for callers that are not anonymous requests through the edge. Past it these callers get the `302`. `0` means no limit. |
+| `DOWNLOAD_STREAM_EDGE_MAX_CONCURRENT` | Function app setting, default `6` per instance | The edge pool: whole-file streams for anonymous requests through the edge (`X-Edge-Secret`), including `/demi/api/documents/<id>/download?inline=1`. Past it the answer is `503` with `Retry-After: 5`. `0` means no limit. A closed range of 8 MiB or less from Front Door takes no slot from either pool. |
 | `enableHttpStream` | `api/index.js`, `app.setup({ enableHttpStream: true })` | The Functions host passes the response body through instead of buffering it. Ships with the API package. |
 | `buffer-response="false"` | APIM policy on `forward-request` (`apim.bicep`) | APIM passes the body through. Needs a `--foundation` run of `deploy-infra.sh` (see "Deploy infrastructure"). |
 
-To turn streaming off without a deploy, set `DOWNLOAD_STREAM_MAX_BYTES=0` on the Function app. Every
-inline link then gets the `302` again, and the edge keeps cached copies for up to 5 minutes.
+An anonymous request through the edge is never redirected. It gets the bytes, a `404` for a missing
+file, or a `503`. A file whose type is not shown inline is sent as an attachment. The only way back
+to the `302` for every caller is `DOWNLOAD_STREAM_MAX_BYTES=0`, set on the Function app without a
+deploy. After that, cached copies stay at the edge for up to 5 minutes.
 
-An edge piece that starts past byte 0 and cannot be streamed gets `503` with `Retry-After: 5`, not
-a `302`. A `503` on a large document through Front Door means the store could not be read or the
-setting is `0` or lower than 8 MB.
+A `503` with `Retry-After: 5` has three causes: the store could not be read or sent no bytes within
+10 seconds, the edge pool is full, or the object has no ETag or modification date. A ranged piece
+from a credentialed caller that starts past byte 0 also gets the `503` where the `302` would have
+been sent. A reload recovers it. A sustained `503` with the edge pool full means raising
+`DOWNLOAD_STREAM_EDGE_MAX_CONCURRENT`.
 
-The next `deploy-infra.sh` run restores the setting, because it writes `appSettings` as a whole
-collection. Change the default in the Bicep parameters too. Egress cost is in [[Azure-Environments]].
+On test, a 119 MB file streamed whole to a slow client for 291 seconds through APIM and the edge
+without being cut. A slow client holds a slot for that long, so the pool size is the number of such
+clients one instance serves at once.
+
+No Bicep parameter declares these settings, and `deploy-infra.sh` writes `appSettings` as a
+whole collection, so the next run removes a value set by hand. To keep one, add it to the Bicep
+parameters. Egress cost is in [[Azure-Environments]].
 
 ## Restart the API
 
@@ -218,8 +228,9 @@ deploy, wait 10 minutes first: Front Door edges converge unevenly, and until the
    curl -s -o /dev/null -D - "https://test.projects.eao.gov.bc.ca/demi-search/documents/5887d0df3fa55712b70aaf38/download?inline=1"
    ```
    Expect `200`, `Content-Type: application/pdf`, a `Content-Length`, a `Last-Modified` and
-   `Cache-Control: public, max-age=300`. A `302` means the setting is `0`, the store could not be read,
-   the instance has no free stream slot, or the answer would be over the cap.
+   `Cache-Control: public, max-age=300`. Never a `302` here: one means a bug, or
+   `DOWNLOAD_STREAM_MAX_BYTES` is `0`. A `503` with `Retry-After: 5` means the store could not be
+   read or the edge pool is full; look for `download-refused` below.
 2. Fetch a range:
    ```
    curl -s -o /dev/null -D - -H "Range: bytes=0-1023" "https://test.projects.eao.gov.bc.ca/demi-search/documents/5887d0df3fa55712b70aaf38/download?inline=1"
@@ -227,6 +238,21 @@ deploy, wait 10 minutes first: Front Door edges converge unevenly, and until the
    Expect `206` and `Content-Range: bytes 0-1023/<size>`.
 3. A second identical request through Front Door shows `X-Cache: TCP_HIT` once the edge route is
    deployed.
+
+To see refused and whole-file streams, query `AppTraces` in workspace `demi-logs-<env>`:
+
+```
+AppTraces
+| where tostring(Properties.evt) in ("download-whole", "download-refused")
+| summarize n = count() by evt = tostring(Properties.evt), reason = tostring(Properties.reason), bin(TimeGenerated, 1d)
+```
+
+`download-refused` is a `503`. Its `reason` is `slot` (pool full), `stat` (the store stat failed or
+the object has no ETag or date) or `open` (the store read failed or sent no bytes in time). A
+credentialed caller's piece past byte 0 can also show `cap` or `off`.
+`download-whole` is a stream outside Front Door's pieces: a request that bypassed the range
+fetching, or an anonymous `/demi/api` request. The `302` log lines say `over the stream cap` or
+`streams open` and carry `edge`, `ranged` and `anonymous`.
 
 ### Count views and egress
 
