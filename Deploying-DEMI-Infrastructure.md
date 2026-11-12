@@ -32,6 +32,8 @@ application run with `ResourceNotFound` on its `existing` lookup.
 
 **A new environment needs `--foundation --live` first**, then application runs after.
 
+Each run names its ARM deployment `infra-fnd-<sha>-<hhmmss>` with `--foundation` and `infra-app-<sha>-<hhmmss>` without. `<sha>` is the short HEAD commit, or `manual` when git cannot read it, and `<hhmmss>` is the UTC start time.
+
 A failed Foundry module blocks `deploy-api-function-flex`, because the module's endpoint output never
 resolves. Once the Foundry private endpoint is Approved, set `deployFoundryPrivateEndpoint=false` to
 skip re-creating it.
