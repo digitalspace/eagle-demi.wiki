@@ -113,6 +113,10 @@ to eagle-api only when the row has an `eagleId`. A later Eagle push cannot clear
 `--drop-orphans`, which deletes periods whose ENGAGE slug no longer resolves. The report counts them
 as `engageOwned`. Drift classes: [[Eagle-Mirror-Reference#drift-classes]].
 
+The slug check calls the ENGAGE API host, the `VITE_API_URL` in the site's `/config/config.js`. It never calls the public host `engage.eao.gov.bc.ca`, whose single-page app answers 200 for every path. An unset `ENGAGE_API_BASE` skips the check.
+
+ENGAGE answers a slug it does not hold with `400 {"message": "No engagement slug found for <slug>"}`, and only that body counts as gone. A 401 (the test host is behind basic auth), 404, 5xx, HTML body, timeout or DNS failure is unknown and never drives a delete.
+
 ## `reconcile-engage`
 
 ```

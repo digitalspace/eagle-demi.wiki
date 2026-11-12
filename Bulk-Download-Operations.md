@@ -5,7 +5,7 @@ How to turn the feature on in an environment and how to work the poison queues. 
 ## Enable in an environment
 
 1. Set `bulkDownloadsQueue` in the environment's `.bicepparam` file (`azure/main.test.bicepparam` or `azure/main.prod.bicepparam`). Empty means the feature is off and no worker registers.
-2. Leave `bulkCleanupSchedule` empty to get the cleanup timer on its default schedule, `0 30 3 * * *`. Set it only to move that hour.
+2. Leave `bulkCleanupSchedule` empty to get the cleanup timer on its default schedule, `0 30 3 * * *`. Set it only to move that hour. The sweep deletes zip parts past `bulkZipRetentionDays`. The job row lives for `bulkJobTtlDays`, which is longer, so a poll answers `expired` rather than a 404 until Cosmos TTL removes the row.
 3. Optionally set `deployBulkDownloadPoisonAlert = true` in the same file to deploy the poison-queue alert.
 4. Run `scripts/deploy-infra.sh <env> --live` by hand; see [[Operating-DEMI-in-Azure]] for the what-if/live convention. Infrastructure has no CI path.
 5. Confirm the `BULK_DOWNLOADS_QUEUE` and `BULK_CLEANUP_SCHEDULE` app settings landed on `demi-api-fc-<env>`. Then confirm `POST /api/bulk-downloads` with two ids answers 202, not 503.
@@ -71,7 +71,7 @@ The script needs the MinIO settings, which are not in the devbox's app settings.
 
 When the target credentials are not authorized on the source bucket, add `SOURCE_MINIO_ACCESS_KEY` and `SOURCE_MINIO_SECRET_KEY` to the same file. Add `SOURCE_MINIO_HOST`, `SOURCE_MINIO_PORT` and `SOURCE_MINIO_USE_SSL` too when the source bucket sits on another endpoint.
 
-With a source key set, the script reads each object under that second credential and streams it into the target bucket, not a server-side copy. The probe and the progress line report `transfer=stream` or `transfer=copy`.
+Without a source key the copy runs server side (`copyObject`), so no bytes stream through the runner. With a source key set, the script reads each object under that second credential and streams it into the target bucket. The probe and the progress line report `transfer=stream` or `transfer=copy`.
 
 1. **Probe first.** The probe stats one document's key in both buckets. Exit 0 means the credentials can read the prod bucket; exit 1 means they cannot, and nothing else here works.
 

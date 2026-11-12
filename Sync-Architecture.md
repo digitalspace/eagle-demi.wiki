@@ -35,8 +35,7 @@ every write, publish and unpublish. It is **fire and forget**, so a DEMI outage 
 write. It retries once on a network error or a 5xx, gives up on any 4xx except a missing-parent 404
 (parked and retried, see [[Eagle-Mirror-Reference]]), and logs the failure.
 
-Without both `DEMI_API_BASE` and `DEMI_APIM_KEY` it makes no call, which keeps the push off where no
-DEMI exists.
+Without both `DEMI_API_BASE` and `DEMI_APIM_KEY` it makes no call.
 
 Document pushes carry resolved `List` labels, so DEMI needs no mirror of the `List` collection.
 
@@ -111,8 +110,7 @@ reconcile: [[ENGAGE-Rows-Reference]]. The request: [[Connecting-an-Application-t
   queues the row again.
 - **Echo.** eagle-api pushes the period back through `PUT /api/eagle/commentperiods/{eagleId}`. The
   mirror writes only the Eagle-owned fields onto an ENGAGE-owned row and queues nothing.
-- **Flags.** `SYNC_OUT_QUEUE` turns the queue on. `SYNC_OUT_EAGLE_ENABLED=true` turns the Eagle
-  consumer on; the queue can run with it off. All settings: [[ENGAGE-Rows-Reference#settings]].
+- **Flags.** `SYNC_OUT_EAGLE_ENABLED=true` turns the Eagle consumer on; the queue can run with it off. All settings: [[ENGAGE-Rows-Reference#settings]].
 
 ### Rollback
 
@@ -139,7 +137,7 @@ Only an id-set reconciliation between eagle-api and Cosmos catches that. A Funct
 ([[Seeding]]).
 
 `src/scripts/reconcile-eagle.js` covers `projects`, `documents`, `commentPeriods`, both `lists` kinds,
-`notifications` and `updates` on every run. It reports drift and deletes nothing.
+`notifications` and `updates` on every run. It reports drift; only an operator run with `--drop-orphans` deletes orphan periods, never the nightly timer.
 
 [[Eagle-Mirror-Reference#drift-classes]] has the classes and the stored report. `comments` is swept only with
 `--comments` (one eagle-api round trip per comment period), so the nightly timer skips it. A comment
@@ -162,10 +160,7 @@ security-sensitive mistake.
 ingest-time snapshot that may lag, so a stale chunk ACL cannot leak text. That is the property
 eagle-search buys with `resync.js`, `stamp.js`, `awaitParents` and the `narrows` gate.
 
-**Do not port that machinery into DEMI.** It has no counterpart here.
-
-`labelWithProjectNames` resolves project names live under the caller's own access, so a rename
-cascades nothing either.
+A document write that moves a copied parent field re-stamps its chunks through a queue. With neither `CHUNK_RESTAMP_QUEUE` nor `CHUNK_RESTAMP_INLINE` set it is skipped; [[Chunk-Parent-Field-Backfill]] repairs it.
 
 ## What DEMI does cascade
 
@@ -180,8 +175,7 @@ on either publish transition, so a re-publish restores what an unpublish narrowe
 The formula is `constrainToProject` (`src/repositories/documents.js`), the intersecting version of
 eagle-search's `worker/transform.js` with the same fail-closed branches. A document's own narrowing
 survives and the cascade cannot widen an ACL. `ownRead` is captured on the first cascade, so every later
-one re-derives from the seeded value. The derived ACLs go to Cosmos and to the index in the same pass,
-because no document list is a live read.
+one re-derives from the seeded value. The derived ACLs go to Cosmos and the index in one pass, as no document list is a live read.
 
 The seed enforces the same invariant. `transformDocument` narrows each document against its project's
 `read[]`, except notification-parented rows (no project row). `verifyItems` fails the run
