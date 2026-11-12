@@ -44,7 +44,7 @@ CodeQL runs three language matrices (`actions`, `javascript-typescript`, `python
 
 ## Infrastructure has no CI path
 
-None of the four deploy identities holds a role at resource-group scope, so CI cannot run an ARM deployment. Bicep changes go through `scripts/deploy-infra.sh` by hand ([[Azure-Environments]], [[Operating-DEMI-in-Azure]]).
+None of the four deploy identities holds a role at resource-group scope, so CI cannot run an ARM deployment. Bicep changes go through `scripts/deploy-infra.sh` by hand ([[Azure-Environments]], [[Deploying-DEMI-Infrastructure]]).
 
 ## Deploy timing
 

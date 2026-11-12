@@ -21,6 +21,7 @@
 - [Extraction Quality](Extraction-Quality) — coverage, word-joining, tiling
 - [Identity Model](Identity-Model) — which id means what
 - [Attribute-Level Access](Attribute-Level-Access) — field-visibility levels, catalog
+  - [Access Checks and Credentials](Access-Checks-and-Credentials) — simulate, `/api/me`, grants
 - [Sync Architecture](Sync-Architecture) — how records get in
 - [Eagle Mirror Reference](Eagle-Mirror-Reference) — mirrored kinds, refusals, drift classes
 - [ENGAGE Rows Reference](ENGAGE-Rows-Reference) — ENGAGE-owned comment periods, reconcile
@@ -43,6 +44,7 @@
 - [PDF Titles](PDF-Titles) — public name written into stored PDFs, run, restore
 - [Secret Sync](Secret-Sync) — Key Vault, secret-sync Function app, required names
 - [Operating DEMI in Azure](Operating-DEMI-in-Azure) — deploy, verify
+  - [Deploying DEMI Infrastructure](Deploying-DEMI-Infrastructure) — `deploy-infra.sh`, layers, flags
   - [Operating the DEMI Data Plane](Operating-DEMI-Data-Plane) — devbox access, probes, audit and cost reads
   - [Edge ban detector](Edge-Ban-Detector) — hourly timer, modes, kill switch, soak and promote
 - [CI Workflows](CI-Workflows) — every GitHub Actions workflow, trigger, identity, roles

@@ -39,7 +39,7 @@ Screen definitions and routes come from `frontend/src/routes.tsx` and `frontend/
 | AI Project Summary | `/projects` (picker), `/projects/:id` | Discover | project record `GET /api/projects/:id`, document counts `GET /api/search`, stored summary `GET /api/projects/:id/summary` ([[ADR-013-Stored-Project-Summaries]]) |
 | eagle-notify | `/notify` | Operate | eagle-notify API; only wired when `NOTIFY_API_LOCATION` is set |
 | Short URLs | `/links` | Operate | `/api/links`, grouped into My links and Shared links by `personal` ([[Short-Links]]) |
-| Access model | `/rbac` | Reference | `POST /api/access/simulate`; the screen holds no rules of its own ([[Attribute-Level-Access]]) |
+| Access model | `/rbac` | Reference | `POST /api/access/simulate`; the screen holds no rules of its own ([[Access-Checks-and-Credentials]]) |
 | API documentation | `/developers` (`/api-docs` bounces to `/api/api-docs`, same origin) | Reference | raw `swagger.yaml`, dev and test only |
 | API keys | `/keys` | Reference | `/api/admin/api-keys` |
 

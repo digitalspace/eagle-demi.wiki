@@ -61,4 +61,4 @@ A request with any credential is never memoised and carries `Cache-Control: priv
 
 ## Index requirement
 
-The ranking query needs `/dateUploaded/?` in the `documents` container's indexing policy (`azure/modules/cosmos-nosql.bicep`). Run `scripts/deploy-infra.sh test` to apply it. An index-only change can use `scripts/apply-cosmos-index.sh` instead; see [[Operating-DEMI-in-Azure]].
+The ranking query needs `/dateUploaded/?` in the `documents` container's indexing policy (`azure/modules/cosmos-nosql.bicep`). Run `scripts/deploy-infra.sh test` to apply it. An index-only change can use `scripts/apply-cosmos-index.sh` instead; see [[Deploying-DEMI-Infrastructure]].

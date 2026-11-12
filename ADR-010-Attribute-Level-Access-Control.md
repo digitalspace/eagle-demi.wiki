@@ -91,6 +91,7 @@ or an out-of-range dial fail closed toward restriction.
 ## See also
 
 - [docs/rbac-architecture.md](https://github.com/digitalspace/eagle-demi/blob/main/docs/rbac-architecture.md) — full model, audit, open EAO questions
-- [Attribute-Level-Access](Attribute-Level-Access) — level table, catalog format, `/api/me`
+- [Attribute-Level-Access](Attribute-Level-Access) — level table, catalog format
+- [Access-Checks-and-Credentials](Access-Checks-and-Credentials) — `/api/me`, simulate, credentials
 - [ADR-004: Read ACL Authorization Model](ADR-004-Read-ACL-Authorization-Model) — row visibility
 - [ADR-007: Service-to-Service Credentials](ADR-007-Service-to-Service-Credentials)

@@ -36,6 +36,8 @@ Three developer briefs are the requirements source and stay frozen: [[Developer-
 |---|---|
 | [[Environment-Reality-and-Operational-Gotchas]] | What exists in Azure, app settings, and the traps. Read this before trusting anything else |
 | [[Operating-DEMI-in-Azure]] | Deploy the API and frontend, wire Front Door and CORS, verify, what CI deploys |
+| [[Deploying-DEMI-Infrastructure]] | Run `deploy-infra.sh`: foundation and application layers, flags, optional secrets, index-only changes |
+| [[Access-Checks-and-Credentials]] | `POST /api/access/simulate`, `GET /api/me`, and the credentials that give a named party read access |
 | [[Operating-DEMI-Data-Plane]] | Reach Cosmos and Search from the devbox, probe a change, read audit and cost |
 | [[Edge-Ban-Detector]] | The hourly `edgeBan` timer: judge, escalation, modes, kill switch, policy, soak and promote |
 | [[CI-Workflows]] | Every GitHub Actions workflow: trigger, path filters, identity and Azure roles |
