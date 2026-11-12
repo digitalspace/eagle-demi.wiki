@@ -59,6 +59,10 @@ A sort or filter on a field the caller cannot see is a 400 before any read. A ca
 
 On a Cosmos read, `sort=` also honours the record's own dial on the sort field. A row whose dial hides that field from the caller is left out of the list and of `count=true`. `/project-records` always sorts, by `name` unless `sort` is given, so this applies to its default view.
 
+A Cosmos list with no `sort=` gets the same check on its default order field: `name` for projects, `dateStarted` for comment periods, and the kind's own default for the rest. A row whose dial hides that field from the caller is left out of the list, of `x-total-count` and of `GET /api/counts?kind=projects`. A `sort=` on another field checks only that field, and `q=` lists, `/project-records` and suggest are unchanged.
+
+Lists and organizations read through `src/repositories/lists.js` and have no such check.
+
 | Shape | Wire | Rule |
 |---|---|---|
 | exact | `field=value` | A repeatable filter takes several values, at most 100, matched as `in`. Others take one. |
