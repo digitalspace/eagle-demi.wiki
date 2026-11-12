@@ -62,7 +62,7 @@ are in [[Secret-Sync]].
 (test's own corpus comes from prod Eagle). `apikeys` and `boundaries` are not copied.
 
 `demi-search-prod` is shared with eagle-search: it holds eagle-search's indexes (`eagle-chunks`,
-`eagle-documents`, `eagle-projects`, served by `eagle-search-api-prod`) beside DEMI's own `chunks`,
+`eagle-documents`, `eagle-projects`) beside DEMI's own `chunks`,
 `projects` and `documents`. DEMI's indexers `chunks-indexer`, `documents-indexer`
 and `projects-indexer` run every five minutes (`PT5M`) from datasources `demi-chunks-ds`,
 `demi-documents-ds` and `demi-projects-ds`, which read `demi-cosmos-prod` over the shared private
@@ -88,7 +88,7 @@ azure/
 ```
 
 `main.bicep` always wires `api-function-flex` when the Flex subnet id is set. Foundation modules
-need `deployFoundation`, which `scripts/deploy-infra.sh` sets with `--foundation` ([[Operating-DEMI-in-Azure]]).
+need `deployFoundation`, which `scripts/deploy-infra.sh` sets with `--foundation` ([[Deploying-DEMI-Infrastructure]]).
 Each of these deploys only when its flag is true:
 
 | Module | Gate |
