@@ -32,7 +32,7 @@ The first value of `apim-gateway-secret` is set through the ARM control plane, w
 ## What reaches the gateway
 
 - The test DEMI frontend reaches it same-origin: its Front Door endpoint routes `/api` and `/api/*` to the gateway (`eagle-edge`, gated by `demiApimDeployed`), so `/api/config` reports `API_LOCATION` empty. Prod has no DEMI frontend.
-- eagle-public's `/demi-search` route on eao-nginx proxies to the gateway in both environments (`demi` origin in `values-test.yaml` and `values-prod.yaml`).
+- eagle-public's `/demi-search` path reaches the gateway through the `eagle-edge` Front Door route `demi`, origin group `og-demi`, in both environments.
 - eagle-api's push into DEMI (`api/helpers/demiPush.js`) calls `demi-machine` with the `eagle-api` subscription key in `Ocp-Apim-Subscription-Key` (env `DEMI_APIM_KEY`). `DEMI_API_BASE` is `https://demi-apim-<env>.azure-api.net/machine` (eagle-api `helm/eagle-api/values-*.yaml`), so the 300 calls per 60 s limit covers every push.
 - The extraction host does not use the gateway. It posts chunks straight to the Function App host with its own key, because APIM Consumption caps a request at 30 s and NDJSON ingest can run longer.
 
