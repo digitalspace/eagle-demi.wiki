@@ -41,8 +41,9 @@ answer what the app asks; 503 names the index and the missing field. Outage resp
 service scope for one command. It revokes the role on exit, also after a failure or Ctrl-C.
 
 The grant is temporary because that identity also runs the internet-facing API. A standing grant
-would let a bug or compromise there delete an index. The ABAC condition on role assignments allows
-both the grant and its revoke.
+would let a bug or compromise there delete an index.
+
+An ABAC (attribute-based access control) condition on the Owners group of management group `c4b0a8` denies role-assignment write and delete for six privileged roles. Search Service Contributor is not one of them, so the grant and its revoke both pass.
 
 `drift` is one run command. `apply` is three or four, one per phase, because each call is a 20-45 s
 ARM round trip and per-index writes loop inside one payload:
