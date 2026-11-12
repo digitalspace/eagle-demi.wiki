@@ -32,6 +32,30 @@ Costed against the real corpus with the Azure retail pricing API in canadacentra
 | Azure AI Search Basic | ~$75–81 | yes, GA | chosen. Also gives highlighting, faceting and synonyms natively |
 | Typesense Dedicated D8 | ~$700 | yes, GA | ruled out: its RAM-only index does not fit, [[ADR-001-Typesense-for-DFL-Search]] |
 
+## Ranking
+
+The `^0.5` down-weight sits on the fuzzy `~1` arm only. On the eval set it raised pooled recall@10 from 0.592 to 0.620, with recall@1 and MRR up and no hit turned into a miss (measured 2026-08-04).
+
+Chunk search sends a plain-text `semanticQuery` beside the full Lucene `search`, because `queryType: 'semantic'` rejects Lucene syntax. Azure reranks only the top 50.
+
+A Basic service allows 2 concurrent semantic requests. Beyond that, `semanticErrorHandling: 'partial'` serves BM25 order.
+
+A 402 means the free monthly allowance is spent, and the app stops asking until the next UTC month. The `semanticStats` counters are per process.
+
+## Chunk results
+
+AI Search has no result collapsing or group-by, so app code groups chunk hits per document (`src/search/group-chunks.js`). The grouped row keeps the shape the eagle-public content-result card binds: `snippets[]`, `matchCount`, and `_id` holding the document id, so download links point at the document.
+
+On a chunk row `milestone` is the label, not the list id, because the card binds it raw. `milestoneId` sits beside it.
+
+eagle-public shows "Page N" and links `#page=N` only when a row or passage has `pageNumbered: true`. Otherwise it shows "Passage N" with no link ([[Extraction-Pipeline]]).
+
+Paging and the window rules are in [[Deep-Search-Queries]].
+
+## Availability check
+
+The availability web test requests `availabilityUrl` (set in each `main.<env>.bicepparam`) and expects HTTP 200 with `searchResultsTotal` in the body. The URL must be a query only AI Search can answer, such as `dataset=Document` with keywords. A Cosmos-served URL stays green through an index outage.
+
 ## DEMI search is not EPIC.search
 
 EAO's other search product, `EPIC.search`, is a vector and RAG stack that shares none of this implementation. The differences are in [[EPIC-Search-Business-Rules]].
