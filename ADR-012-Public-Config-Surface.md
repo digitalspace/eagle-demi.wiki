@@ -71,7 +71,7 @@ Angular build.
 - eagle-public boots from this copy alone (`CONFIG_PATH`, default `/demi-search/config`); it has no
   fallback to `/api/config`.
 - The push rides `GET /api/config`, so the copy only follows changes a request surfaces. A pod that
-  receives no read after a Mongo edit holds a stale hash until one arrives.
+  receives no read after a Mongo edit holds a stale copy in DEMI until one arrives.
 - The `config` container holds two items with different failure behaviour on the same read path. A
   third audience needs its own item and its own allowlist, not a branch on either existing one.
 - No bicep change: the container partitions by `/id`, so a second item needs no schema change.
