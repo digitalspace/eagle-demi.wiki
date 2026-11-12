@@ -49,6 +49,6 @@ Grant and revoke are `POST /api/credentials` and `POST /api/credentials/revoke` 
 | `grantedBy`, `grantedAt`, `revokedAt` | Audit fields |
 | `batchId`, `note` | Grouping, free text for bulk grant/revoke |
 
-A grant refuses a missing or past `end`, a `start` that is not before `end`, levels 0 or 4, and more than 200 scope ids. The nightly Track sync revokes or narrows grants over closed projects (`revokeForProject`).
+A grant refuses a missing or past `end`, a `start` that is not before `end`, levels 0 or 4, and more than 200 scope ids. The nightly Track sync revokes or narrows grants over closed projects (`revokeForProject`). Expiry is visible, not mailed: the holder sees `end` on `GET /api/me`, the grantor on `GET /api/credentials`.
 
 Credentials do not touch the field plane. A credential holder's own resolved level still governs which fields they see.
