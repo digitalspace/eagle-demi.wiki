@@ -34,6 +34,8 @@ application run with `ResourceNotFound` on its `existing` lookup.
 
 Each run names its ARM deployment `infra-fnd-<sha>-<hhmmss>` with `--foundation` and `infra-app-<sha>-<hhmmss>` without. `<sha>` is the short HEAD commit, or `manual` when git cannot read it, and `<hhmmss>` is the UTC start time.
 
+A foundation deployment takes about 4 to 6 minutes and an application deployment about 26 seconds to 1 minute (measured 2026-11-12, last 15 runs of each on test and prod). Some foundation runs take longer: the slowest of those 15 on test took about 21 minutes.
+
 A failed Foundry module blocks `deploy-api-function-flex`, because the module's endpoint output never
 resolves. Once the Foundry private endpoint is Approved, set `deployFoundryPrivateEndpoint=false` to
 skip re-creating it.
