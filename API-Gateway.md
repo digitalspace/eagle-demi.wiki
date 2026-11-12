@@ -13,7 +13,7 @@ Two APIs share the one backend, in both environments.
 | `demi-api` | `/api` | the browser | nothing at the gateway |
 | `demi-machine` | `/machine` | server-to-server | `Ocp-Apim-Subscription-Key`, product `machine`, 300 calls per 60 s per subscription |
 
-Product `machine` holds the subscriptions `eagle-api` and `engage` in both environments. Their keys are read from APIM's control plane, never from this repo.
+Product `machine` holds the subscriptions `eagle-api`, `engage` and `track` in both environments. Their keys are read from APIM's control plane, never from this repo.
 
 ## Header policy
 

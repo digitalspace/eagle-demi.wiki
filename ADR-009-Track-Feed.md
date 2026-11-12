@@ -24,8 +24,8 @@ token. The `c72cba-*` hostnames answer 503; use `c8b80a-*`.
 
 ## Decision
 
-DEMI pulls from Track (option A). Track does not push and does not call
-`PUT /api/projects/<trackProjectId>`.
+DEMI pulls from Track (option A). Track also sends each change to the `/track` routes
+([[Sync-Architecture]] under "Track push"), and does not call `PUT /api/projects/<trackProjectId>`.
 
 - **Timers.** `syncTrackProjects` polls `GET /api/v1/projects` every five minutes. The nightly
   `syncTrackTeams` repeats the mirror with link heal and work phases. Both are in

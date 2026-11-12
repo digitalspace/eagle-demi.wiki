@@ -76,7 +76,7 @@ Nothing else off a phase row leaves DEMI: staff and responsibility notes stay up
 array is public (`src/vis/catalog/projects.js`, `defaultVis: 4`).
 
 `sync-track-teams.js` pulls the phases and `sync-track-projects.js` writes them with the other
-Track-owned fields. The five-minute poll pulls none, so phases change only in the nightly run. A run
+Track-owned fields. The five-minute poll pulls none, so phases change in the nightly run, or on a push once `WORKS_READ` is on ([[Sync-Architecture]] under "Track push"). A run
 that pulls none leaves the stored ones alone. `trackPhases=` in the nightly summary line counts the
 projects it had phases for, and `reconcile-eagle.js` reports the same count read-only.
 

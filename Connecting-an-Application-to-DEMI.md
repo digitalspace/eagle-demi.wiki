@@ -82,7 +82,7 @@ Revocation is **immediate on the instance that processed it and takes up to 60 s
 
 ## Pushing engagements from ENGAGE
 
-ENGAGE reaches DEMI through API Management, not Keycloak. `azure/modules/apim.bicep` creates one subscription per machine consumer, `eagle-api` and `engage`, so each key rotates or revokes alone. APIM asserts the caller as the registry principal `apim:engage`.
+ENGAGE reaches DEMI through API Management, not Keycloak. `azure/modules/apim.bicep` creates one subscription per machine consumer, `eagle-api`, `engage` and `track`, so each key rotates or revokes alone. APIM asserts the caller as the registry principal `apim:engage`.
 
 The route sits behind `authMiddleware`, `requireWrite` and `requireEngageWriter`, which admits only a registry identity that meets all three conditions:
 

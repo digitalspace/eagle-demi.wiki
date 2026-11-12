@@ -11,6 +11,7 @@ because eagle-api hard-deletes and a poller never sees a deletion.
 
 ```
 Track   ──(5-min poll, nightly sweep)──▶ DEMI Cosmos ──(indexers, PT5M)──▶ Azure AI Search
+Track   ──(push on write)─────────────▶      ▲   │
 Eagle   ──(push on write)─────────────▶      ▲   │
 ENGAGE  ──(push on write)─────────────▶      │   └──(sync-out queue)──▶ eagle-api HTTP API
                                              └── seed / --reconcile, run by hand
@@ -188,9 +189,10 @@ on a public document under a non-public project.
 
 ## The Track side
 
-**DEMI pulls from Track; Track does not push.** Two Functions timers read `GET /api/v1/projects`
-from epictrack-api with the Track client credentials (`TRACK_API_BASE`, `TRACK_CLIENT_ID`,
-`TRACK_CLIENT_SECRET`) and write the Track-owned fields onto DEMI's project rows:
+Track sends each change to DEMI ([Track push](#track-push)). Two Functions timers also pull from Track,
+as the catch-up path for anything a push missed. Both read `GET /api/v1/projects` from epictrack-api with
+the Track client credentials (`TRACK_API_BASE`, `TRACK_CLIENT_ID`, `TRACK_CLIENT_SECRET`) and write the
+Track-owned fields onto DEMI's project rows:
 
 | Timer | Schedule setting | Does |
 |---|---|---|
@@ -209,9 +211,11 @@ deployed only when its schedule setting is set.
 Cosmos has no sync status field and the admin API has no sync endpoint. The log line is the only
 evidence of a run.
 
-A timer is registered only when its setting is set. A Track edit to name, description,
-`proponentName`, type or address reaches the DEMI row within five minutes, because Track is the
-source for those fields (`SOURCE_FIRST` in `src/ownership/project.js`), and eagle-public reads DEMI directly.
+A timer is registered only when its setting is set.
+
+Track is the source for a project's name, description,
+`proponentName`, type and address (`SOURCE_FIRST` in `src/ownership/project.js`). An edit to one reaches the DEMI row
+by Track's push or, failing that, by the five-minute poll, and eagle-public reads DEMI directly.
 Eagle wins `projectState`, so the poll sets it from Eagle's `status` on a row whose Eagle copy has one.
 
 A field staff saved with `PUT /projects/:id` stops following Track and Eagle. Held fields are the fields
@@ -229,6 +233,45 @@ A push from eagle-api carries no Track phases or works, so `mergeEaglePush` in
 `src/controllers/nosql/project.js` puts the stored `phases` and `works` back on a row that has a Track
 block. Without that, every Eagle save would erase them until the next nightly run. The merge rebuilds
 `legislationTransitions` from the carried works.
+
+### Track push
+
+Track calls DEMI once per changed record, and DEMI writes each record on its own. The routes sit behind `authMiddleware`, `requireWrite` and `requireTrackWriter`, and swagger documents them under `/api/track`.
+
+| Record | Routes | DEMI writes |
+|---|---|---|
+| Project | `POST /track/projects`, `PUT /track/projects/{id}`, `DELETE /track/projects/{id}` | The project row's Track-owned fields, under the nightly sync's merge rules. A project DEMI does not hold is created at level 1. A delete unpublishes the row and keeps it. |
+| Work | `POST /track/projects/{pid}/works`, `PUT` and `DELETE /track/projects/{pid}/works/{id}` | The work document. A delete leaves a tombstone that holds the work's stamps. |
+| Phase | `POST /track/projects/{pid}/phases`, `PUT` and `DELETE …/phases/{id}` | The phase inside its work document. |
+| Event | `POST /track/projects/{pid}/events`, `PUT` and `DELETE …/events/{id}` | The event inside its work document. |
+
+A work document is one item in the Cosmos container `works`, with id `track-<workId>` and partition key `projectId`. After a work, phase or event lands, DEMI patches the project row only where a derived field changed: `legislationTransitions`, `assessments`, `phaseIds` or `activeWork`.
+
+Every record except a project delete carries `pushedAt`, in epoch milliseconds and at most five minutes ahead. A record older than the stored stamp answers `409 STALE_PUSH`.
+
+The poll and the nightly run compare against their own start time and never write a stamp. Both leave a row a newer push wrote as it is. The `[track-teams]` line counts those rows as `stale=`.
+
+| Setting | Bicep parameter | Effect |
+|---|---|---|
+| `WORKS_WRITE` | `worksWrite` | Off: the work, phase and event routes answer `409 NOT_BACKFILLED`, and the nightly run writes no work documents. On: both write the `works` container. The project routes work either way. |
+| `WORKS_READ` | `worksRead` | On: a project read composes `works` and `phases`, and the derived fields, from the `works` container. Off: it reads the arrays on the project row. |
+| `DEMI_TRACK_PRINCIPALS` | `trackPrincipals` | Registry principals that may call the routes. Default `apim:track`. Set but empty refuses everyone. |
+
+Track reaches the routes through APIM at `/machine/track/...` with `Ocp-Apim-Subscription-Key`. The `azure/modules/apim.bicep` subscription `track` arrives as the registry principal `apim:track`. The caller must hold `demi-service-write` and carry no project scope, so any other credential gets 403.
+
+A call with no `apim:track` registry row gets 401. A sysadmin creates the row with `POST /api/admin/api-keys` and the body `{"name": "...", "id": "apim:track", "roles": ["demi-service-write"], "allowWrite": true}`. The row holds no key material.
+
+On the Track side, `demi_push.py` in `epictrack-api` sends after each committed write when `DEMI_PUSH_URL` (APIM's `/machine` base URL) and `DEMI_PUSH_KEY` are both set. With either unset Track sends nothing, and the timers are the only path.
+
+Turn the push on per environment in this order:
+
+1. Deploy the infra.
+2. Run `src/scripts/build-phase-catalog.js`, which resolves `src/data/phase-catalog-map.json` against the `List` rows and Track's phase codes.
+3. Set `WORKS_WRITE`.
+4. Let the nightly run finish, which fills the `works` container.
+5. Run `src/scripts/check-works-parity.js` until its `[works-parity]` line reads `mismatch=0`.
+6. Set `WORKS_READ`.
+7. Create the `apim:track` row, then set `DEMI_PUSH_URL` and `DEMI_PUSH_KEY` on Track.
 
 ### Track works
 

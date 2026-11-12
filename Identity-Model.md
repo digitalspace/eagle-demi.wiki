@@ -76,6 +76,7 @@ carries `id` (DEMI/Track), `trackProjectId`, `legacyEagleId` and `_id` (Eagle), 
 |---|---|---|---|
 | `apim:eagle-api` | eagle-api → DEMI | APIM subscription `eagle-api` | `demi-service-write`, no project scope; the Eagle mirror |
 | `apim:engage` | ENGAGE → DEMI | APIM subscription `engage` | `demi-service-write`, no project scope; the ENGAGE ingest only |
+| `apim:track` | Track → DEMI | APIM subscription `track` | `demi-service-write`, no project scope; the Track push only ([[Sync-Architecture]] under "Track push") |
 | `demi-sync-out` | DEMI → eagle-api | Keycloak client in realm `eao-epic`, client credentials | Realm role `staff` in eagle-api; secret in Key Vault as `eagle-sync-out-client-secret` |
 
 Each DEMI route family admits only its own principal. Registry rows and the ingest contract:
@@ -119,8 +120,8 @@ A re-seed keeps native rows whole ([[Architecture]]).
 
 ## Where the master id comes from
 
-DEMI polls Track's `GET /api/v1/projects` every five minutes, with a nightly run as backstop
-([[Sync-Architecture]] § The Track side). A project Track does not list is kept and counted as
+Track sends each project change to DEMI, and DEMI polls Track's `GET /api/v1/projects` every five minutes,
+with a nightly run as backstop ([[Sync-Architecture]] § The Track side). A project Track does not list is kept and counted as
 `orphaned`, never deleted. The seed reads its offline fallback, `src/data/track_projects_enriched.json`
 (382 records), only when no Track reader client is configured.
 
