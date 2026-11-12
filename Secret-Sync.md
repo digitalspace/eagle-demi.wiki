@@ -34,7 +34,11 @@ mapping file so one vault can hold both namespaces' values without a name clash.
 
 The Function app runs Flex Consumption, scale to zero, on the same VNet integration subnet as
 `demi-api-fc-test`, under `demi-identity-test`. The identity holds Key Vault Secrets User on the
-vault; nothing else reads secret values. Reaching the OpenShift API from that subnet needs a route
+vault; nothing else reads secret values.
+
+The app has its own package and carries none of the API's routes, timers or queue workers. It has its own logger, because `src/utils/logger.js` loads `src/config.js`, which refuses to load without the API's app settings.
+
+Reaching the OpenShift API from that subnet needs a route
 table attach, not just `outboundVnetRouting`; see the hub BGP gotcha in
 [[Environment-Reality-and-Operational-Gotchas]].
 
@@ -46,10 +50,11 @@ table attach, not just `outboundVnetRouting`; see the hub BGP gotcha in
   leave behind.
 
 Both triggers run the same reconcile: read each mapped vault secret, compare it against the live
-OpenShift `Secret`, write and restart only what changed. A run that finds nothing changed writes
-nothing and restarts nothing. A write overwrites the mapped keys of a Secret and leaves every
-other key as it is, so a key set by hand or by a Helm release is neither deleted nor treated as
-drift.
+OpenShift `Secret`, write and restart only what changed. Key Vault is the source and the OpenShift `Secret` the copy.
+
+A run that finds nothing changed writes nothing and restarts nothing. A missing or empty vault secret keeps the last good copy and fails the run. An event for a name not in the mapping is ignored, because the vault also holds the API's app settings.
+
+A write overwrites the mapped keys of a Secret and leaves every other key alone. A key set by hand or by a Helm release is neither deleted nor treated as drift.
 
 ## Mapping file
 
@@ -89,8 +94,9 @@ The secret sync does not map `apim-gateway-secret`, `edge-secret`, `analytics-sh
 
 ## OpenShift side
 
-Each synced namespace carries a ServiceAccount `secret-sync` with a Role scoped to `secrets`
-(create, get, patch) and `deployments` (get, patch, for the rollout restart). Its token is read
+Each synced namespace carries a ServiceAccount `secret-sync` with a Role. The Role lets it read Secrets, `update` the named ones and patch the mapped workloads for the restart. It has no `create`, because `create` would let the ServiceAccount mint any Secret, including another account's token.
+
+A mapped Secret must exist in the namespace before its mapping entry is added. The token is read
 once after the Role is applied and stored in the vault as `openshift-token-<env>` (or
 `dev-openshift-token` for `6cdc9e-dev`) — never in GitHub. Revoking it is deleting the token
 `Secret`; OpenShift issues a fresh one on request, and the vault entry is updated to match.

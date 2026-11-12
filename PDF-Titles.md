@@ -13,11 +13,19 @@ The archive backup the job depends on is in [[Document-Backup]]. Putting a docum
 The title goes in as an appended incremental update: new bytes added after the end of the file.
 The update revises Info with only `/Title` changed (Chromium reads this). When the file has an XMP
 packet, it also writes the XMP stream with `dc:title` (Firefox prefers this) at a new object number,
-at or above the original's next free number. The Catalog is revised so only `/Metadata` changes,
-and it points at the new stream. The original `/Metadata` object is never rewritten, because it may
-also serve as another object. The API refuses any other shape of update. The original bytes stay an
-exact prefix of the stored object. Page content is never changed. After titling, every route that
-serves the file (view, download, bulk zip, sealed link) serves the titled bytes.
+at or above the original's next free number.
+
+The Catalog is revised so only `/Metadata` changes, and it points at the new stream. The original
+`/Metadata` object is never rewritten, because it may also serve as another object. The API refuses
+any other shape of update.
+
+The API reads the stored original only by following its xref sections by byte offset, never by text
+search, so stream bytes cannot pose as objects. XMP text may not contain content-stream operators,
+because an original may name the new XMP object as page content.
+
+The original bytes stay an exact prefix of the stored object. Page content is never changed. After
+titling, every route that serves the file (view, download, bulk zip, sealed link) serves the titled
+bytes.
 
 The API records the result on the document row in the field `pdfTitle`: the original length and
 sha256, the title, the titled length and sha256, a status and a reason. The status is `titled`,
@@ -63,6 +71,8 @@ sealed, not public, not PDF, over the cap by `fileSize`, sharing an `s3Key`, lea
 
 The worker holds no storage credential. It asks the API for permission one document at a time.
 
+Record writes are guarded by the row's `_etag`, so two workers on one document lose with 412. Every step acts on the key the lease recorded.
+
 1. Lease. `POST /api/documents/:id/pdf-title/lease` checks eligibility and the size cap. It then
    runs the archive backup gate. The lease lasts 10 minutes. Only one lease per document is
    possible; a second worker gets 412 `lease-race` or 409 `lease-held`.
@@ -78,12 +88,14 @@ The worker holds no storage credential. It asks the API for permission one docum
 5. The worker sends one PUT with `Content-Type` and `Content-MD5`. The MD5 is signed into the link,
    so the store refuses any other bytes. The PUT carries no `If-Match`, because the NRS store
    answers 412 to it on objects stored years ago, even when the ETag matches.
-6. Report. `PUT /api/documents/:id/pdf-title` ends the lease. Until the upload link has expired, the
-   API answers 409 `put-window-open`. After that the API reads the store and checks the written
-   object: size, ETag, content type, whole-file sha256, sha256 of the original prefix, and the
-   appended tail. Only an object that passes every check is recorded `titled`. The unchanged
-   original releases the lease. Anything else is copied back from the backup and set to
-   `needs-review`.
+6. Report. `PUT /api/documents/:id/pdf-title` ends the lease.
+   - Until the upload link has expired, the API answers 409 `put-window-open`. The window runs 30
+     seconds past expiry, for the NRS store's clock running behind the API's. That skew has not
+     been measured.
+   - After that the API reads the store and checks the written object: size, ETag, content type,
+     whole-file sha256, sha256 of the original prefix, and the appended tail.
+   - Only an object that passes every check is recorded `titled`. The unchanged original releases
+     the lease. Anything else is copied back from the backup and set to `needs-review`.
 7. The per-document backup is deleted, by version, only when the outcome is final, so after the
    PUT window closes. A row in `needs-review` keeps its backup.
 
@@ -130,8 +142,9 @@ The worker is `pdf-title/run.py`. On test and prod it also runs on a schedule as
 1. Install the pinned libraries: `pip install -r pdf-title/requirements.txt`. qpdf comes through
    pikepdf.
 2. Check the API has `DEMI_PDF_TITLE_WORKER_PRINCIPALS` set to a comma-separated list of key
-   registry ids, and that the id of the worker's key is in it. The list has no default. A principal
-   on `DEMI_EAGLE_MIRROR_PRINCIPALS` must not be on it. The key also needs the write role.
+   registry ids, and that the id of the worker's key is in it. The key also needs the write role.
+   - The list has no default, so unset or empty admits nobody.
+   - No principal may also sit in the Eagle mirror, ENGAGE or Track lists, or one key would hold both powers.
 3. Set the API settings in the shell. Never write the key into a file in the repo.
    - `DEMI_API_URL`: the base that `/documents` hangs off, for example `https://<host>/api`.
    - `DEMI_API_KEY`: the worker's key. It is sent to the API only.

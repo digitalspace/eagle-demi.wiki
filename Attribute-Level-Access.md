@@ -23,9 +23,15 @@ Row visibility and field visibility share one ladder, 1 (narrowest) to 4 (anonym
 
 A caller's `project:<id>` realm roles are a per-row GRANT, matched as the team OR arm above. An API key's `projectScope` is a separate RESTRICTION by the key's issuer. It ANDs against every read regardless of level and never merges with the team grant.
 
+Project identity stays out of `read[]`: a user in 50 projects would carry about 150 roles, and every read would become a cross-partition ACL scan.
+
 A project's team comes from Track (the union of staff across its works): `src/scripts/sync-track-teams.js` creates, grants and revokes the `project:<id>` realm roles from that feed. It runs as the `syncTrackTeams` timer when `SYNC_TEAMS_SCHEDULE` is set.
 
-`sysadmin` is superuser across levels 1-4 and has no route into level 0. `systemAccess()`, used only by internal jobs, is the sole caller that resolves to level 0.
+`sysadmin` is superuser across levels 1-4 and has no route into level 0. `systemAccess()`, used only by internal jobs, is the sole caller that resolves to level 0. It goes through `readClause` like every caller and resolves to `true`, so no skip-the-predicate path exists and the SQL-asserting tests cover it. Indexing jobs can use it because AI Search enforces visibility at query time, from the stored `read[]` and a `$filter` that `access-odata.js` builds per search.
+
+List reads cap at 100 rows a page with no credential and 1000 with any verified credential. The cap follows whether the cost can be tied to a caller, not what the caller may see. A larger request is refused, not truncated.
+
+A page may not reach past row 20000 (`MAX_PAGE_DEPTH`). Cosmos has no offset, so a page costs every row before it. The largest data seen was 2,510 updates and 802 comments in one period (measured 2026-10-03).
 
 ## Level 0: sealed compartment
 
@@ -35,7 +41,7 @@ Every read predicate (`readClause`, `canRead`, `filterFor`) excludes compliance-
 
 Two paths read stored sealed rows directly. One is the Eagle-origin seal heal, described below.
 
-The other is `listShortCodeOwners` (`src/repositories/projects.js`), an ids-only ownership check. It stops `PUT` and `DELETE /links/:code` from repointing or deleting a sealed project's code. When the caller cannot read the holder, the link controller answers 409 without a project id.
+The other is `listShortCodeOwners` (`src/repositories/projects.js`), an ids-only ownership check. It stops `PUT` and `DELETE /links/:code` from repointing or deleting a sealed project's code.
 
 Only the compartment routes return sealed records: `POST /api/sealed`, `GET /api/sealed`, `GET /api/sealed/:id`, `GET /api/sealed/:id/download` and `POST /api/sealed/:id/release`. They are gated on the `compliance` role through their own guard chain, not `authMiddleware`, which refuses `compliance`. Each call is audited (`sealed.create`, `sealed.list`, `sealed.read`, `sealed.download`, `sealed.release`), and reads are audited nowhere else.
 
@@ -66,7 +72,15 @@ A field is included when `caller level <= effective visibility`.
 
 A catalog entry may name a predicate with `when` (`src/vis/predicates.js`). A true predicate widens the field to its `maxVis`, and a dial always beats the predicate. A `when` naming no registered predicate throws at load.
 
-The only predicate is `cacPublished`: `cacEmail` is `defaultVis: 2, maxVis: 4` and reaches the public while `projectCACPublished` is true. The Eagle push writes that flag and `PUT /api/projects/:id` strips it.
+| Predicate | True when | Widens from 2 to 4 |
+|---|---|---|
+| `cacPublished` | `projectCACPublished` is true | project `cacEmail` |
+| `commentAttributed` | `isAnonymous === false` | comment `author` |
+| `pinsPublished` | the project's `pinsRead[]` holds `public` | project `pins` |
+
+The Eagle push writes the CAC flag and `PUT /api/projects/:id` strips it. The comment test is `=== false` because Eagle defaults `isAnonymous` to true. Only the pins predicate makes `pins` public, because eagle-api decides pinned-proponent visibility by the project's `pinsRead[]` and ignores the organization's `read`.
+
+`orcsClassification` and `edrmsRecordNumber` on documents are public by EAO policy (`docs/rbac-architecture.md` section 3, question 2).
 
 Six project fields are `defaultVis: 4, maxVis: 4`: `works`, `legislationTransitions`, `eacSigned` and `eacExpires` from Track, and `substantially` and `substantiallyDate` from Eagle. The redactor copies the `works` array whole, so the sync's allow-list is its only filter. Staff text never reaches the row ([[Sync-Architecture]] under "Track works").
 
@@ -97,7 +111,7 @@ To add a project field to the index, PUT the index, PUT the data source, deploy,
 | `inspectionElements` | `catalog/inspections.js` | same container, `kind: 'InspectionElement'` |
 | `inspectionItems` | `catalog/inspections.js` | same container, `kind: 'InspectionItem'` |
 
-The two `index-*` catalogs exist because AI Search renames columns on the way into the index, so a hit does not share field names with its stored Cosmos row.
+`List` and `Organization` rows share the `lists` catalog because `catalogFor` keys on the container. Split the container before adding a field the two kinds need at different levels.
 
 `src/vis/redact.js` does the redaction: `redactForAccess(entity, doc, access)` for one record and `redactAllForAccess(entity, docs, access)` for a list. Both call `catalogFor(entity)` first, so an unknown entity throws instead of returning an unfiltered record. On writes, `refusedWriteKeys(entity, changes, access, existing)` rejects body keys the caller cannot see, plus `vis` itself at every level.
 
@@ -113,11 +127,19 @@ Level 4 is public and level 2 is staff only. Row-plane fields (`read[]` and the 
 | `inspectionElements` | every other field in `catalog/inspections.js` | `addedBy`, `updatedBy` |
 | `inspectionItems` | every other field in `catalog/inspections.js` | `addedBy`, `updatedBy`, `internalURL`, `internalExt`, `internalSize`, `internalMime` |
 
-A user row that Eagle published still hides its contact fields from the public. The row itself is level 2 unless Eagle's read says otherwise.
+A published Eagle user row is level 2 unless Eagle's read says otherwise.
 
-An Eagle record whose `read[]` has no ladder token, such as `['sysadmin']`, gains the `staff` token when stored and lands at level 2. This matches Eagle's `staff` role, which skips every read check.
+Eagle mirrors keep the upstream `read[]` as is (role types such as `project-team`, `admin:nrced` and `public`). Only blank entries and the sealed `compliance` token are dropped, because Eagle has no sealed compartment.
 
-Under a parent, the parent's level still caps the row. The exceptions are in the full source above (Eagle-mirror exception).
+No `read[]` lands at level 2, and an empty list lands at `['sysadmin']` because Eagle hides `read: []` from everyone. Privileged DEMI callers are not listed, because `readClause` lets them through.
+
+Under a parent, the parent's level still caps the row.
+
+An Eagle Update with a status other than `archived` and a missing or empty `read` takes its parent's read. A status-less row takes it only when `active: true` and `read` is absent.
+
+Every other Update keeps its own read, capped by the parent's. A parent sealed by an Eagle push caps at its Eagle read minus `compliance`.
+
+The Eagle push is the only writer of `commentPeriods` and `comments`, and it stores the raw upstream record. So `sources.eagle.read` is the row's own unscoped ACL, and the cascade derives from it. Deriving from the narrowed `read` would keep a period pushed under a private project private for good.
 
 ## `POST /api/access/simulate`
 
@@ -149,7 +171,7 @@ A credential gives a named external party (First Nation, proponent, local govern
 
 The party is a person on BCeID Business (proponents, consultants), a realm group, or a registry API key. An IDIR guest qualifies only when an external acts as staff. BCeID is not `idir`, so a credential holder never reaches level 3 by logging in.
 
-Credentials live in container `credentials` (partition `/party.id`). `src/middleware/credentials.js` loads them per request with a 60-second per-party cache, and `readClause`, `canRead` and `filterFor` evaluate them as one extra OR arm. The level match is exact: a `levels: [2]` grant reads level-2 records only, not level 3, although ladder tokens nest.
+Credentials live in container `credentials` (partition `/party.id`). `src/middleware/credentials.js` loads them per request with a 60-second per-party cache, and `readClause`, `canRead` and `filterFor` evaluate them as one extra OR arm. The level match is exact: a `levels: [2]` grant reads level-2 records only, not level 3, although ladder tokens nest. Revoked and out-of-window credentials are filtered in JS after the load, so no time-dependent predicate is compiled into every read.
 
 Grant and revoke are `POST /api/credentials` and `POST /api/credentials/revoke` (`id | batchId | party | projectId`). Both are sysadmin only and audited as `credential.grant` and `credential.revoke`. The shape:
 
@@ -165,6 +187,6 @@ Grant and revoke are `POST /api/credentials` and `POST /api/credentials/revoke` 
 | `grantedBy`, `grantedAt`, `revokedAt` | Audit fields |
 | `batchId`, `note` | Grouping, free text for bulk grant/revoke |
 
-A grant refuses a missing or past `end`, a `start` that is not before `end`, levels 0 or 4, and more than 200 scope ids. The nightly Track sync revokes or narrows grants over closed projects (`revokeForProject`). Expiry is visible, not mailed: the holder sees `end` on `GET /api/me`, the grantor on `GET /api/credentials`.
+A grant refuses a missing or past `end`, a `start` that is not before `end`, levels 0 or 4, and more than 200 scope ids. The nightly Track sync revokes or narrows grants over closed projects (`revokeForProject`).
 
 Credentials do not touch the field plane. A credential holder's own resolved level still governs which fields they see.

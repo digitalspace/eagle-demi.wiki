@@ -48,6 +48,12 @@ written by `mergeEagleOnlyProject` in `src/merge/project.js`, and `sourceSystem:
 the document `id` makes eagle-api's download URL `/api/public/document/{_id}/download/document`
 resolve.
 
+## Parents of mirrored rows
+
+Eagle's `project` reference on a CommentPeriod or Document may hold a ProjectNotification id instead of a project id. A Track project's `epic_guid` can also hold a notification id, which the merge copies into the project's `eagleId`. The parent lookup therefore reads both containers, and the notification wins.
+
+A project parent caps its child's `read[]`, and a notification parent does not. A refused child gets 404 `PARENT_NOT_FOUND` when a later push may fix it, or `PARENT_REF_INVALID` when no push can.
+
 ## Chunks
 
 `chunks` partitions on `/documentId`, not `/projectId` (`src/repositories/chunks.js`,
@@ -81,6 +87,28 @@ carries `id` (DEMI/Track), `trackProjectId`, `legacyEagleId` and `_id` (Eagle), 
 
 Each DEMI route family admits only its own principal. Registry rows and the ingest contract:
 [[Connecting-an-Application-to-DEMI]]. Why DEMI writes to eagle-api: [[ADR-014-Sync-Out]].
+
+The named-writer guards (Eagle mirror, ENGAGE, Track, PDF title worker) admit only a registry principal named in their config list. That principal must hold `demi-service-write` and carry no project scope. It is the `keyId` that `identityFor` in `src/helpers/auth.js` sets: `apim:<name>` for an APIM caller, the hex id for a presented key.
+
+A `keyId` counts only on an identity that `identityFor` marked, because a Keycloak token could carry a `keyId` claim. Break-glass has no `keyId` and never passes.
+
+## Roles and keys
+
+`requireWrite` guards application data and admits `sysadmin`, `staff`, `demi-admin` and `demi-service-write`. `requireAdmin` guards `/admin/*` and admits the first three only. Eagle-api's push and the extractor hold `demi-service-write` instead of `demi-admin`, so a machine writer can mirror data but cannot mint itself a wider registry key.
+
+Team scope comes from Keycloak roles shaped `project:<canonical project id>`, such as `project:207` or `project:eagle-abc`. A bare role name is never read as a project, because it cannot be told apart from a role type such as `staff`. A project name is not accepted, because that would need a name-to-id lookup on every request.
+
+Registry keys have the form `demi_<env>_<keyId>_<secret>`. The keyId is public, so verifying a key is one point read on `apikeys`, and a leaked key traces to its consumer from a log line without logging the secret.
+
+The secret is 32 bytes of random output, hashed with SHA-256 and compared in constant time. A password hash would only add latency to each request.
+
+The key cache holds the full record, digest included, so the secret is checked on every request. A revoke takes effect at once on the instance that runs it and within 60 seconds (the cache TTL) on the others.
+
+The break-glass `ADMIN_API_KEY` has no `compliance` role. It mints the first registry key and gets in when the registry is down. It is checked before the registry, so a value shaped like a registry key does not miss in Cosmos and return 401.
+
+`DOCLING_API_KEY` is never an inbound credential. It is the secret DEMI sends to the extraction host, and accepting it would turn a logged header or a compromised host into full admin.
+
+Token verification does not check roles. A role check there would make `passiveAuth` treat a valid Keycloak user holding only `project:` roles as anonymous, so the caller would never reach the scoped tier. `middleware/auth.js` decides route access.
 
 ## The gap
 

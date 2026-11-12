@@ -75,6 +75,8 @@ by the next run. `banmanual` is never written.
 
 The timer is registered only when `EDGE_BAN_MODE` is set. Deployed apps always set it.
 
+The `EDGE_BAN_*` settings are read through getters that throw on read, not at load. A bad value fails one timer tick and logs an error, and the HTTP API keeps running. `EDGE_BAN_POLICY` errors never quote the value or the JSON parser message.
+
 ## Kill switch
 
 Set app setting `EDGE_BAN_MODE=off` on the function app. The next hourly run writes the

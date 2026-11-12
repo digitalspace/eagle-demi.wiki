@@ -56,6 +56,13 @@ The code is derived from the project name: lowercase, accents stripped, `&` beco
 
 If that code is taken, the job retries with `-2` through `-5` appended. If all of those are taken too, it falls back to a random 8-character code. The alphabet is in [Destination rules](#destination-rules).
 
+A project keeps its code once set, so a rename or a re-seed cannot orphan a printed link. When the code already has a link record, the project adopts that record in two cases only:
+
+- Only this project, or its Eagle-only twin, holds the code. The record's URL does not matter.
+- Nobody holds the code, and the system or the same named caller wrote the record at the project's destination.
+
+A personal record is never adopted. A failed project write can leave such a record behind, and the retry then adopts it.
+
 `POST /projects` does not accept a `shortCode`, because a project created this way has no Eagle id and so no `/p/{eagleId}` page to point at.
 
 ### Setting a code or destination by hand
