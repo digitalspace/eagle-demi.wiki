@@ -168,14 +168,20 @@ each write that stamp under a condition only one can satisfy, and the loser rele
   own extension when `fileExt` is missing, and the whole name is cut to 150 characters.
 - Cleaning applies to the project name in the zip name, the folder name and the file name:
   - Removed: `<>:"|?*`, `/`, `\`, control characters, and bidi and invisible characters. Zero width
-    joiner and zero width non-joiner stay.
+    joiner, zero width non-joiner and the emoji variation selectors stay.
+  - Look-alikes of `/`, `\`, `.` and `<>:"|?*` in the fullwidth and small forms count as the plain
+    character. So the separators and `<>:"|?*` are removed, and a dot is trimmed at either end.
+  - Also removed: the division slash, fraction slash, yen sign, won sign, set minus and ratio. Old zip
+    tools on some Windows code pages read them as a separator or a colon.
+  - A run of two or more whitespace characters becomes one space.
   - Dots and whitespace are trimmed from both ends, again after the length cut. A cut never keeps half
     of a character.
-  - A Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM` or `LPT` plus a digit) gets `_` in front,
-    for example `CON.pdf` becomes `_CON.pdf`. The check is case-insensitive on the text before the
-    first dot.
-- A name collision in one folder, compared case-insensitively, gets ` (2)`, ` (3)` before the
-  extension, because Windows and macOS cannot extract entries that differ only in case.
+  - A Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, `COM` or `LPT` plus a
+    digit) gets `_` in front, for example `CON.pdf` becomes `_CON.pdf`. The check is case-insensitive on
+    the text before the first dot.
+- Two entry paths that differ only in letter case or in Unicode composition count as the same name. The
+  second gets ` (2)`, the next ` (3)`, before the extension, because Windows and macOS ignore case
+  and macOS ignores composition.
 - `zip-stream` writes STORE (uncompressed) straight into the multipart upload; no zip is buffered
   whole.
 - `errors.txt` goes into the last part only, one line per skipped or damaged document:
