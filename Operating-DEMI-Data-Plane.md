@@ -143,6 +143,42 @@ one; `socketIp_s` is the address Front Door accepted the connection from.
 Which backend eagle-public calls in prod is one field in eagle-api's Mongo `Config`, with its own
 runbook: `docs/prod-flip-runbook.md` in the `eagle-demi` repo.
 
+## Cosmos repository behaviour
+
+These rules come from `src/repositories/` and `src/db/cosmos-nosql.js`. They matter when you read or repair rows by hand.
+
+### Partitions and walks
+
+| Case | Behaviour |
+|---|---|
+| Document with `projectId: null` | The row lives in partition `[null]` and is point-readable. |
+| Document with no `projectId` property | The row lives in `PartitionKey.None` (`[{}]`), a different partition. `String(null)` addresses a partition `'null'` where nothing lives. |
+| Whole-container walk | Use no `ORDER BY`. The SDK's query-plan path drops `x-ms-continuation`, so `fetchAll` stops after the first 1,000 rows. |
+| Chunk reads | `chunks` is partitioned by `documentId` and scoped by `projectId`. `visibilityFor(access, field)` uses its field for both, so chunk reads pass `SCOPE_FIELD`. The partition field would match project ids against document ids and return nothing. |
+| Chunks the index lost | A `$count` by `documentId` is not a safe check, because index rows Cosmos no longer holds can make the counts match. When over 20 chunks are missing and they are over half of those checked, the read is indexer lag and nothing is rewritten. Such a document needs a purge. |
+
+### Bulk writes and index builds
+
+| Case | Behaviour |
+|---|---|
+| `bulkVerified` retry budget | 4 attempts, doubling from 1 s, each wait capped at 20 s plus up to 250 ms of jitter. Ingest and the ACL cascade run inside `/api` requests that APIM cuts at 30 s. A larger Cosmos retry hint wins up to the cap. |
+| Offline walks | They raise `maxAttempts` and `maxBackoffMs`; the chunk backfill uses 60 s. A serverless throttle lasts minutes, and short linear waits run out inside it. |
+| Short bulk response | The SDK does not reconcile the result array with the operations sent, so a short or empty response is possible. Each unanswered operation counts as failed. |
+| Whole-request 429 | It throws with no per-operation statuses and is retried as a whole. |
+| Index rebuild | A query against a partly rebuilt index answers short without an error. Bulk cutovers wait on the `x-ms-documentdb-collection-index-transformation-progress` header, which the SDK returns only with `populateQuotaInfo`. |
+
+### Container rules
+
+| Container | Behaviour |
+|---|---|
+| `documents` | `setAclForProject` re-derives each document's `read` from its `ownRead` snapshot, capped at the project level. A document whose own ACL was flattened before `ownRead` existed stays private after a re-publish. Re-seed that project to rewrite `read` and `ownRead`. |
+| `updates` | An update with no `status` is announced only by the push that carries it. If eagle-notify is down then, it stays unannounced, because the timer retries only DEMI sends for such rows. |
+| `boundaries` | `seed/transform.js` stamps rows `read: ['public']`. A row with no `read[]` is invisible to every caller until the boundaries seed stage runs over it again. |
+| `config` | eagle-api pushes the `public` document on each Config write (`PUT /eagle/config/public`). `src/scripts/seed-public-config.js` bootstraps it. A key added to either config document is not served until it is added to the controller's key allowlist. |
+| `credentials` | `revokeForProject` runs from `src/scripts/sync-track-teams.js` on the `syncTrackTeams` timer with cause `project-closed`. Track's feed has no work-complete state. An ordinary grant expiry is not announced: the holder sees each `end` on `GET /api/me`, the grantor on `GET /api/credentials`. |
+| `wildfires` | There is no read endpoint. The frontend draws its fire layer from the DataBC WFS, and DEMI serves only the bounded `sources.wildfire` aggregate the sync patches onto each project. |
+| `inspections` | Eagle's `inspectionId`, `elementId` and `itemId` are the inspector app's client ids, stored as sent. Parent links are `inspection` and `element`. |
+
 ## See also
 
 - [[Operating-DEMI-in-Azure]] — deploy, restart, verify

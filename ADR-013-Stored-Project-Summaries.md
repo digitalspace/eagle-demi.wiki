@@ -60,9 +60,14 @@ Every model reply passes three checks, each dropping rather than repairing:
 1. **JSON shape.** A reply that is not the section's declared shape is rejected whole.
 2. **Citation range.** A citation number outside the numbered source list is dropped, not
    renumbered onto a real source.
-3. **Number and date grounding.** A bullet carrying a figure or date that does not appear in the
-   document it cites is dropped whole. The check runs against every chunk of the cited document,
-   because the model sees only a window of a long document and can cite a figure printed outside it.
+3. **Number and date grounding.** A bullet carrying a figure of four or more digits, or a date, that
+   does not appear in the document it cites is dropped whole. The check runs against every chunk of
+   the cited document, because the model sees only a window of a long document and can cite a figure
+   printed outside it.
+
+The project name is a stored field with no constraint, so it is sanitised before it enters a prompt:
+quotes removed, whitespace collapsed, 200 characters at most. Without that, a name could carry
+instructions.
 
 Citations are numbered once, record-wide, across every section, so a section's citation list and
 the footer's source list mean the same source.
@@ -96,8 +101,9 @@ host without `pdftotext` answers `no_pdf_extractor` and the section is not gener
 Federal-only reasons:
 
 - `no_federal_decision`: the registry lists the project but no Decision Statement.
-- `federal_decision_unreadable`: a Decision Statement row exists but its PDF gave no text. The
-  warning log names the cause: `no_pdf_link`, `pdf_fetch_failed:<status>`, `request_budget_spent`,
+- `federal_decision_unreadable`: a Decision Statement row exists but its PDF gave no text. It is
+  never stored as `no_federal_decision`, which would claim no decision was issued. The warning log
+  names the cause: `no_pdf_link`, `pdf_fetch_failed:<status>`, `request_budget_spent`,
   `no_pdf_extractor`, `pdf_extract_failed` or `no_text`.
 - `federal_source_unavailable`: the registry could not be reached or its page could not be parsed.
 
@@ -119,9 +125,11 @@ generic words ("First Nation", "Band", "Tribal Council"). A small alias table re
 rule reduces (for example "Beecher Bay" / "Scia'new").
 
 Address and website come from the matched row, never from the model. A wrong postal address on a
-government page about a First Nation is worse than a wrong summary sentence. An unmatched name
-renders with its citation and no contact card, and the generator logs it as input to the alias
-table.
+government page about a First Nation is worse than a wrong summary sentence.
+
+An unmatched name is kept with `organizationId: null` and renders with its citation and no contact
+card. The generator logs it with its normalised key, which is the input for a new `NATION_ALIASES`
+entry.
 
 ### Provider: Foundry or Ollama, priced the same
 
@@ -135,6 +143,12 @@ Cosmos and AI Search are private-endpoint only, so the generator talks to the DE
 adapter (`src/ai/project-summary-sources.js`): `GET /api/documents/:id/chunks` for extracted text and
 `PUT /api/projects/:id/summary` to store the record. The same ACL that gates a normal API caller
 gates the generator's reads and write.
+
+Every API read (documents, chunks, organizations) happens before the first model call. A workstation
+run uses a staff token that expires after five minutes, and one model call can take longer.
+
+Ollama calls use `node:http`, not `fetch`. Undici fails after 300 seconds without response headers,
+and Ollama sends none until the whole reply is generated.
 
 ## Consequences
 
@@ -193,7 +207,10 @@ Ordered by dependency.
   extracted from the documents, but the phase rows stay undated.
 - Ollama's default context window is 4k tokens and truncates a longer prompt silently, with no error
   and no warning. Schedule B alone runs around 20k tokens, so `num_ctx` must be set on every Ollama
-  call (`PROJECT_SUMMARY_OLLAMA_CTX`, default 65536).
+  call (`PROJECT_SUMMARY_OLLAMA_CTX`, default 65536). `contextOverflow` refuses a prompt over
+  `num_ctx - num_predict`.
+- To tune one section's prompt, edit its string in `src/ai/project-summary-prompts.js`, bump
+  `PROMPT_VERSION`, and re-run only that section with `--section <name> --out <file>`.
 
 ## References
 
