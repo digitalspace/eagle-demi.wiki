@@ -116,6 +116,25 @@ The helper re-queries `updates.projectId`, skips rows whose id belongs to a noti
 that id space over a same-id Track project), and patches `read[]` and `isPublished` on the rest. An
 Update that `inheritsParentRead` admits inherits the project's ceiling read here too.
 
+A DEMI Update the cascade leaves public also publishes its own private images (`publishOpenedImages`,
+then `publishFor` in `src/domain/update-images.js`). Before it does, the cascade re-reads the project.
+If the project is not public at that point, the images stay private.
+
+Each image move is guarded by the image's etag, and an image that changed in the meantime is skipped
+and left as is.
+
+After the child rows cascade, `cascadeProjectVisibility` reads the project again. If its visibility
+moved during the cascade, the cascade runs one more time with the stored values. There is no third pass.
+
+`setLevel` judges the old level from the row its write actually replaced, so a retried write still
+runs its cascade. A non-sysadmin pull-back from level 4 gets a 403.
+
+A failed cascade marks the project with `cascadePendingAt` (`markCascadePending`). The marker is written
+again with a fresh etag when the row moved.
+
+`src/scripts/find-public-under-closed.js` is read-only. It lists documents and Updates that are public
+under a project that is not, with the options to run the cascade again for each project.
+
 Every RecentActivity read in `src/controllers/search.js` also drops, at query time, any Update whose
 parent project the caller cannot read (`unreadableProjects`, called from `updateProjects`), so older
 rows need no repush. Known gap: the `count` field on a filtered list, and the count behind the
