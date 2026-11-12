@@ -63,6 +63,19 @@ Document security and authorization levels must align with a 0–4 sensitivity s
     cannot out-rank its parent. Publishing a document under an unpublished project is refused with 409.
   - Every search carries the caller's `read[]` predicate, which Azure AI Search evaluates with the
     match. Chunks are gated by their parent document at query time.
+  - A project `PUT` ignores `read` and `isPublished`: `PUT /api/projects/:id/level` is the only
+    staff route that moves a project's visibility. A re-publish restores only the documents whose
+    own ACL was public.
+  - A document `PUT` ignores `read`, `ownRead`, `isPublished`, `isDeleted`, `eaglePushedAt`,
+    `sealedAt`, `fileSize` and the Cosmos system keys. `ownRead` is the ACL before any cascade, so
+    setting it by hand would widen the document on the next cascade. Only an eagle-api push writes
+    `isDeleted`.
+  - A comment's `author` is level 2 with the `commentAttributed` predicate. Staff always see it, and
+    the public sees it only on a comment not submitted anonymously. The Eagle Comment model has no
+    email, so DEMI stores none.
+  - The search index feeds the document and project lists and its indexer runs every 5 minutes on
+    a `_ts` high-water mark. A visibility change is therefore written into the index directly, and
+    an unpublish rewrites the document's chunks.
 
 ---
 

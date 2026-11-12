@@ -55,7 +55,7 @@ The aggregate query and the per-project reads carry the normal ACL predicate (`a
 
 ## Caching
 
-Anonymous requests (no credential of any kind) are memoised in process for 60 seconds, keyed on `limit`. The response carries `Cache-Control: public, max-age=300` and `Vary: Authorization, X-Api-Key`, so a downstream cache can hold it longer than the in-process copy.
+Anonymous requests (no credential of any kind) are memoised in process for 60 seconds, keyed on `limit`. The response carries `Cache-Control: public, max-age=300` and `Vary: Authorization, X-Api-Key`, so a downstream cache can hold it longer than the in-process copy. The memo bounds an anonymous flood, because the read spans every partition and APIM sets no rate limit on the anonymous API.
 
 A request with any credential is never memoised and carries `Cache-Control: private, no-store`, because the ranking can differ per caller.
 
