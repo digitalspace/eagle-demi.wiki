@@ -218,6 +218,8 @@ Archive has a 180-day minimum storage charge. A year of the prod archive (68,168
 measured 2026-10-07) costs about USD 14. Estate cost is in [[Azure-Environments]]; revert
 costs are in [[Document-Backup-Restore]].
 
+Defender for Storage is off on each backup account, as `document-backup.bicep` sets, although the subscription plan has malware scanning on. Each account also has a `StorageAntimalwareSubscription` Event Grid system topic outside Bicep, likely left from account creation.
+
 ## Known limits
 
 - Documents added after a backup have no backup blob, and the title job refuses them. Rerun `copy`
