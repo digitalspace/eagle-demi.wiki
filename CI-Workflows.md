@@ -27,14 +27,16 @@ PR Validation runs on every pull request against `main`. It has four jobs and se
 
 - **Test & Lint API**: `yarn lint`, `yarn test`, the extraction host check `python3 extraction-host/worker.py --selfcheck` (pins the `decide()` routing rule, touches no network, with `requests` pinned) and the `pdf-title` pytest suite. Node 22 matches the Flex host runtime; Python is 3.11.
 - **Test & Build Frontend**: `yarn --cwd frontend lint`, `test` and `build`, then a browser smoke test. Node 24, 15-minute timeout.
-- **Search Schema Change**: acts only when the diff touches `azure/search/**` or a `*_SELECT` constant in `src/search/ai-search.js`. It probes the test API with the branch's index definitions (`scripts/search-schema-probe.sh`). The PR description must carry `Search-Schema: applied test`, which says the author ran `scripts/demi-devbox.sh apply --env test`.
+- **Search Schema Change**: acts only when the diff touches `azure/search/**` or the selected fields of a `*_SELECT` constant in `src/search/ai-search.js`. It probes the test API with the branch's index definitions (`scripts/search-schema-probe.sh`). The PR description must carry `Search-Schema: applied test`, which says the author ran `scripts/demi-devbox.sh apply --env test`.
+
+`scripts/search-select-changed.sh` decides "touched" from the selected field values, not from diff lines. Each `*_SELECT` constant is a multi-line concatenation, so a widened field can sit on a continuation line with no `_SELECT` token. The probe runs with `SEARCH_SCHEMA_ALLOW_MISSING` unset, so a 404 from the test app's `/health/search-schema` fails the gate.
 - **Validate Bicep Template**: `az bicep build` on `main.bicep`, then `az bicep build-params` on `main.test.bicepparam` and `main.prod.bicepparam`. The job has no Azure login, so it cannot deploy.
 
 The smoke step serves the build with `vite preview` on `127.0.0.1:4173`, then runs `frontend/scripts/e2e-smoke.mjs`. The job installs a pinned Playwright and headless Chromium into `$RUNNER_TEMP` and passes its path in `PLAYWRIGHT_MODULE`, because the app does not depend on Playwright.
 
 The script opens every screen and every legacy redirect with Keycloak off and every API answer served from `frontend/parity/fixtures/`. Each page must answer 200 with no console errors. Each screen must show its heading, each redirect must land on its target, and two screens must not scroll sideways at four widths.
 
-Every credential the app reads lives in `demi-kv-<env>` ([[Secret-Sync]]), so the Bicep has no parameter for any of them. The one environment parameter left, `DEVBOX_SSH_PUBLIC_KEY`, is a public key with no default. An unset export fails compilation with `BCP427` instead of resolving to an empty string, and CI supplies a placeholder.
+Every credential the app reads lives in `demi-kv-<env>` ([[Secret-Sync]]), so the Bicep has no parameter for any of them. The one environment parameter left, `DEVBOX_SSH_PUBLIC_KEY`, is a public key with no default. An unset export fails compilation with `BCP427` instead of resolving to an empty string, which would overwrite live values. CI supplies a placeholder key. Credentials reach the app as Key Vault references.
 
 ## CodeQL Advanced
 

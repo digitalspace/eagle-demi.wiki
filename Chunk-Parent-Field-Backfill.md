@@ -8,7 +8,7 @@ This page rolls the chunk parent fields into an environment that predates them, 
 - Field added: `CHUNK_PARENT_FIELDS_VERSION` was bumped. Follow steps 1 to 4.
 - Repair: the nightly reconcile reports `parentFieldsPending=N`, or a message sits in `chunk-restamp-poison`. Run the repairs at the end.
 
-Cosmos is private-endpoint-only and keyless, so a live run executes on the devbox (`demi-devbox-<env>`) through `demi-run`; see the root `README.md` "Running anything against the database". A live run also deletes index rows, so it needs the search grant as well as the Cosmos one.
+Cosmos is private-endpoint-only and keyless, so a live run executes on the devbox (`demi-devbox-<env>`) through `demi-run`; see the root `README.md` "Running anything against the database". A live chunk run also deletes index rows, so it needs the search grant as well as the Cosmos one. The List-id script writes Cosmos only and needs no search grant, because the indexer picks up the changes.
 
 ## Roll out the fields
 
@@ -24,6 +24,12 @@ scripts/demi-devbox.sh apply --env <env> --only chunks --datasources demi-chunks
    - The chunk backfill copies what the document row holds. A row seeded before that script holds only the List label, with its four ids null.
    - A chunk backfill started first stamps nulls, reports success and checkpoints those partitions.
    - The List-id script re-stamps the chunks of every document whose ids it moves, so step 3 then mostly confirms.
+   - The ids come from eagle-api's public search (`/api/public/search?dataset=Document`), with no Mongo access or credentials. `EAGLE_API_BASE` must point at the same eagle-api the seed read, or the ids belong to another corpus.
+   - A re-seed is not a substitute. `transformDocument` resets `contentExtracted` to false and puts every extracted document back on the extraction list, while the patch touches five fields only.
+   - The script reads one partition at a time. A cross-partition `ORDER BY c.id` read on Cosmos returns its first page with no continuation token, so a token loop would stop after one page and report success.
+   - Its own order is index PUT, data source PUT, this script, `documents-indexer` reset, then app deploy.
+   - The reset comes after the script because the indexer high-water mark is `_ts`. Rows the script leaves alone are never re-pulled and keep a null `datePosted`, which sorts last.
+   - Deploying the app before the script makes keywordless filtered searches return zero rows.
 1. **Index PUT.** `apply-search-definitions.js --live --only chunks` adds the four copied fields and `parentFieldsVersion` from `azure/search/indexes/chunks.json`. It widens the live index in place; existing chunks read `null` on the five fields until backfilled.
 2. **Data source PUT and indexer reset.** `put-search-datasources.js` writes `demi-chunks-ds` so its `SELECT` projects the four columns and `parentFieldsVersion`. Then `reset-and-run-indexers.js chunks-indexer` resets the indexer; the data-source script resets nothing. `--datasources` forces the reset. Without it, `apply` resets only a data source its dry run reports as DIFFERS.
 3. **Backfill.** Run `npm run db:backfill-chunk-parent-fields`, a dry run by default; add `--live` to write. It stamps the four fields and `parentFieldsVersion` onto every chunk whose version is below `CHUNK_PARENT_FIELDS_VERSION`.
@@ -70,7 +76,8 @@ node src/scripts/backfill-chunk-parent-fields.js [--live | --dry-run]
 
 - The walk covers every partition the document rows name, plus one bucket for documents whose `projectId` is JSON null. That bucket is read cross-partition, counted in `expected` and checkpointed like any other. Left out, its chunks stay unstamped, the unstamped count stays above zero and the facets stay withheld on every unscoped search.
 - A live run deletes index rows whose Cosmos chunk is gone, because the indexer detects no deletions and no stamp can reach such a row. Each candidate is confirmed by a Cosmos point read before deletion. A dry run counts orphans and deletes none.
-- The orphan scan is capped per partition. Right after a patch the whole partition still reads as unstamped in the index, so the next pass finishes any partition that reported more unstamped rows than the run examined.
+- The orphan scan examines at most 2000 unstamped index rows per partition (`ORPHAN_SCAN_CAP`). Right after a patch the whole partition still reads as unstamped in the index, so the next pass finishes any partition that reported more unstamped rows than the run examined.
+- One throttle wait is capped at 60 s (`BACKFILL_MAX_BACKOFF_MS`), above the 20 s cap request paths give `bulkVerified`. Serverless throttle hints run to tens of seconds, and clipping one resends into a partition with no budget. It is not a CLI option.
 - Each finished partition is checkpointed, and the first run records the corpus total. A resume is measured against that total, not a fresh count, so documents ingested during the run cannot make a complete run report INCOMPLETE.
 - A state file with no recorded total is compared against a fresh count.
 - Every stamp is guarded on an instant: the document's `parentFieldsPendingAt` where it has one, the walk's start instant otherwise.

@@ -6,10 +6,9 @@ The push design is in [[Sync-Architecture]].
 ## Mirrored kinds
 
 `demiPush.js` pushes four more record kinds, one call each, fire-and-forget and gated like project
-and document. Each takes the raw Eagle record. DEMI stores it under `sources.eagle` and derives the
-row's `read[]` and `isPublished` from it.
+and document. Each takes the raw Eagle record, stored under `sources.eagle`; DEMI derives the row's `read[]` and `isPublished` from it.
 
-A DEMI write to a mirrored row takes it over, so a later Eagle push changes only its Eagle copy, plus a comment period's staff fields.
+A DEMI write to a mirrored row takes it over: a later Eagle push changes only its Eagle copy, plus a comment period's staff fields.
 
 | Kind (Eagle model of the same name) | DEMI route | Cosmos container | Partition key |
 |---|---|---|---|
@@ -22,19 +21,17 @@ Five more kinds mirror users, groups and inspections, sent only when `DEMI_PUSH_
 the kind: `PUT /api/eagle/users/{eagleId}`, `/groups/`, `/inspections/`, `/inspection-elements/`
 and `/inspection-items/`. Containers: [[Architecture]].
 
-A child that arrives before its parent gets a 503, which eagle-api retries once. A row's `read[]` is
-capped by its parent: group and inspection by the project, element by its inspection, item by its
-element.
+Eagle links inspections only downward, so a child finds its parent through the stored parent that lists it. A child that arrives before its re-listed parent gets a 503, which eagle-api retries once. A row's `read[]` is capped by its parent: group and inspection by the project, element by its inspection, item by its element.
 
-`reconcile-eagle.js` checks each row against its stored Eagle read and parent, and reports
-`aclMismatch` and `missingParent`. Field levels: [[Attribute-Level-Access]].
+eagle-api hard-deletes a group and pushes it with `isDeleted: true`; DEMI keeps the row, flagged and narrowed to level 2.
+
+`reconcile-eagle.js` checks each row's stored Eagle read and parent, reporting `aclMismatch` and `missingParent`. Field levels: [[Attribute-Level-Access]].
 
 A comment period's `read[]` is `constrainToProject`-ed against its parent project's, the formula
 documents use, so a period never out-ranks its project. A comment period with no parent project in
 DEMI is refused with a 404, as a document is.
 
-The 404 body carries a `code` ([Refusal codes](#refusal-codes)), not the reason. The log has the
-reason in one warning, `[parent-admit] parent not admitted`, with the parent's Eagle id (`eagleId`),
+The 404 body carries a `code` ([Refusal codes](#refusal-codes)), not the reason. The reason is in one log warning, `[parent-admit] parent not admitted`, with the parent's Eagle id (`eagleId`),
 the refused record's Eagle id (`childId`), and one reason per container checked (`project` and
 `notification`, or `period` for a comment). Collect the `childId` values for a targeted repush:
 
@@ -42,12 +39,12 @@ the refused record's Eagle id (`childId`), and one reason per container checked 
 |---|---|
 | `missing` | No row with that id. |
 | `hidden` | The row exists but has no `read[]` or is DEMI-sealed (level 0 with `sealedAt`). |
-| `eagle-sealed` | The row is at level 0 without `sealedAt`: an Eagle push carrying `compliance` sealed it. It heals on its own next push. |
+| `eagle-sealed` | The row is at level 0 without `sealedAt`: an Eagle push carrying `compliance` sealed it. |
 | `visible` | The row was written after the push checked for it. |
 | `unknown` | The check failed or took longer than 2 s. A `could not classify parent` warning carries the error. |
 | `malformed-ref` | The parent reference is not a 24-character hex id. No lookup is made and the reference is not logged. |
 
-The reason costs one extra read, made only on a refusal. The warning
+The warning
 `[parent-admit] hidden notification passed its children to a same-id project` means a hidden
 notification let a same-id Track project take the child.
 
@@ -59,10 +56,10 @@ A read of only `compliance`, or of `['compliance', 'sysadmin']`, is stored as `[
 a privileged caller reads the row, never the project team. When a project or parent caps a row to
 level 1, a read of privileged roles only is kept, not widened to `team` (`capRead`).
 
-A fifth kind, `config`, mirrors eagle-api's public config, not a record. It has no Eagle `_id`, so the
-route takes a fixed id (`PUT /eagle/config/public`, `config` container, item `public`), and the body
-is the payload itself, not a `{ doc }` envelope. It fires from `GET /api/config` on a change, because
-Config has no write path in eagle-api ([[ADR-012-Public-Config-Surface]]).
+A fifth kind, `config`, mirrors eagle-api's public config, not a record. With no Eagle `_id`, the route
+takes a fixed id (`PUT /eagle/config/public`, `config` container, item `public`) and the body is the
+payload itself, not a `{ doc }` envelope. It fires from `GET /api/config` on change, because Config has
+no write path in eagle-api ([[ADR-012-Public-Config-Surface]]).
 
 ### Updates: publish gate and announce
 
@@ -75,20 +72,17 @@ The gate reads `publishDate` alone, so Cosmos can serve it from the index. The m
 `dateAdded` as `publishDate` when none is sent, and `src/scripts/backfill-update-publish-date.js`
 fills older rows. A gated row with no `publishDate` stays hidden.
 
-The gate is evaluated when each query runs, with nothing stamped on rows. Cosmos reads add it in
-`src/repositories/updates.js`. Keyword searches and counts over the `activities` index add the OData
-version of it.
+The gate runs at query time, with nothing stamped on rows. Cosmos reads add it in
+`src/repositories/updates.js`; keyword searches and counts over `activities` add its OData form.
 
-An Update never out-ranks its parent project (ADR-004 §4, the rule documents and periods follow). At
+An Update never out-ranks its parent project (ADR-004 §4). At
 push time, `src/controllers/nosql/update.js` resolves the parent through `readParent`
 (`src/helpers/update-parent.js`), which reads the project and the notification with that Eagle id
 unfiltered; a notification wins the id. When the parent sits below Eagle's `read[]` minus
 `compliance`, the Update's `read[]` is capped to the parent's level (`readUnder`), else it keeps
 Eagle's own.
 
-- A notification parent caps the same way.
-- A parent an Eagle push sealed (level 0, no `sealedAt`) caps at its own Eagle read minus
-  `compliance`. A DEMI-sealed parent caps to sealed.
+- A parent an Eagle push sealed (level 0, no `sealedAt`) caps at its Eagle read minus `compliance`; a DEMI-sealed parent caps to sealed.
 - An Update with no parent DEMI holds keeps Eagle's `read[]` minus `compliance`.
 - Eagle's own ACL, minus `compliance`, stays as `sources.eagle.read`, so a later project change can
   re-derive from it.
@@ -96,7 +90,7 @@ Eagle's own.
 This matches eagle-api's `parentReadMatch`, which hides a record whose parent the caller cannot read.
 
 An Update with no Eagle `read` or an empty `read: []` takes its parent's ceiling read as is
-(`inheritsParentRead`, `updateRead`) in these cases:
+(`inheritsParentRead`) in these cases:
 
 - Status present (draft or published, not archived): a missing `read` and an empty `read: []` both
   take the parent's read. eagle-api sends `[]` for a missing read array, and when it sets a status it
@@ -112,34 +106,26 @@ A non-empty `read` is unchanged. `sources.eagle.read` keeps what Eagle sent: `nu
 
 When a project's visibility changes, `cascadeProjectVisibility` (`src/controllers/nosql/project.js`)
 recaps that project's Updates as it does documents and periods, through `src/helpers/update-acl.js`.
-The helper re-queries `updates.projectId`, skips rows whose id belongs to a notification (which wins
-that id space over a same-id Track project), and patches `read[]` and `isPublished` on the rest. An
+The helper re-queries `updates.projectId`, skips rows whose id belongs to a notification (which wins that id space), and patches `read[]` and `isPublished` on the rest. An
 Update that `inheritsParentRead` admits inherits the project's ceiling read here too.
 
-A DEMI Update the cascade leaves public also publishes its own private images (`publishOpenedImages`,
-then `publishFor` in `src/domain/update-images.js`). Before it does, the cascade re-reads the project.
-If the project is not public at that point, the images stay private.
+A DEMI Update the cascade leaves public also publishes its own private images (`publishOpenedImages`, then `publishFor` in `src/domain/update-images.js`), unless a re-read of the project shows it is no longer public.
 
-Each image move is guarded by the image's etag, and an image that changed in the meantime is skipped
-and left as is.
+Each image move is guarded by the image's etag; a changed image is skipped.
 
-After the child rows cascade, `cascadeProjectVisibility` reads the project again. If its visibility
-moved during the cascade, the cascade runs one more time with the stored values. There is no third pass.
+After the child rows cascade, `cascadeProjectVisibility` reads the project again; if its visibility moved, the cascade runs once more with the stored values, with no third pass.
 
-`setLevel` judges the old level from the row its write actually replaced, so a retried write still
-runs its cascade. A non-sysadmin pull-back from level 4 gets a 403.
+`setLevel` judges the old level from the row its write replaced, so a retried write still runs its cascade. A non-sysadmin pull-back from level 4 gets a 403.
 
-A failed cascade marks the project with `cascadePendingAt` (`markCascadePending`). The marker is written
-again with a fresh etag when the row moved.
+A failed cascade marks the project with `cascadePendingAt` (`markCascadePending`). The marker is rewritten with a fresh etag when the row moved.
 
-`src/scripts/find-public-under-closed.js` is read-only. It lists documents and Updates that are public
-under a project that is not, with the options to run the cascade again for each project.
-
-Run it on the devbox with `scripts/demi-devbox.sh run --env <env> -- node src/scripts/find-public-under-closed.js`. The devbox
-checkout must already hold the script, because `run` does not pull. It exits 0 when clean, 1 when it finds rows and 2 on an error.
+`src/scripts/find-public-under-closed.js` is read-only: it lists documents and Updates that are public
+under a project that is not, with the options to run the cascade again for each project. Run it with
+`scripts/demi-devbox.sh run --env <env> -- node src/scripts/find-public-under-closed.js`; the devbox checkout
+must already hold the script, because `run` does not pull. It exits 0 when clean, 1 on rows, 2 on an error.
 
 Every RecentActivity read in `src/controllers/search.js` also drops, at query time, any Update whose
-parent project the caller cannot read (`unreadableProjects`, called from `updateProjects`), so older
+parent project the caller cannot read (`unreadableProjects`), so older
 rows need no repush. Known gap: the `count` field on a filtered list, and the count behind the
 `activities` keyword index, are not re-filtered, so they can include a hidden row.
 
@@ -151,11 +137,10 @@ the field. Turn it off (bicep `updatesPublishDateFallback = false`) once a backf
 DEMI emails an Update through eagle-notify at most once. A writer first takes a claim with a
 conditional patch that succeeds only if the row is still published, past its publish time, and not
 claimed. Cosmos checks this at write time, so an Update archived or rescheduled after the timer listed
-it is not sent, and the email carries the row as claimed.
+it is not sent.
 
 A claim records `notifiedBy: 'demi'`, `notifyClaimedAt` and `notifyAttempts`, and a successful send
-records `notifySentAt`. When eagle-notify answers 4xx, DEMI records `notifyFailedAt` and never
-retries, because the same body would be refused again.
+records `notifySentAt`. A 4xx from eagle-notify records `notifyFailedAt` with no retry, since the same body is refused again.
 
 When eagle-notify answers 5xx or does not answer, the claim stays as a 30-minute lease. After the
 lease runs out, the timer can take the claim over, up to 3 attempts in total. The same rule recovers a
@@ -209,16 +194,13 @@ eagle-api whether waiting can help:
 | `PARENT_NOT_FOUND` | The parent id is valid but no admissible parent row exists. | Yes, once the parent lands. |
 | `PARENT_REF_INVALID` | The parent reference is empty or not a 24-character hex id. | No. |
 
-Document, comment period, comment, group and inspection pushes send both codes.
-
 ## Parked retry in eagle-api
 
 `api/helpers/demiPush.js` parks a document, comment period, comment, group or inspection push that
 gets `PARENT_NOT_FOUND`, and sends it again through the same mirror path, re-reading the row from
 Mongo. Any other 4xx is dropped.
 
-- A landed push of a project, notification or comment period in the same pod retries the records parked on it.
-- Otherwise the retry runs after 30 s, then after 5 min, for a parent another pod pushed.
+- A landed push of a project, notification or comment period in the same pod retries the records parked on it; otherwise the retry runs after 30 s, then 5 min.
 - Parked records have their own map, capped at `DEMI_PUSH_QUEUE_MAX`; a full map drops the refused record.
 - A record still refused after the second retry, or still parked at a clean shutdown, logs `push-dropped <kind> <id>: rejected 404 (parent not found)`. A pod killed without the shutdown path loses parked records silently.
 - The durable backstop is the `push-missed-parent-in-demi` drift class.
@@ -226,7 +208,7 @@ Mongo. Any other 4xx is dropped.
 ## Drift classes
 
 `src/scripts/reconcile-eagle.js` puts each drifted id into one class with `classify` from
-`src/scripts/parity-map.js`. A class names the likely cause, and nothing is fixed.
+`src/scripts/parity-map.js`. A class names the likely cause, and nothing is fixed. In the map, `format: 'csv'` entries pair rows on `key` minus `ignoreColumns`, and `keysOnly` compares the header and key set, not cell values. `[eagleName, demiName]` renames a field; `mapEagle` or `mapDemi` reshapes one side's rows.
 
 | Class | Meaning |
 |---|---|
@@ -237,14 +219,15 @@ Mongo. Any other 4xx is dropped.
 | `push-missed-parent-in-demi` | Eagle child missing in DEMI, parent present in DEMI. A repush should fix it: feed the ids to `demi-repush.js --ids-file`. |
 | `push-missed` | Any other missing row. |
 
-`track-mastered` is field-level (DEMI takes the field from Track). Only `parity-eagle.js` produces it;
-id-set reconcile cannot, and cannot see field drift such as a changed update status. The run logs the
+`track-mastered` is field-level (DEMI takes the field from Track). Only `parity-eagle.js` produces it; id-set reconcile cannot, nor see field drift such as a changed update status. The run logs the
 classes on a `[reconcile] classes ...` line.
+
+`unpublishedOrDeleted` is report-only: `/api/public/{document,project}/{id}` answers `200 []` for a deleted row and for one that lost `public`. `dataset=CommentPeriod` gates on the period's own `read[]` with no parent join, so it lists periods under unpublished projects; reconcile parent-gates them.
 
 ## Stored report
 
 `reconcile-eagle.js --store`, which the nightly timer passes, writes one row to the `config`
-container. A failed write is logged and the run still ends.
+container. A failed write is logged; the run still ends.
 
 | Field | Content |
 |---|---|
@@ -254,17 +237,15 @@ container. A failed write is logged and the run still ends.
 | `<kind>.ids` | At most 200 ids per class. |
 | `<kind>.truncated` | `true` when a class held more than 200. |
 
-`GET /api/admin/reconcile` (admin role) returns `{ success, storedAt, report }`. It answers 404
-`no reconcile report stored` before the first stored run and 503 when the row cannot be read.
+`GET /api/admin/reconcile` (admin) returns `{ success, storedAt, report }`. It answers 404 `no reconcile report stored` before the first run and 503 when the row is unreadable.
 
 ## Migration re-push rule
 
-A migration writes Mongo directly, so nothing is pushed. Each push carries the whole stored record,
-so changing any field leaves DEMI behind until the record is pushed again.
+A migration writes Mongo directly, so nothing is pushed. Each push carries the whole record, so changing any field leaves DEMI behind until it is pushed again.
 
-- A migration dated `20260923000000` or later that names a mirrored `_schemaName` carries a `DEMI:` header note. The note names `scripts/demi-repush.js` and each kind, or says `DEMI: none` with a reason. `test/migrations/demi-mirror-note.test.js` enforces it.
-- eagle-api never pushes `List` (no write controller, no `PUT /eagle/lists/*` route). Its rows (`kind: 'List'` in `lists`) come only from `seed-public-reads.js --only lists` ([[Public-Read-Backfill]]). A migration that renames List entries also re-pushes projects and documents, because their labels copy List names.
+- A migration dated `20260923000000` or later that names a mirrored `_schemaName` carries a `DEMI:` header note naming `scripts/demi-repush.js` and each kind, or `DEMI: none` with a reason. `test/migrations/demi-mirror-note.test.js` enforces it.
+- eagle-api never pushes `List` (no write controller or route). Its rows (`kind: 'List'` in `lists`) come only from `seed-public-reads.js --only lists` ([[Public-Read-Backfill]]). A migration that renames List entries also re-pushes projects and documents, because their labels copy List names.
 - `Config` needs no note: eagle-api pushes it again on the next `GET /api/config`.
 
-Wire contract, request and response shapes, and the credential this push authenticates with:
+Wire contract, request and response shapes and credential:
 [[Connecting-an-Application-to-DEMI]]. Why the push is built this way: [[Sync-Architecture]].
