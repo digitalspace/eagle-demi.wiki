@@ -10,7 +10,9 @@ Amended by the eagle-analytics repoint. `auditEvent()` writes to `EagleAudit_CL`
 
 `AUDIT_STREAM_NAME` must match the DCR: analytics accepts only `Custom-EagleAudit_CL` and DEMI's takes only `Custom-DemiAudit_CL`. A mismatch drops rows silently at ingest.
 
-`DemiAudit_CL` is read-only: nothing writes to it, its rows keep their 2556-day retention, and `GET /admin/audit` unions both tables until the old rows age out. `DemiEvents_CL` and its hourly rollup are unchanged. No rows were migrated, because the Logs Ingestion API overwrites a `TimeGenerated` older than two days with the time of ingest.
+Nothing has written `DemiAudit_CL` since early September 2026, because test and prod set `AUDIT_STREAM_NAME` to `Custom-EagleAudit_CL`. Its rows keep their 2556-day retention, and `GET /admin/audit` unions both tables until they age out. `DemiEvents_CL` and its hourly rollup are unchanged.
+
+No rows were migrated, because the Logs Ingestion API overwrites a `TimeGenerated` older than two days with the time of ingest.
 
 ## Context
 
