@@ -76,7 +76,7 @@ An anonymous request through the edge gets the bytes, a `404` or a `503`, never 
 
 A reload recovers a `503` with `Retry-After: 5`. A sustained one with the edge pool full means raising `DOWNLOAD_STREAM_EDGE_MAX_CONCURRENT`; the causes are the `download-refused` reasons below.
 
-A slow client holds a slot for the whole stream, so the pool size is the number of such clients one instance serves.
+A slow client holds a slot for the whole stream, so the pool size is the number of such clients one instance serves. A 119 MB PDF streamed whole through the Front Door edge to a client capped at about 373 KB/s took 328 seconds with no cut (measured 2026-11-12 on test). Front Door fetches the origin in ranges of 8 MiB or less, so no request into the Function runs long enough to hit the ~230 s platform limit.
 
 No Bicep parameter declares these settings, and `deploy-infra.sh` writes `appSettings` as a
 whole collection, so the next run removes a value set by hand. To keep one, add it to the Bicep
