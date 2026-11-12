@@ -234,15 +234,14 @@ appended it could set:
   [[API-Gateway]] "Front Door edge secret".
 - **APIM otherwise.** APIM asserts the address it saw as `X-Client-Ip`, trusted only with the gateway
   secret APIM sets beside it (`azure/modules/apim.bicep`).
-- An asserted address in `TRUSTED_PROXY_IPS` (addresses or CIDRs of the OpenShift rproxy that fronts
-  eagle-public) gives the first `X-Forwarded-For` hop left of it that is not trusted. The walk starts
+- An asserted address in `TRUSTED_PROXY_IPS` (addresses or CIDRs of a proxy we run in front of
+  APIM) gives the first `X-Forwarded-For` hop left of it that is not trusted. The walk starts
   at the asserted hop's position, because the browser's hop sits left of the Front Door and APIM hops.
 - Any other asserted address is the key itself.
 - A request that bypasses Front Door and APIM presents neither secret. It falls back to the last
   `X-Forwarded-For` hop the platform appended.
 
-`TRUSTED_PROXY_IPS` is set in test and prod, so the walk skips the rproxy hop in both. Changing it per
-environment is in [[Bulk-Download-Operations]].
+Both parameter files set `TRUSTED_PROXY_IPS` empty: no such proxy runs, so the walk never starts. Changing it per environment is in [[Bulk-Download-Operations]].
 
 ## Infrastructure
 
