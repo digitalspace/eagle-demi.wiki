@@ -41,7 +41,9 @@ A project row can carry its own dial (`vis`) that hides one field below a level 
 
 `dialExclusion(access, indexFields, searchedColumns)` in `src/search/project-dials.js` maps those index columns to stored fields through `storedFieldsOf` and returns a `not search.in(id, ...)` clause, or null. `src/controllers/search.js` (`withoutDialHidden`) adds the clause to the filter with `and`.
 
-`listDialHiddenIds(access, storedFields)` in `src/repositories/projects.js` reads the hidden ids from Cosmos. It answers at most `DIAL_HIDDEN_MAX_IDS` (500) ids and over the cap throws with code `DIAL_HIDDEN_OVER_CAP`, because a cut list would let the rest through. The read runs only when the request has columns to check, and a caller at or above the dial level has no hidden ids.
+`listDialHiddenIds(access, storedFields)` in `src/repositories/projects.js` reads the hidden ids from Cosmos. It answers at most `DIAL_HIDDEN_MAX_IDS` (500) ids. Over the cap, or when Cosmos cuts the read short, it throws with code `DIAL_HIDDEN_OVER_CAP`, because a partial list would let the rest through.
+
+The read runs only when the request has columns to check, and a caller at or above the dial level has no hidden ids.
 
 | Read | Columns checked | Over the cap |
 |---|---|---|
