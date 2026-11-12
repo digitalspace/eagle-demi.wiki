@@ -141,12 +141,12 @@ Links live in the Cosmos NoSQL container `links`, partition key `/id` (the code 
 ## Traffic path
 
 ```
-browser → eao-nginx location ^~ /s/ → APIM /api/s/{code} → demi-api GET /s/{code}
+browser → Front Door route demi (/s/*) → APIM /api/s/{code} → demi-api GET /s/{code}
 ```
 
-`eao-nginx` proxies `/s/` to `/api/s/` on API Management, where `demi-api` is mounted under `/api`. The `/s/` segment stays in the upstream URI. Dropping it would map `/s/projects` onto `demi-api`'s `/projects` route and expose the whole API anonymously.
+The `eagle-edge` Front Door rewrites `/s/{code}` to `/api/s/{code}` on API Management, where `demi-api` is mounted under `/api`. The `s` segment stays in the upstream URI. Dropping it would map `/s/projects` onto `demi-api`'s `/projects` route and expose the whole API anonymously.
 
-The config is the `location ^~ /s/` block in `conf.d/server.conf.tmpl` in `eao-nginx`.
+The rewrite rule `demishortlink` in `eagle-edge` accepts one segment of 1 to 128 characters, `A-Z`, `a-z`, `0-9`, `_` and `-`, and refuses any other path under `/s`.
 
 ## Querying hits
 
