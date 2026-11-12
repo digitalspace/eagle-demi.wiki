@@ -9,15 +9,18 @@ This page shows how another EAO application gets a credential for DEMI and which
 | An application that can hold a Keycloak client (Track, Submit…) | **A Keycloak service account.** This is the standard |
 | A machine that genuinely cannot hold a Keycloak client (the extraction host) | A registry API key |
 | ENGAGE, pushing engagements | An APIM subscription; see [Pushing engagements from ENGAGE](#pushing-engagements-from-engage) |
+| The PDF title worker | A registry key whose id is in `DEMI_PDF_TITLE_WORKER_PRINCIPALS` (no default), with `demi-service-write` and no project scope. See [[PDF-Titles]] |
 | A person | Your own IDIR login. Nothing on this page applies |
 
 Ask for the Keycloak client even when the CSS request is slower. The key path exists for callers Keycloak cannot serve, not for callers in a hurry.
 
-An uncredentialed request to `GET /api/projects` is capped at 100 rows a page, and asking for more is refused with a 400 rather than quietly truncated. Any verified credential raises the cap to 1000, where a larger `pageSize` is clamped instead. Page past either cap with the `x-continuation-token` header.
+An uncredentialed request to `GET /api/projects` or `GET /api/documents` is capped at 100 rows a page, and asking for more is refused with a 400 rather than quietly truncated. Any verified credential lifts that cap. The ceiling and the paging parameters are in [[Native-List-Reads]].
 
 `GET /api/documents` pages with `page` and `count=true` instead (`x-total-count` carries the total).
 Continuation tokens exist only on `GET /api/documents/scan`, which needs a credential. See
 [[Native-List-Reads]] "Native GET /documents".
+
+`GET /api/boundaries` without `type` is a cross-partition read that returns no continuation token. A full page then answers `x-truncated: true` with `Cache-Control: no-store`. Send `type` to page: that read is single-partition and returns `x-continuation-token`.
 
 ## Which roles do I ask for?
 
@@ -63,6 +66,8 @@ Use a registry key only for callers that cannot hold a Keycloak client.
 
    A write-capable role also needs `"allowWrite": true` in the body, so a writer is never issued by accident.
 
+   A caller can grant only the privileged roles it already holds, so a staff caller cannot mint itself `demi-admin` or `demi-service-read`. A `sysadmin` is exempt, because only a `sysadmin` can issue the machine roles.
+
 2. **The plaintext key is in that response and nowhere else.** DEMI does not store it, so a lost key is reissued, not looked up.
 3. Send it as `X-Api-Key: demi_<env>_<keyId>_<secret>`.
 4. Keys **expire after 90 days by default**, matching the landing zone's maximum secret lifetime. An expired key fails closed with a 401 that reads exactly like a wrong key.
@@ -76,7 +81,7 @@ Issue the new key, deploy it, and confirm traffic has moved (`lastUsedAt` on the
 DELETE /api/admin/api-keys/<keyId>
 ```
 
-There is no update endpoint, so this order never leaves you without a working credential.
+There is no update endpoint, so this order never leaves you without a working credential and a key's roles never widen after issue.
 
 Revocation is **immediate on the instance that processed it and takes up to 60 seconds elsewhere**, because verified lookups are cached. If a key is believed compromised, revoke it and treat that minute as real.
 
@@ -183,6 +188,8 @@ The routes are `PUT /api/eagle/{kind}/{eagleId}`, where `kind` is one of `projec
 - A staff caller on the ordinary record routes can never set or clear `eaglePushedAt` or the `cascadePendingAt` marker. Every non-eagle-api write carries both off the stored row.
 
 A landed push writes the row under the etag guard that every whole-item write uses, with up to three tries. A push that loses all three gets `503 {"error": "The record is being written by another request. Push it again."}`. Push the same body again.
+
+eagle-api's push client retries a 5xx or a 429 and drops every other refusal, so DEMI answers a lost race with 503, never 409. One eagle-api save arrives as two project pushes milliseconds apart, possibly from two pods. The etag guard makes a lost race safe, and `pushedAt` orders the two.
 
 Every `/api/eagle/*` route answers a landed push with `200 {"id": "...", "action": "upsert"}`, or `"delete"` for a delete push on documents and comment periods. Pushing the same `eagleId` again replaces the record, so a retry after any answer other than a lost etag race is safe.
 

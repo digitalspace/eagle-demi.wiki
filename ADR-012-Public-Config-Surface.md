@@ -11,6 +11,9 @@ it on app settings, and degrades to app settings alone when the document is miss
 unreachable. Its `OVERRIDABLE_KEYS` (`ENVIRONMENT`, `KEYCLOAK_*`, `BANNER_COLOUR`, `USE_MOCK_DATA`)
 are DEMI's own settings, not eagle-public's.
 
+A stored boolean such as `KEYCLOAK_ENABLED` overrides the app setting only when it is a real
+boolean. That avoids the Bicep `string(bool)` trap, which emits `True` where code compares against `true`.
+
 eagle-api serves eagle-public's configuration from `GET /api/config`, backed by its own MongoDB
 `Config` document. eagle-api has no Config write controller, so that document is edited in Mongo by
 hand. There is no write to hang a push handler off, unlike projects and documents.
@@ -20,6 +23,10 @@ hand. There is no write to hang a push handler off, unlike projects and document
 Seed a second item, `id: 'public'`, into the same `config` container. `GET /config/public` serves
 it, unauthenticated like `/config`. `PUT /eagle/config/public` writes it, on the authenticated write
 chain like every other eagle-api push.
+
+The `PUT` body is the bare eagle-api config, not a `{ doc }` envelope. A body without a non-empty
+`ENVIRONMENT`, or with a non-boolean `ACCESS_GATE`, is a 400: those two keys name the environment
+and decide whether the gate is on. Only `PUBLIC_KEYS` are stored.
 
 eagle-api keeps the item current. `GET /api/config` compares the payload it is about to serve with
 the last one it sent. It calls `PUT /eagle/config/public` when they differ, including on the first
@@ -55,7 +62,9 @@ allowlisted key (`EXTENDED_PROJECT_PAGES`), on the push, the seeder and the GET 
 
 **`PUBLIC_KEYS` is its own list, not a slice of `OVERRIDABLE_KEYS`.** The two documents answer
 different frontends with different key sets, and a shared list would let a key meant for the DEMI
-admin console become public.
+admin console become public. It is eagle-api's `PUBLIC_KEYS` minus `KEYCLOAK_*` and
+`CENTRE_API_URL`, which are admin only, and minus `ANALYTICS_API_URL`, a fixed shim for an old
+Angular build.
 
 ## Consequences
 
