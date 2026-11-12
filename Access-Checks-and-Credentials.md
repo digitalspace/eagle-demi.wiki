@@ -23,6 +23,7 @@ This route needs no authentication, like `/api/config`. It returns the caller's 
 | `tier` | string, one of `privileged`, `scoped`, `public` | Row-visibility tier from `access-sql.js`, unrelated to `level`. |
 | `privileged` | boolean | True for a `SECURE_ROLES` role (`isPrivileged`); `staff` is not privileged. |
 | `staffUi` | boolean | True when the caller passes `authMiddleware` (staff, admin, service roles; not `compliance`). The frontend gates staff screens on it. |
+| `credentials` | array of object | The caller's own live credentials, each `{ id, scope, levels, end }`. Revoked and out-of-window grants are absent. |
 
 Frontends may use `level` and `roles` to decide whether to render a section. The real gate is field presence in the response, never a client-side role check.
 
