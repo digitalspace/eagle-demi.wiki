@@ -33,6 +33,24 @@ Regenerate the list with `searchChunks({keywords: word, fuzzy: false})`: a count
 
 Reads compose `filterFor(access, partitionField)` from `src/helpers/access-odata.js`: projects scope on `id`, everything else on `projectId`. A null or empty filter is unrestricted. OData has no `false` literal, so "matches nothing" is an `empty` flag and the caller issues no request.
 
+## The project dial exclusion
+
+A project row can carry its own dial (`vis`) that hides one field below a level ([[Attribute-Level-Access]]). The projects index cannot apply that dial per row, so the legacy `/api/search` project paths leave out every project whose dial hides a column the request reads. A column counts as read when the request filters on it, sorts on it or searches it by keyword.
+
+`buildFilter` and `buildOrderBy` return the index columns each clause reads as `fields`. A filtered list with no keyword and no `sortBy` sorts on the default `name asc`, so it counts as reading `name`.
+
+`dialExclusion(access, indexFields, searchedColumns)` in `src/search/project-dials.js` maps those index columns to stored fields through `storedFieldsOf` and returns a `not search.in(id, ...)` clause, or null. `src/controllers/search.js` (`withoutDialHidden`) adds the clause to the filter with `and`.
+
+`listDialHiddenIds(access, storedFields)` in `src/repositories/projects.js` reads the hidden ids from Cosmos. It answers at most `DIAL_HIDDEN_MAX_IDS` (500) ids and over the cap throws with code `DIAL_HIDDEN_OVER_CAP`, because a cut list would let the rest through. The read runs only when the request has columns to check, and a caller at or above the dial level has no hidden ids.
+
+| Read | Columns checked | Over the cap |
+|---|---|---|
+| `dataset=Project` | filter and sort columns, plus `PROJECT_SEARCH_FIELDS` with a keyword | 502 |
+| `dataset=Document`, project-name leg | `LEG_TWO_SEARCH_FIELDS` with a keyword | 502 |
+| Home feed project decisions | `decisionDate` filter and sort columns | 200 without project decisions; error logged |
+| `/search/counts` Project badge | `PROJECT_SEARCH_FIELDS` with a keyword | `null`, listed in `meta[0].unavailable` |
+| `/search/counts` Document badge | leg two, as above | `null`, listed in `meta[0].unavailable` |
+
 ## Highlighting
 
 `retrievable: false` does not disable highlighting: `@search.highlights` returns marked fragments with no chunk text. A probe that needs chunk text must read Cosmos.
