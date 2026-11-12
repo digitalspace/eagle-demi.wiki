@@ -10,6 +10,8 @@ Scripts are in `src/scripts/`: `backup-originals.js` (backup, drill) and `restor
 The PDF title job refuses to write a document unless `src/helpers/backup-check.js` finds a matching
 backup blob; the API's gate settings (`BACKUP_ACCOUNT`, `BACKUP_CONTAINER`) are on in test and prod.
 
+`src/scripts/copy-blobs-to-azure.js` is a separate one-way copy from the object store into an Azure document container, not into the backup account. It reads the source with `MINIO_*` and writes with `AZURE_STORAGE_ACCOUNT`, `AZURE_STORAGE_CONTAINER` and a signed-in identity, ignoring `STORAGE_BACKEND`. A full set is about 200 GB and does not finish in one pass, so rerun to resume.
+
 ## What is backed up and where
 
 One storage account per environment, named `eaglebak<env><suffix>`. Test is
