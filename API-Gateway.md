@@ -79,6 +79,12 @@ An eagle-edge deploy with an empty value leaves an existing `stampedgesecret` ru
 
 ## Caller IP reads from the right
 
-`src/utils/caller-ip.js` feeds the bulk-download quota key, the request log and the audit trail. It walks `X-Forwarded-For` from the rightmost hop and never takes the first entry. A caller can prepend any value to that header, so only the hop each proxy itself appended is trustworthy.
+`src/utils/caller-ip.js` feeds the bulk-download quota key, the request log and the audit trail. The path is Azure Front Door (`eagle-edge`), then APIM, then the function app. The helper picks the address by which hop it can prove:
 
-Which hop wins, and the `TRUSTED_PROXY_IPS` case where the OpenShift rproxy in front of eagle-public is skipped: [[Bulk-Download]] "Access rules".
+1. A valid `X-Edge-Secret` means Front Door forwarded the request, and the address is `X-Azure-SocketIP`.
+2. Otherwise a valid `X-Gateway-Secret` means APIM forwarded it, and the address is `X-Client-Ip`.
+3. With neither secret, the address is the last `X-Forwarded-For` entry, or the socket address when that header is empty.
+
+When the address from step 1 or 2 is in `TRUSTED_PROXY_IPS`, the helper walks `X-Forwarded-For` from the right and returns the first hop not in that list. It never takes the first entry, because a caller can prepend any value to that header.
+
+The walk, and how to set `TRUSTED_PROXY_IPS`: [[Bulk-Download]] "Access rules" and [[Bulk-Download-Operations]].
