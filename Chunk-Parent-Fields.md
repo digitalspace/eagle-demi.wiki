@@ -45,6 +45,7 @@ The copy is a snapshot, so a writer must re-stamp it when the parent changes.
 - The `read[]` propagation stays on the request, because it is a visibility boundary and a queue would leave a window where the index disagrees with Cosmos.
 - The message carries the document and project ids only. The handler re-reads the row, so a redelivered message stamps the later state and the handler can throw on a failed patch.
 - With no `CHUNK_RESTAMP_QUEUE`, the write logs one warning and skips the re-stamp. `CHUNK_RESTAMP_INLINE=1` restores the inline walk for `func start` on a box with no storage account.
+- A failed walk sends the same ids back as a new message hidden for 30 s, then 60 s, doubling per attempt, and completes the original. `host.json` sets `visibilityTimeout` to one hour for every queue in the app, so waiting that out would hold each retry for an hour.
 - Failure handling for the queue: [[Bulk-Download-Operations]] "Poison-queue runbook".
 
 `reStampAfterWrite` in `src/repositories/chunks.js` is the one re-stamp loop. The seed and both chunk parent-field backfills share it.
