@@ -72,6 +72,12 @@ Chunk rows are grouped by parent document, so a page of documents costs a window
 
 `SERVICE_MAX_TOP` caps the window, not `MAX_PAGE_ROWS`. This query runs on every debounced keystroke, and a larger window costs a second request. `pageSize` is a fetch knob for this dataset, not a row count.
 
+The window is `pageSize` times `FANOUT` (10 chunks per document), up to that ceiling. The measured worst case is about 3 chunks per document, and too small a fanout silently returns fewer documents per page.
+
+The window is the page: it is never sliced to `pageSize`. The caller advances `skip` by a whole window, so a sliced-off document would be reachable from no page.
+
+A document whose passages cross a window edge shows on both pages, and `matchCount` counts only the passages in that window. A true per-document total would need a second aggregate query or a cursor.
+
 ## The parent document is the chunk gate
 
 A chunk is a fragment of its document, so a caller who cannot read the document cannot read its text. The chunk's own `read[]` is an ingest-time snapshot. DEMI cascades a document's ACL onto chunks only on a publish transition, so a stale chunk ACL cannot leak text on its own.
