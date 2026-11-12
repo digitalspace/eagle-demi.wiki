@@ -137,12 +137,23 @@ entry.
 already runs) or `ollama`, a LAN host (`http://192.168.3.8:11434`, no auth, reachable only from a
 workstation). Whatever provider ran, the record prices usage tokens at the Foundry CAD rates. It
 stores the model that ran (`model`) apart from the model the cost is priced against
-(`pricedAs: 'gpt-4.1-mini'`), so runs on either provider stay comparable.
+(`pricedAs: 'gpt-4.1-mini'`), so runs on either provider stay comparable. The rates are CAD per
+million tokens, set by `SUMMARY_COST_PER_MTOK_IN` and `SUMMARY_COST_PER_MTOK_OUT`. The cost is an
+estimate, not an invoice figure.
 
 Cosmos and AI Search are private-endpoint only, so the generator talks to the DEMI API through an
 adapter (`src/ai/project-summary-sources.js`): `GET /api/documents/:id/chunks` for extracted text and
 `PUT /api/projects/:id/summary` to store the record. The same ACL that gates a normal API caller
 gates the generator's reads and write.
+
+The script is a dry run unless `--live` is given: it prints the record and its cost and writes
+nothing. `--out` saves a dry-run record to a file. `--store <file>` uploads that file unchanged,
+with no generation, merge or edit, and refuses a file for another project.
+
+`--store` exists because a generation takes minutes and the staff token lasts five, so a good record
+can fail to upload. Storing it again retries the upload and gives no second chance to change the
+text. The script needs `DEMI_API_URL`, a staff token in `DEMI_TOKEN` (or `DEMI_API_KEY`) and
+`SUMMARY_ENABLED=true`.
 
 Every API read (documents, chunks, organizations) happens before the first model call. A workstation
 run uses a staff token that expires after five minutes, and one model call can take longer.

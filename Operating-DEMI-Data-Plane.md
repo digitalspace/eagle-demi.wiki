@@ -37,6 +37,13 @@ same thing over HTTP, unauthenticated, without touching the devbox: 200 means ev
 answer what the app asks; 503 names the index and the missing field. Outage response, the fix
 (`demi-devbox.sh apply`) and rollback: [Runbook-Search-Outage](https://github.com/digitalspace/eagle-demi/blob/main/docs/runbook-search-outage.md).
 
+`scripts/with-search-admin.sh` grants the app identity Search Service Contributor at the search
+service scope for one command. It revokes the role on exit, also after a failure or Ctrl-C.
+
+The grant is temporary because that identity also runs the internet-facing API. A standing grant
+would let a bug or compromise there delete an index. The ABAC condition on role assignments allows
+both the grant and its revoke.
+
 `drift` is one run command. `apply` is three or four, one per phase, because each call is a 20-45 s
 ARM round trip and per-index writes loop inside one payload:
 

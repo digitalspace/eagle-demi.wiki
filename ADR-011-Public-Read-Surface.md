@@ -20,6 +20,9 @@ Any read DEMI cannot answer for that dataset therefore has no eagle-api fallback
 `POST /demi-search/gate` (DEMI `POST /api/gate`) checks the access gate password. It answers 204 on
 match, 401 on mismatch, 404 when `ACCESS_GATE` is false, and 503 when the public config is unreadable
 or no password is configured. The password comes from Key Vault secret `access-gate-password`.
+The route needs no credential, because the caller is a visitor who holds nothing yet. It has no
+per-caller throttle: the APIM Consumption tier has no `rate-limit-by-key`, so password strength is the
+only bound until the gateway moves to a higher tier.
 
 `GET /demi-search/documents/<id>/download` (DEMI `GET /api/documents/<id>/download`) has three
 modes. All three run the same visibility check first. The eagle-edge `/demi-search/documents/*`
