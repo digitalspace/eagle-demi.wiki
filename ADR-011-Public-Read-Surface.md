@@ -55,8 +55,9 @@ failure on the store, or no free slot gets the redirect `302`, never JSON. A sig
 after 5 minutes, and people copy it from the browser and share it. A ranged request stamped by the
 edge that starts past byte 0 and cannot be streamed gets `503` with `Retry-After: 5`, not a `302`:
 the edge has already sent the start of the file, and a redirect would be spliced into it. Setting
-`DOWNLOAD_STREAM_MAX_BYTES=0` turns stream mode off and sends every caller to the `302`. Without
-`inline=1` the file downloads as an attachment.
+`DOWNLOAD_STREAM_MAX_BYTES=0` turns stream mode off and sends every caller to the `302`, except an
+edge range that starts past byte 0, which still gets the `503`. Without `inline=1` the file
+downloads as an attachment.
 
 An anonymous stream answer says `public, max-age=300`, and a credentialed one says
 `private, no-store`. Every other answer on the route, including the `302` and every error, says
