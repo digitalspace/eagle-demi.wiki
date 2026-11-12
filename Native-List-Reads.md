@@ -10,6 +10,10 @@ The native list endpoints `/documents`, `/projects`, `/updates` and `/notificati
 
 The Cosmos list reads by overfetch-and-slice against a repository that clamps `maxItemCount` to 1000. The container indexes neither `datePosted` nor `displayName`, so it cannot page or order a large project.
 
+The Cosmos list sorts on `c.id`. Without `ORDER BY` the SQL API gives no order, and the search controller pages by re-running the query and slicing. A single-property `ORDER BY` drops rows that lack the property, and `id` is never missing.
+
+One `projectId` option, a value or a list, feeds both the count and the read. The two cannot be built from different inputs, which would leak the size of a set the caller cannot see.
+
 Index-path list metadata is stale by up to the indexer's `PT5M` pass. Visibility is not, because `setDocumentPublished` and the project cascade write ACLs straight into the index. Update-form images are left out on both paths.
 
 ## Native GET /documents
@@ -87,6 +91,14 @@ On `/projects`, `/updates` and `/notifications`, a list with `q` reads at most 2
 
 A list without `q` is read from Cosmos alone. `/documents` is described above.
 
+## Cross-partition reads
+
+On `@azure/cosmos` 4.10.0 the pipelined cross-partition path never sets `x-ms-continuation`. Three reads work around it.
+
+- Paged reads in `src/db/cosmos-nosql.js` set `enableQueryControl`. Without it a cross-partition `ORDER BY` list stops after page one.
+- A single-row lookup drains one iterator with `fetchNext()`, because one page can come back empty while the row exists. Resuming another iterator from `continuationToken` stops at page one. The drain stops at 50 pages and throws `COSMOS_LOOKUP_BOUND` instead of returning null.
+- `GET /boundaries` without `type` is a cross-partition `ORDER BY c.name` query and returns no continuation token. A full page answers `x-truncated: true` with `Cache-Control: no-store`. Scope by `type` to page; the frontend list calls always send it.
+
 ## Native GET /projects
 
 Default order `name asc`. Sort keys: `name`, `dateUpdated`, `proponentName`, `projectType`, `sector`, `region`, `currentPhaseName.name`, `eacDecisionSort`. Phase sorts on the phase's name, not its id.
@@ -124,6 +136,8 @@ Default order `dateAdded desc`. Sort keys: `dateAdded`, `dateUpdated`, `publishD
 | `complianceAndEnforcement`, `hasDocumentUrl` | `true` or `false` |
 
 A null `documentUrl` and an empty string both count as no document. Callers below staff see published rows only.
+
+`updates.projectId` holds the Eagle project id. A caller's scope, teams and credential scopes are DEMI ids, and `inEagleIdSpace` translates them to Eagle ids on every read. A second id on the row would need every mirrored update backfilled first.
 
 ## Native GET /notifications
 

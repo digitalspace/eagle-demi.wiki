@@ -47,7 +47,7 @@ eight chunks (`SUMMARY_MAX_CHUNKS`, 1,500 characters each). Delete the Foundry a
 | Network | `publicNetworkAccess: Disabled`, inbound private endpoint into the canadacentral `10.0.2.0/24` PE subnet (private endpoints work across regions) |
 | Auth | Keyless — the `demi-identity-<env>` UAMI with `Cognitive Services User` |
 | Callers | Privileged only. No anonymous or public AI in version 1 |
-| Cost | ~0.0023 CAD/query, ~2.32 CAD/month at 1,000 queries. Derived, not billed: 2,835 prompt and 124 completion tokens measured 2026-08-05, priced against the canadaeast `gpt 4.1 mini Inp/Outp regnl` retail meters (0.70 and 2.70 CAD per 1M, measured 2026-08-06). CAD because the subscription bills in CAD |
+| Cost | ~0.0023 CAD/query, ~2.32 CAD/month at 1,000 queries. Derived, not billed: 2,835 prompt and 124 completion tokens measured 2026-08-05, priced against the canadaeast `gpt 4.1 mini Inp/Outp regnl` retail meters (0.70 and 2.70 CAD per 1M, measured 2026-08-06). CAD because the subscription bills in CAD. The figure is an estimate from list rates in config. It ignores Azure meter rounding, rate changes and negotiated discounts, so it finds expensive outlier queries but cannot reconcile an invoice |
 
 This is Microsoft's own documented RAG pattern — search retrieves, the app calls the LLM, the LLM
 composes. The retrieval half is deliberately more conservative than Microsoft's guidance, which

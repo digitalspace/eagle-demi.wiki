@@ -20,7 +20,7 @@ Rolling the fields into an environment: [[Chunk-Parent-Field-Backfill]]. Index d
 - `DOCUMENT_FACETS` in `src/search/eagle-query.js` maps the four wire keys onto the List refs for both `dataset=Document` and `dataset=DocumentChunk`. The same key means the same field on either dataset.
 - `projectId` scopes access on every chunk read. Chunks are partitioned by `documentId`, so a document pushed under a new project leaves its chunks on the old scope until they are re-stamped.
 - `parentFieldsVersion` is a stamp, not a copy. `parentFieldsOf()` writes it on every stamp from `CHUNK_PARENT_FIELDS_VERSION`.
-- `parentStampedAt` orders writers and answers no query. `chunks.json` does not declare it and `demi-chunks-ds` does not project it, so it costs no index PUT.
+- `parentStampedAt` orders writers and answers no query. `chunks.json` does not declare it and `demi-chunks-ds` does not project it, so it costs no index PUT. A new index column would cost an index PUT and a full indexer pass over about 1.1M rows.
 
 The version exists because four null List refs cannot tell "stamped, parent has no List refs" from "never stamped". Many prod documents have no List refs, so a null count never reaches zero.
 
@@ -47,6 +47,12 @@ The copy is a snapshot, so a writer must re-stamp it when the parent changes.
 - With no `CHUNK_RESTAMP_QUEUE`, the write logs one warning and skips the re-stamp. `CHUNK_RESTAMP_INLINE=1` restores the inline walk for `func start` on a box with no storage account.
 - Failure handling for the queue: [[Bulk-Download-Operations]] "Poison-queue runbook".
 
+`reStampAfterWrite` in `src/repositories/chunks.js` is the one re-stamp loop. The seed and both chunk parent-field backfills share it.
+
+- A document whose row write was rejected is not re-stamped. Its chunks would match filters its own row does not.
+- A failed re-stamp is counted, not thrown. A stale chunk copy only makes a filter miss, and `backfill-chunk-parent-fields.js --live` repairs it.
+- One document holds about 19 chunk operations. The result counts documents that threw apart from chunk operations Cosmos rejected.
+
 ## The pending flag
 
 A document row owes a re-stamp from the moment the change is durable. The flag is an outbox.
@@ -64,6 +70,8 @@ A document row owes a re-stamp from the moment the change is durable. The flag i
 - `clearPending()` in `src/jobs/restamp-chunks.js` clears it after the queue handler's walk and after the inline walk.
 - The clear is conditional on the `parentFieldsPendingAt` token, not on the row's `_etag`. An unrelated write, such as an extraction patch, moves the etag and would refuse the clear for a document whose chunks are already correct.
 - `documents.freshPendingAt()` mints each token strictly later than the one on the row, so two raises in the same millisecond cannot share one.
+- A raise is a test-and-set, because two raisers that read one row mint the same token. It writes its token only while no newer one is stored. A 412 means a concurrent raiser won, so it re-reads and re-mints, up to 3 tries.
+- A clear writes `null` to the token, not a `remove`, because Cosmos rejects a `remove` of a path the item lacks.
 - A refused clear returns `conflict`: a newer parent-field change owns the flag and its own re-stamp clears it. The handler logs one info line and completes the message.
 - A vanished row returns `missing`, logged at warn, and also completes. A row raised before tokens existed carries none and clears unconditionally.
 - `setParentFieldsPending()` in `src/repositories/documents.js` patches the row directly, so it needs the row's partition key, `projectId`. A document with no project holds a JSON-null `projectId`. The writer reads such a row cross-partition and passes its own `projectId` through; an empty string is a real partition and is used as is.
@@ -81,6 +89,8 @@ A write that moves a value rebuilds the whole row from the row it read, and a Co
 
 - An ingest stamps `parentStampedAt` on every chunk it writes: the row's `parentFieldsPendingAt` where the row owes a re-stamp, the ingest's start instant otherwise.
 - A walk patches a chunk only if the chunk's token is older than the walk's. An unstamped chunk is older than every walk.
+- The guard lets an older walk that finishes late leave the values a newer walk wrote.
+- Each bulk Patch carries the guard as a SQL `condition` in its `resourceBody`. A failed condition is a per-operation 412. It is never retried and lands in `skippedIds`, not `failedIds`.
 - A chunk stamped by a newer walk keeps its values and counts as `skippedNewer`, an outcome and not a shortfall. The token stops a re-stamp that began before an ingest from overwriting the chunks that ingest wrote.
 
 ## Add a field to the copy
