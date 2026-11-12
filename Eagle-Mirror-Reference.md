@@ -75,7 +75,7 @@ fills older rows. A gated row with no `publishDate` stays hidden.
 The gate runs at query time, with nothing stamped on rows. Cosmos reads add it in
 `src/repositories/updates.js`; keyword searches and counts over `activities` add its OData form.
 
-An Update never out-ranks its parent project (ADR-004 §4). At
+An Update never out-ranks its parent (ADR-004 §4). At
 push time, `src/controllers/nosql/update.js` resolves the parent through `readParent`
 (`src/helpers/update-parent.js`), which reads the project and the notification with that Eagle id
 unfiltered; a notification wins the id. When the parent sits below Eagle's `read[]` minus
