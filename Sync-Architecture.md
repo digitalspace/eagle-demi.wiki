@@ -249,6 +249,7 @@ The poll and the nightly run compare against their own start time and never writ
 |---|---|---|
 | `WORKS_WRITE` | `worksWrite` | Off: the work, phase and event routes answer `409 NOT_BACKFILLED`, and the nightly run writes no work documents. On: both write the `works` container. The project routes work either way. |
 | `WORKS_READ` | `worksRead` | On: a project read composes `works` and `phases`, and the derived fields, from the `works` container. Off: it reads the arrays on the project row. |
+| `WORKS_READ_SOURCES` | `worksReadSources` | Which stored works a `WORKS_READ` read keeps, as a comma list of `track`, `sheet` and `demi`. Default `track`. Tokens are trimmed, lowercased and de-duplicated. Any other token stops the app at start. Track works hide a spreadsheet work only when `track` is listed. With `WORKS_READ` off the setting does nothing. |
 | `DEMI_TRACK_PRINCIPALS` | `trackPrincipals` | Registry principals that may call the routes. Default `apim:track`. Set but empty refuses everyone. |
 
 Track reaches the routes through APIM at `/machine/track/...` with `Ocp-Apim-Subscription-Key`. The `azure/modules/apim.bicep` subscription `track` arrives as the registry principal `apim:track`. The caller must hold `demi-service-write` and carry no project scope, so any other credential gets 403.
@@ -260,10 +261,10 @@ On the Track side, `demi_push.py` in `epictrack-api` sends after each committed 
 Turn the push on per environment in this order:
 
 1. Deploy the infra.
-2. Run `src/scripts/build-phase-catalog.js`, which resolves `src/data/phase-catalog-map.json` against the `List` rows and Track's phase codes.
+2. Run `src/scripts/build-phase-catalog.js`, which resolves `src/data/phase-catalog-map.json` against the `List` rows and Track's phase codes. Then run `src/scripts/build-works-catalog.js`, which resolves `src/data/works-catalog-map.json` against the `List` rows and the stored phase catalog.
 3. Set `WORKS_WRITE`.
 4. Let the nightly run finish, which fills the `works` container.
-5. Run `src/scripts/check-works-parity.js` until its `[works-parity]` line reads `mismatch=0`.
+5. Run `src/scripts/check-works-parity.js` until its `[works-parity]` line reads `failures=0` and `storedMismatch=0`.
 6. Set `WORKS_READ`.
 7. Create the `apim:track` row, then set `DEMI_PUSH_URL` and `DEMI_PUSH_KEY` on Track.
 
@@ -284,6 +285,18 @@ The nightly `syncTrackTeams` run mirrors each project's Track works into `works[
 | Log | `trackWorks=` and `trackWorksFailed=` on the `[track-teams]` line. |
 
 A run that reads no works, whether the flag is off or the Track feed is down, leaves stored `works` in place. The five-minute poll never reads works.
+
+`build-works-catalog.js` takes `--dry-run`, which prints the resolved catalog and `[works-catalog] mode=dry-run written=… unchanged=… missing=…`. A live run writes nothing while `missing` is above 0. Both builders exit 1 when `missing` is above 0.
+
+After a live nightly run with `WORKS_WRITE` and `TRACK_WORKS_SYNC` on, the run compares the stored Track works with what it pulled. It logs one `[works-parity]` line with five counts:
+
+| Count | Meaning |
+|---|---|
+| `trackMismatch` | Projects whose stored Track works differ from the pull, or that the pull holds works for and DEMI stored none. |
+| `projects` | Projects compared. |
+| `skipped` | Projects not compared: the comparison failed, a push landed after the pull started, or the pull failed a project or ran out of time. |
+| `absentFromPull` | Projects with stored Track works that a complete pull did not return. |
+| `notWritten` | Pulled projects the mirror did not write: Track did not list the project, or the mirror skipped it for a native-id clash or an API row. |
 
 The same merge also sets these project fields:
 
