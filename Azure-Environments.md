@@ -41,7 +41,7 @@ through `demi-apim-prod`.
 
 | Resource | Name | Note |
 |---|---|---|
-| Database | `demi-cosmos-prod` | Cosmos DB for NoSQL, serverless, keyless (`disableLocalAuth`), `publicNetworkAccess: Disabled`. Database `demi`; containers `projects`, `documents`, `chunks`, `apikeys`, `boundaries`, `config` — no `wildfires`, no `userdata` (test only) |
+| Database | `demi-cosmos-prod` | Cosmos DB for NoSQL, serverless, keyless (`disableLocalAuth`), `publicNetworkAccess: Disabled`. Database `demi`; containers `projects`, `documents`, `chunks`, `apikeys`, `boundaries`, `config` — no `wildfires`, `mines`, `regulatoryRecords` or `userdata` (test only) |
 | API | `demi-api-fc-prod` | Flex Consumption (FC1), `kind: functionapp,linux`, functions `api`, `apiRoot`, `reconcileEagle`. VNet-integrated via `snet-demi-func-fc1-prod`. `ENVIRONMENT=prod`, Keycloak `https://loginproxy.gov.bc.ca/auth` realm `eao-epic` client `eagle-admin-console`. Timer `reconcileEagle` runs on `RECONCILE_SCHEDULE` (`0 0 10 * * *`), prod only |
 | API gateway | `demi-apim-prod` | API Management Consumption, gateway `https://demi-apim-prod.azure-api.net`, fronts `demi-api-fc-prod`; see [[API-Gateway]] |
 | Key Vault | `demi-kv-prod` | Source of truth for the API's secrets; see [[Secret-Sync]]. Purge protection cannot be turned off, so a deleted vault keeps its name for the 90-day retention window |
@@ -121,7 +121,7 @@ token gets `403 ... cannot be authorized by AAD token in data plane`. Containers
 Bicep only.
 
 `main.prod.bicepparam` sets `deploySearch=false` with `existingSearchEndpoint` (module
-`search-existing.bicep`, pointing at the shared `demi-search-prod`) and `deployEnrichment=false`.
+`search-existing.bicep`, pointing at the shared `demi-search-prod`) and `deployEnrichment=false`, which leaves prod without the `wildfires`, `mines` and `regulatoryRecords` containers.
 Deploying, including the prod `CONFIRM_PROD` guard, is in [[Operating-DEMI-in-Azure]].
 
 The Cosmos accounts keep the full-text and vector search preview capabilities enrolled but unused. Removing them needs its own decision, because native fuzzy full-text was a silent no-op.

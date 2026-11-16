@@ -25,8 +25,9 @@ cascades, is [[Sync-Architecture]]. Which resources exist in which subscription 
 |---|---|
 | Track (`GET /api/v1/projects` on epictrack-api) | Project records. `track_project_id` is the master project id. Track sends each change to DEMI, and DEMI polls Track on a schedule as catch-up ([[Sync-Architecture]]); the checked-in snapshot is the seed's offline fallback ([[Identity-Model]]) |
 | Eagle (`/api/public/search` on eagle-api) | Projects, documents, and a 213-item `List` lookup for `type`, `milestone` and `projectPhase` |
+| NRPTI (`/api/public/search` on the NRPTI API) | Test only. Mines and regulatory records, linked to a project by EPIC project id; kept in their own containers and a `sources.nrpti` summary, outside the merge; see [[Sources-and-Status]] |
 
-`buildRegistry` (`src/merge/project.js`) joins the two on `epic_guid`, the Eagle project `_id`. It
+`buildRegistry` (`src/merge/project.js`) joins Track and Eagle on `epic_guid`, the Eagle project `_id`. It
 matched 348 projects, left 28 Track rows with no `epic_guid` and 6 whose `epic_guid` points at nothing,
 and found 10 Eagle projects with no Track row (measured 2026-08-26). An Eagle project with no Track
 counterpart is kept as `eagle-<eagleId>` with `sourceSystem: 'eagle'`, unless a DEMI-created project
@@ -75,6 +76,8 @@ the field meanings.
 | `chunks` | `/documentId` | Delete-then-reinsert stays single-partition |
 | `boundaries` | `/type` | The only filter that exists |
 | `wildfires` | `/id` | Spatial index, 7-day TTL. The sync re-upserts every fire still in the DataBC feed, so a dropped fire expires itself |
+| `mines` | `/projectId` | NRPTI mines, one row per mine and linked project, so the scalar scope field gates reads. 7-day TTL: the sync re-upserts every linked mine, so a dropped link expires |
+| `regulatoryRecords` | `/projectId` | NRPTI inspections, orders, permits and the like, told apart by `kind`. 7-day TTL, as `mines` |
 | `apikeys` | `/id` | Service-credential store, see [[ADR-007-Service-to-Service-Credentials]] |
 | `config` | `/id` | Runtime config documents |
 | `userdata` | `/userId` | One partition per user; every read and write of a user's own data is single-partition. See [[User-Data]] |
@@ -82,7 +85,7 @@ the field meanings.
 | `groups` | `/projectId` | Eagle project contact groups. Indexes `projectId` |
 | `inspections` | `/inspection` | Eagle inspections, elements and items, told apart by `kind`. One inspection and everything under it is one partition. Indexes `kind`, `projectId`, `element` |
 
-`boundaries` and `wildfires` are enrichment data and carry rows in test only. [[Sources-and-Status]]
+`boundaries`, `wildfires`, `mines` and `regulatoryRecords` are enrichment data and carry rows in test only. [[Sources-and-Status]]
 owns that contract.
 
 Indexing excludes `/*` and includes only filtered paths. Two are load-bearing: `/read/[]/?` must be
