@@ -157,11 +157,12 @@ Levels are in `src/vis/catalog/mines.js`, `regulatory-records.js` and `projects.
 
 | Setting | Test | Prod | Effect |
 |---|---|---|---|
-| `ENRICHMENT_SOURCES` | `wildfire,nrpti` | empty | a live run writes only when it lists `nrpti`; the routes and `sources.nrpti` need it too |
+| `ENRICHMENT_SOURCES` | `wildfire,nrpti` | empty | `--live` writes only when it lists `nrpti`; the routes and `sources.nrpti` need it too |
 | `NRPTI_SYNC_SCHEDULE` | `0 30 10 * * *` | unset | registers the `syncNrpti` timer; unset, no timer exists |
 
 - The test timer runs a live sync daily and logs a failure without rethrowing.
-- The CLI runs a dry run by default. `--live` writes and `--clear-only` removes `sources.nrpti` from every project that holds it.
+- The CLI runs a dry run by default and writes nothing. `--live` writes only when `ENRICHMENT_SOURCES` lists `nrpti`.
+- `--clear-only` counts the projects that hold `sources.nrpti`. `--clear-only --live` removes it from each of them, whatever `ENRICHMENT_SOURCES` says.
 - No admin route runs the sync; a full sweep suits the timer or the CLI, not one request.
 - A run reads every page before it writes, so a failed page leaves DEMI as it was. It then upserts both containers, patches `sources.nrpti` on linked projects, and removes it from every other project.
 
