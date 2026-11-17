@@ -9,6 +9,7 @@ States:
 
 - **Served**: reachable from eagle-public, the demo frontend or an API route; works end to end and has a test.
 - **Proven, parked**: proves a source can be added; runs on demand and writes nothing a served surface reads.
+- **Built, off**: code and routes exist but no schedule or setting turns them on, so nothing runs and every route answers 404.
 - **Gone**: nothing references it; code, container and Bicep go together.
 
 ## Surfaces
@@ -160,7 +161,7 @@ Levels are in `src/vis/catalog/mines.js`, `regulatory-records.js` and `projects.
 | `ENRICHMENT_SOURCES` | `wildfire` | empty | `--live` writes only when it lists `nrpti`; the routes and `sources.nrpti` need it too |
 | `NRPTI_SYNC_SCHEDULE` | unset | unset | registers the `syncNrpti` timer; unset, no timer exists |
 
-- The test timer runs a live sync daily and logs a failure without rethrowing.
+- With a schedule set, the timer runs a live sync and logs a failure without rethrowing.
 - The CLI runs a dry run by default and writes nothing. `--live` writes only when `ENRICHMENT_SOURCES` lists `nrpti`.
 - `--clear-only` counts the projects that hold `sources.nrpti`. `--clear-only --live` removes it from each of them, whatever `ENRICHMENT_SOURCES` says.
 - No admin route runs the sync; a full sweep suits the timer or the CLI, not one request.
