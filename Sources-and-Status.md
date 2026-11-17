@@ -113,7 +113,7 @@ The "NRPTI (CORE stand-in)" section of `/project-details/:id` calls `https://nrp
 - The four queries render as each lands; a project takes about 5 seconds.
 - The project search tags the 37 projects on the business list with an "NRPTI" pill. Giscome and Sulphurets are on the list but have no confirmed NRPTI match, so they show no data.
 
-The browser needs the NRPTI host in the DEMI CSP `connect-src`. That is `demiCsp` in `eagle-edge` `azure/main.bicep`, live on test; prod gets it with the next eagle-edge prod deploy. `vite dev` sends no CSP.
+The browser needs the NRPTI host in the DEMI CSP `connect-src`. That is `demiCsp` in `eagle-edge` `azure/main.bicep`; only test has a DEMI frontend site, so prod never applies it. `vite dev` sends no CSP.
 
 ### Link rules
 
