@@ -17,11 +17,12 @@ States:
 | Surface | Environment | Routes consumed |
 |---|---|---|
 | eagle-public (`bcgov/eagle-public`) | test | `GET /api/search` only, datasets `Project`, `Document`, `DocumentChunk` (`src/app/services/api.ts:52`), plus `GET /api/documents/recent-uploads` for the homepage panel ([[Recent-Uploads]]). Item reads, downloads, RecentActivity and ProjectNotification stay on eagle-api. Prod site search reads `/demi-search`, the same route as test |
+| Demo frontend Project details `/project-details`, `/project-details/:id` | test only | `GET /projects/:id` for the project, then NRPTI's public API straight from the browser; see [NRPTI mines and records](#nrpti-mines-and-records) |
 | Demo frontend `/map`, `/search`, `/summary`, `/intake` | test only | `/config`, `/boundaries*`, `/search`, `/search/summary`, `/documents/:id/download` |
 | eagle-api mirror push | test | `PUT /eagle/projects/:eagleId`, `PUT /eagle/documents/:eagleId` ([[Sync-Architecture]]) |
 | Extractor / intake (GPU box) | test | `POST /documents`, `/documents/extract`, `/documents/:id/chunks`, `PUT /documents/:id`, `PUT /documents/:id/published` |
 | Admin | test | `/db/stats`, `/admin/index-progress`, `/admin/api-keys*`, `POST /admin/sync/wildfires`, `/admin/audit`, `/admin/analytics`, `/admin/cost` |
-| No consumer, test only | — | `GET /projects/:id/mines` and `GET /projects/:id/regulatory-records`: 404 unless `ENRICHMENT_SOURCES` lists `nrpti`; no frontend reads them ([NRPTI mines and records](#nrpti-mines-and-records)) |
+| No consumer, test only | — | `GET /projects/:id/mines` and `GET /projects/:id/regulatory-records`: 404 unless `ENRICHMENT_SOURCES` lists `nrpti`; no frontend reads them. The Project details page reads NRPTI itself, in the browser ([NRPTI mines and records](#nrpti-mines-and-records)) |
 | No consumer | — | `GET /projects`, `/projects/:id`, `/documents`, `/documents/:id` — anonymous, API-first; list pages cap at 100 rows without a credential. `/api-docs` is test-only and 404s in prod |
 
 ## Sources
@@ -45,9 +46,10 @@ States:
 | `wildfires` container + `sync-wildfires.js` | Proven, parked | nothing reads the container | write-only repository; no schedule; only `POST /admin/sync/wildfires` |
 | DataBC wildfire WFS | Served (external, browser-side) | demo `/map` fire layer | `wildfiresUrl` in `frontend/src/api/layers.ts`, used by `MapExplorer.tsx`; no DEMI storage |
 | NRPTI public search | Built, off | `mines`, `regulatoryRecords`, `sources.nrpti` | read by `src/scripts/sync-nrpti.js`; datasets and link rules under [NRPTI mines and records](#nrpti-mines-and-records) |
+| NRPTI public search, read by the browser | Served, test only (external, browser-side) | Project details `/project-details/:id` | `frontend/src/api/nrpti.ts`, `frontend/src/screens/NrptiPanel.tsx`; no DEMI storage, no browser storage; needs the NRPTI host in the DEMI CSP `connect-src` |
 | `mines` container | Built, off | `GET /projects/:id/mines` | one row per mine and linked project; 7-day TTL; none in prod |
 | `regulatoryRecords` container | Built, off | `GET /projects/:id/regulatory-records` | inspections, orders and the like by `kind`; 7-day TTL; none in prod |
-| `sources.nrpti` on project rows | Built, off | no frontend | per-project summary written by `sync-nrpti.js`; dropped from the API unless `ENRICHMENT_SOURCES` lists `nrpti` |
+| `sources.nrpti` on project rows | Built, off | nothing; the Project details page reads NRPTI directly | per-project summary written by `sync-nrpti.js`; dropped from the API unless `ENRICHMENT_SOURCES` lists `nrpti` |
 
 ## Track work phases
 
@@ -96,7 +98,22 @@ under the same ACL and field redaction ([[Identity-Model]]).
 
 ## NRPTI mines and records
 
+Two readers use NRPTI's public search API. They share no code. The sync below copies into DEMI and is off. The Project details page reads in the browser and stores nothing.
+
 `src/scripts/sync-nrpti.js` copies NRPTI mines and regulatory records onto DEMI projects. It is off in test and prod: no schedule is set and `ENRICHMENT_SOURCES` leaves out `nrpti`. Prod keeps Eagle and Track data only: it has no NRPTI containers, no timer, and both routes answer 404.
+
+### Browser read (Project details)
+
+The "NRPTI (CORE stand-in)" section of `/project-details/:id` calls `https://nrpti-api-f00029-prod.apps.silver.devops.gov.bc.ca/api/public/search` from the browser, with no token. Nothing goes through DEMI, and nothing is kept in DEMI or in browser storage: the business has not approved storing NRPTI data. The code is `frontend/src/api/nrpti.ts` and `frontend/src/screens/NrptiPanel.tsx`.
+
+- Mines (`MineBCMI`) match `and[_epicProjectIds]` on the project's Eagle id. Six business projects whose mine lacks that id use a fixed Eagle id to mine `_sourceRefId` table in `nrpti.ts`.
+- Records come in one call per read, with the ten record datasets comma-listed. They match `and[_epicProjectId]`, and repeated `and[mineGuid]` for any of the project's mines. Galore Creek's 9 EPD inspections carry no project or mine id, so they are fetched by fixed record ids (repeated `and[_id]`).
+- Rows with `sourceSystemRef` `epic` are dropped, as in the sync. Only public documents show. A permit number shows only when `showPermitNumber` is true. `issuedTo` and `summary` are never read.
+- Pages hold 1000 rows, newest first, at most 5 pages. A query that hits the cap says so on the page.
+- The four queries render as each lands; a project takes about 5 seconds.
+- The project search tags the 37 projects on the business list with an "NRPTI" pill. Giscome and Sulphurets are on the list but have no confirmed NRPTI match, so they show no data.
+
+The browser needs the NRPTI host in the DEMI CSP `connect-src`. That is `demiCsp` in `eagle-edge` `azure/main.bicep`, live on test; prod gets it with the next eagle-edge prod deploy. `vite dev` sends no CSP.
 
 ### Link rules
 

@@ -143,8 +143,10 @@ During an origin change, list the old and the incoming host together in `fronten
 the old one only once the old origin is gone.
 
 The rule set is the only place the SPA fallback and the security headers exist: HSTS, CSP,
-X-Content-Type-Options, X-Frame-Options, Referrer-Policy and Permissions-Policy. DEMI's CSP goes out
-as `Content-Security-Policy-Report-Only`.
+X-Content-Type-Options, X-Frame-Options, Referrer-Policy and Permissions-Policy. DEMI's CSP is
+enforced (`cspReportOnly: false` in `eagle-edge` `azure/main.bicep`), so a host the SPA calls must be in
+its `connect-src`: notify-api, DataBC and Esri tiles, Keycloak, App Insights and the NRPTI API, which the Project
+details screen reads from the browser.
 
 ## Verify a deploy
 

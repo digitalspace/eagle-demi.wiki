@@ -25,7 +25,7 @@ cascades, is [[Sync-Architecture]]. Which resources exist in which subscription 
 |---|---|
 | Track (`GET /api/v1/projects` on epictrack-api) | Project records. `track_project_id` is the master project id. Track sends each change to DEMI, and DEMI polls Track on a schedule as catch-up ([[Sync-Architecture]]); the checked-in snapshot is the seed's offline fallback ([[Identity-Model]]) |
 | Eagle (`/api/public/search` on eagle-api) | Projects, documents, and a 213-item `List` lookup for `type`, `milestone` and `projectPhase` |
-| NRPTI (`/api/public/search` on the NRPTI API) | Test only. Mines and regulatory records, linked to a project by EPIC project id; kept in their own containers and a `sources.nrpti` summary, outside the merge; see [[Sources-and-Status]] |
+| NRPTI (`/api/public/search` on the NRPTI API) | Test only. Mines and regulatory records, linked to a project by EPIC project id; kept in their own containers and a `sources.nrpti` summary, outside the merge; see [[Sources-and-Status]]. The Project details screen also reads the same API from the browser and stores nothing |
 
 `buildRegistry` (`src/merge/project.js`) joins Track and Eagle on `epic_guid`, the Eagle project `_id`. It
 matched 348 projects, left 28 Track rows with no `epic_guid` and 6 whose `epic_guid` points at nothing,

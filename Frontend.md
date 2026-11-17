@@ -20,7 +20,7 @@ Sign out sends `client_id` and `post_logout_redirect_uri` to Keycloak, plus `id_
 
 The sidebar groups links from the screen registry, `frontend/src/shell/screens.ts`:
 
-- Discover: Map Explorer, Search, AI Search Summary, AI Project Summary.
+- Discover: Map Explorer, Search, AI Search Summary, AI Project Summary, Project details.
 - Account: Overview, Active sessions.
 - Operate: eagle-notify, Short URLs.
 - Reference: Access model, API documentation, API keys.
@@ -37,11 +37,20 @@ Screen definitions and routes come from `frontend/src/routes.tsx` and `frontend/
 | Search | `/search` (`/index` and `/content` redirect here) | Discover | `GET /api/search`, record-type tabs (Projects, Documents, Activities, Notifications); documents tab scoped "Names & details" or "Inside documents" against Azure AI Search; row click opens a record detail dialog; "Save this query" stores the URL through `PUT /me/queries` ([[User-Data]]) |
 | AI Search Summary | `/summary` | Discover | `GET /api/search/summary` |
 | AI Project Summary | `/projects` (picker), `/projects/:id` | Discover | project record `GET /api/projects/:id`, document counts `GET /api/search`, stored summary `GET /api/projects/:id/summary` ([[ADR-013-Stored-Project-Summaries]]) |
+| Project details | `/project-details` (picker), `/project-details/:id` | Discover | project record `GET /api/projects/:id`; NRPTI's public API, read from the browser ([Project details screen](#project-details-screen)) |
 | eagle-notify | `/notify` | Operate | eagle-notify API; only wired when `NOTIFY_API_LOCATION` is set |
 | Short URLs | `/links` | Operate | `/api/links`, grouped into My links and Shared links by `personal` ([[Short-Links]]) |
 | Access model | `/rbac` | Reference | `POST /api/access/simulate`; the screen holds no rules of its own ([[Access-Checks-and-Credentials]]) |
 | API documentation | `/developers` (`/api-docs` bounces to `/api/api-docs`, same origin) | Reference | raw `swagger.yaml`, dev and test only |
 | API keys | `/keys` | Reference | `/api/admin/api-keys` |
+
+## Project details screen
+
+Sidebar entry "Project details", after AI Project Summary. `/project-details` is a project search over every project, the same list AI Project Summary uses. The 37 projects on the business list carry an "NRPTI" pill. A row opens `/project-details/:id`: the project name, then one section per extra source.
+
+The only section is "NRPTI (CORE stand-in)": the project's NRPTI mines and compliance records. The browser reads NRPTI's public API directly, so nothing is stored in DEMI or browser storage. Match rules, filters and limits: [[Sources-and-Status]], "NRPTI mines and records". The DEMI CSP `connect-src` must list the NRPTI host, or the browser blocks the calls ([[Operating-DEMI-in-Azure]]).
+
+Code: `frontend/src/screens/ProjectDetails.tsx`, `frontend/src/screens/NrptiPanel.tsx`, `frontend/src/api/nrpti.ts`.
 
 ## Overview screen
 
