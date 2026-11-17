@@ -37,7 +37,7 @@ Screen definitions and routes come from `frontend/src/routes.tsx` and `frontend/
 | Search | `/search` (`/index` and `/content` redirect here) | Discover | `GET /api/search`, record-type tabs (Projects, Documents, Activities, Notifications); documents tab scoped "Names & details" or "Inside documents" against Azure AI Search; row click opens a record detail dialog; "Save this query" stores the URL through `PUT /me/queries` ([[User-Data]]) |
 | AI Search Summary | `/summary` | Discover | `GET /api/search/summary` |
 | AI Project Summary | `/projects` (picker), `/projects/:id` | Discover | project record `GET /api/projects/:id`, document counts `GET /api/search`, stored summary `GET /api/projects/:id/summary` ([[ADR-013-Stored-Project-Summaries]]) |
-| Project details | `/project-details` (picker), `/project-details/:id` | Discover | project record `GET /api/projects/:id`; NRPTI's public API, read from the browser ([Project details screen](#project-details-screen)) |
+| Project details | `/project-details` (picker), `/project-details/:id` | Discover | project record `GET /api/projects/:id`; NRPTI's public API, read from the browser; `GET /api/projects/:id/sheet-works` and `GET /api/sheet-works/summary`, staff only, dev and test only ([Project details screen](#project-details-screen)) |
 | eagle-notify | `/notify` | Operate | eagle-notify API; only wired when `NOTIFY_API_LOCATION` is set |
 | Short URLs | `/links` | Operate | `/api/links`, grouped into My links and Shared links by `personal` ([[Short-Links]]) |
 | Access model | `/rbac` | Reference | `POST /api/access/simulate`; the screen holds no rules of its own ([[Access-Checks-and-Credentials]]) |
@@ -46,11 +46,15 @@ Screen definitions and routes come from `frontend/src/routes.tsx` and `frontend/
 
 ## Project details screen
 
-Sidebar entry "Project details", after AI Project Summary. `/project-details` is a project search over every project, the same list AI Project Summary uses. The 37 projects on the business list carry an "NRPTI" pill. A row opens `/project-details/:id`: the project name, then one section per extra source.
+Sidebar entry "Project details", after AI Project Summary. `/project-details` is a project search over every project, the same list AI Project Summary uses. The 37 projects on the business list carry an "NRPTI" pill. Projects with works from the business spreadsheets carry up to three more badges: "1996 Act (n)", "2002 Act (n)" and "Switch cases (n)". Switch cases counts the works the public read would hide, the ones that replace a Track work and the ones shown only until Track has one. A "Show" filter narrows the picker to All projects, With sheet works, 1996 Act works, 2002 Act works or Switch cases. The badges and the filter come from `GET /api/sheet-works/summary`; until it answers, and when it fails, the picker shows neither. A row opens `/project-details/:id`: the project name, then one section per extra source.
 
-The only section is "NRPTI (CORE stand-in)": the project's NRPTI mines and compliance records. The browser reads NRPTI's public API directly, so nothing is stored in DEMI or browser storage. Match rules, filters and limits: [[Sources-and-Status]], "NRPTI mines and records". The DEMI CSP `connect-src` must list the NRPTI host, or the browser blocks the calls ([[Operating-DEMI-in-Azure]]).
+There are two sections.
 
-Code: `frontend/src/screens/ProjectDetails.tsx`, `frontend/src/screens/NrptiPanel.tsx`, `frontend/src/api/nrpti.ts`.
+"NRPTI (CORE stand-in)": the project's NRPTI mines and compliance records. The browser reads NRPTI's public API directly, so nothing is stored in DEMI or browser storage. Match rules, filters and limits: [[Sources-and-Status]], "NRPTI mines and records". The DEMI CSP `connect-src` must list the NRPTI host, or the browser blocks the calls ([[Operating-DEMI-in-Azure]]).
+
+"Business sheet works (1996 and 2002 Acts)", after the NRPTI section: the works loaded from the business spreadsheets, grouped by Act, oldest first, each with its phases and milestones. An Act with more than five works starts folded. It lists works the public read would hide and says so on the work. The data comes from `GET /api/projects/:id/sheet-works`, which answers staff only (access level 2 or narrower) and is registered only when `ENVIRONMENT` is `dev` or `test`. The section is missing when the route is not served or fails; a caller without staff access sees "Only staff can see the sheet works." Source and load: [[Sources-and-Status]], Sources table, row "Business works spreadsheets (1996 and 2002 Acts)".
+
+Code: `frontend/src/screens/ProjectDetails.tsx`, `frontend/src/screens/NrptiPanel.tsx`, `frontend/src/api/nrpti.ts`, `frontend/src/screens/SheetWorksPanel.tsx`, `frontend/src/screens/sheet-works-badges.tsx`, `frontend/src/api/sheet-works.ts`.
 
 ## Overview screen
 

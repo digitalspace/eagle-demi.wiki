@@ -17,7 +17,7 @@ States:
 | Surface | Environment | Routes consumed |
 |---|---|---|
 | eagle-public (`bcgov/eagle-public`) | test | `GET /api/search` only, datasets `Project`, `Document`, `DocumentChunk` (`src/app/services/api.ts:52`), plus `GET /api/documents/recent-uploads` for the homepage panel ([[Recent-Uploads]]). Item reads, downloads, RecentActivity and ProjectNotification stay on eagle-api. Prod site search reads `/demi-search`, the same route as test |
-| Demo frontend Project details `/project-details`, `/project-details/:id` | test only | `GET /projects/:id` for the project, then NRPTI's public API straight from the browser; see [NRPTI mines and records](#nrpti-mines-and-records) |
+| Demo frontend Project details `/project-details`, `/project-details/:id` | test only | `GET /projects/:id` for the project, then NRPTI's public API straight from the browser; see [NRPTI mines and records](#nrpti-mines-and-records). Staff only, registered only when `ENVIRONMENT` is `dev` or `test`: `GET /projects/:id/sheet-works` and `GET /sheet-works/summary` (source: Business works spreadsheets, in the Sources table) |
 | Demo frontend `/map`, `/search`, `/summary`, `/intake` | test only | `/config`, `/boundaries*`, `/search`, `/search/summary`, `/documents/:id/download` |
 | eagle-api mirror push | test | `PUT /eagle/projects/:eagleId`, `PUT /eagle/documents/:eagleId` ([[Sync-Architecture]]) |
 | Extractor / intake (GPU box) | test | `POST /documents`, `/documents/extract`, `/documents/:id/chunks`, `PUT /documents/:id`, `PUT /documents/:id/published` |
@@ -47,6 +47,7 @@ States:
 | DataBC wildfire WFS | Served (external, browser-side) | demo `/map` fire layer | `wildfiresUrl` in `frontend/src/api/layers.ts`, used by `MapExplorer.tsx`; no DEMI storage |
 | NRPTI public search | Built, off | `mines`, `regulatoryRecords`, `sources.nrpti` | read by `src/scripts/sync-nrpti.js`; datasets and link rules under [NRPTI mines and records](#nrpti-mines-and-records) |
 | NRPTI public search, read by the browser | Served, test only (external, browser-side) | Project details `/project-details/:id` | `frontend/src/api/nrpti.ts`, `frontend/src/screens/NrptiPanel.tsx`; no DEMI storage, no browser storage; needs the NRPTI host in the DEMI CSP `connect-src` |
+| Business works spreadsheets (1996 and 2002 Acts) | Served, test only | Project details `/project-details` and `/project-details/:id` | stored as `works` rows with owner `sheet`, loaded by `yarn works:load` ([prod flip runbook](https://github.com/digitalspace/eagle-demi/blob/main/docs/prod-flip-runbook.md)); public read off because `WORKS_READ_SOURCES` is `track`; load output on test: 677 works (183 under the 1996 Act, 494 under the 2002 Act) and 161 override markers |
 | `mines` container | Built, off | `GET /projects/:id/mines` | one row per mine and linked project; 7-day TTL; none in prod |
 | `regulatoryRecords` container | Built, off | `GET /projects/:id/regulatory-records` | inspections, orders and the like by `kind`; 7-day TTL; none in prod |
 | `sources.nrpti` on project rows | Built, off | nothing; the Project details page reads NRPTI directly | per-project summary written by `sync-nrpti.js`; dropped from the API unless `ENRICHMENT_SOURCES` lists `nrpti` |
