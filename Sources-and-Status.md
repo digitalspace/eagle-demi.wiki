@@ -43,10 +43,10 @@ States:
 | `sources.wildfire` on project rows | Served, test only | demo `/map` panel | `activeCountWithin50km`, `nearestDistanceKm`, `firesOfNoteNearby`, `lastCalculatedAt`, written by `sync-wildfires.js` and read under those names by `frontend/src/api/types.ts` and `frontend/src/map/map-state.ts` |
 | `wildfires` container + `sync-wildfires.js` | Proven, parked | nothing reads the container | write-only repository; no schedule; only `POST /admin/sync/wildfires` |
 | DataBC wildfire WFS | Served (external, browser-side) | demo `/map` fire layer | `wildfiresUrl` in `frontend/src/api/layers.ts`, used by `MapExplorer.tsx`; no DEMI storage |
-| NRPTI public search | Served, test only | `mines`, `regulatoryRecords`, `sources.nrpti` | read by `src/scripts/sync-nrpti.js`; datasets and link rules under [NRPTI mines and records](#nrpti-mines-and-records) |
-| `mines` container | Served, test only | `GET /projects/:id/mines` | one row per mine and linked project; 7-day TTL; none in prod |
-| `regulatoryRecords` container | Served, test only | `GET /projects/:id/regulatory-records` | inspections, orders and the like by `kind`; 7-day TTL; none in prod |
-| `sources.nrpti` on project rows | Served, test only | no frontend | per-project summary written by `sync-nrpti.js`; dropped from the API unless `ENRICHMENT_SOURCES` lists `nrpti` |
+| NRPTI public search | Built, off | `mines`, `regulatoryRecords`, `sources.nrpti` | read by `src/scripts/sync-nrpti.js`; datasets and link rules under [NRPTI mines and records](#nrpti-mines-and-records) |
+| `mines` container | Built, off | `GET /projects/:id/mines` | one row per mine and linked project; 7-day TTL; none in prod |
+| `regulatoryRecords` container | Built, off | `GET /projects/:id/regulatory-records` | inspections, orders and the like by `kind`; 7-day TTL; none in prod |
+| `sources.nrpti` on project rows | Built, off | no frontend | per-project summary written by `sync-nrpti.js`; dropped from the API unless `ENRICHMENT_SOURCES` lists `nrpti` |
 
 ## Track work phases
 
@@ -95,7 +95,7 @@ under the same ACL and field redaction ([[Identity-Model]]).
 
 ## NRPTI mines and records
 
-`src/scripts/sync-nrpti.js` copies NRPTI mines and regulatory records onto DEMI projects in test. Prod keeps Eagle and Track data only: it has no NRPTI containers, no timer, and both routes answer 404.
+`src/scripts/sync-nrpti.js` copies NRPTI mines and regulatory records onto DEMI projects. It is off in test and prod: no schedule is set and `ENRICHMENT_SOURCES` leaves out `nrpti`. Prod keeps Eagle and Track data only: it has no NRPTI containers, no timer, and both routes answer 404.
 
 ### Link rules
 
@@ -157,8 +157,8 @@ Levels are in `src/vis/catalog/mines.js`, `regulatory-records.js` and `projects.
 
 | Setting | Test | Prod | Effect |
 |---|---|---|---|
-| `ENRICHMENT_SOURCES` | `wildfire,nrpti` | empty | `--live` writes only when it lists `nrpti`; the routes and `sources.nrpti` need it too |
-| `NRPTI_SYNC_SCHEDULE` | `0 30 10 * * *` | unset | registers the `syncNrpti` timer; unset, no timer exists |
+| `ENRICHMENT_SOURCES` | `wildfire` | empty | `--live` writes only when it lists `nrpti`; the routes and `sources.nrpti` need it too |
+| `NRPTI_SYNC_SCHEDULE` | unset | unset | registers the `syncNrpti` timer; unset, no timer exists |
 
 - The test timer runs a live sync daily and logs a failure without rethrowing.
 - The CLI runs a dry run by default and writes nothing. `--live` writes only when `ENRICHMENT_SOURCES` lists `nrpti`.
@@ -170,7 +170,7 @@ CLI commands and the result line: repo README, "NRPTI sync (test only)".
 
 ## Prod purity
 
-`sources.*` on a project row is the only place non-Eagle/Track data touches a served row. The `sources` branch of `src/vis/redact.js` keeps a key only when the `ENRICHMENT_SOURCES` app setting lists it: `wildfire,nrpti` in test, empty in prod. A corpus copied from test into prod serves no enrichment data even if the rows carry it.
+`sources.*` on a project row is the only place non-Eagle/Track data touches a served row. The `sources` branch of `src/vis/redact.js` keeps a key only when the `ENRICHMENT_SOURCES` app setting lists it: `wildfire` in test, empty in prod. A corpus copied from test into prod serves no enrichment data even if the rows carry it.
 
 `deployEnrichment: false` in `azure/main.prod.bicepparam` leaves prod with no `wildfires`, `mines` or `regulatoryRecords` container ([[Azure-Environments]]).
 
