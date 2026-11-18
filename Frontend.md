@@ -61,12 +61,40 @@ Code: `frontend/src/screens/ProjectDetails.tsx`, `frontend/src/screens/NrptiPane
 
 Sidebar entry "Workplans", after Project details. The screen shows every live work of the projects the caller may read, read only. The works are Track works together with the 1996 and 2002 Act works loaded from the business spreadsheets.
 
-A segmented control switches the view, kept in the URL as `?view=list`; the default is the Timeline.
+A segmented control switches between four views, kept in the URL as `?view=timeline`, `list`, `pipeline` or `lookahead`. The default is the Timeline, and an unknown value falls back to it.
 
 - **Timeline:** one lane per work, with its phases as bars, a legend and a marker for today. Filters above it: Act (1996, 2002, 2018), work type and status.
 - **List:** a table sorted by attention, with the current phase, days in phase, next milestone, a lifecycle strip and the estimated decision. Five status tiles (Overdue, Next ≤ 30 d, On track, Not started, Closed) filter the table. The table shows open works until a tile is pressed.
+- **Pipeline:** five columns, Intake, Planning, Proponent time, Review and Decision. Each open work is a card in the column of its current phase, and a work not yet started sits in Intake. Closed works are left out and counted in the footer.
+- **Lookahead:** the milestones due from today to the end of a window of 30 days, 90 days (the default) or 6 months.
 
-Both views carry Act and work type filters and the "Show replaced and hidden" switch. Off, it leaves out works the public read would hide.
+All four views carry Act and work type filters and the "Show replaced and hidden" switch. Off, it leaves out works the public read would hide.
+
+The status chips show on the Timeline only. The List has its own tiles, and the Pipeline and Lookahead leave closed works out.
+
+### Pipeline columns
+
+A column shows 100 cards, then a "Show N more" button. Cards sort by most days over the planned end first, then by the share of the phase used, then by title. A work with no current phase uses its first open phase, and Review when it has none.
+
+The column of a phase comes from the first rule that matches:
+
+1. The phase name is in a fixed table. Examples: Initial Contact is Intake, Early Engagement is Planning, Application Development is Proponent time, Effects Assessment is Review, Referral is Decision.
+2. The name contains "proponent": Proponent time.
+3. The name ends with "decision": Decision.
+4. The name contains "intake" or starts with "pre-ea": Intake.
+5. The name contains "pre-", "planning" or "procedures": Planning.
+6. The phase `stage` is in a second table (for example Pre-Application is Planning, Application Review is Review, Referral is Decision).
+7. Otherwise Review.
+
+Many Track phases have no `stage`, so the name rules decide most of them. Both tables are in `frontend/src/workplans/derive.ts`.
+
+### Lookahead
+
+The milestones are the start of each open phase whose start falls in the window, and each work's decision date when it falls in the window. The decision date is the decided date, else the anticipated one, which the agenda labels "Decision expected". Closed works add no milestones.
+
+A histogram of milestones per week sits above an agenda grouped by week. Weeks start on Monday, and the first holds today.
+
+Two side panels list the works overdue now, most days over first, and the decisions in the window. The overdue panel is not limited to the window.
 
 The browser works out each status on the day it loads (`frontend/src/workplans/derive.ts`), first match wins:
 
