@@ -103,7 +103,9 @@ Every view has one filter row above its content. It holds the controls below, an
 
 The Lookahead has no Work state filter, because it lists no closed or inactive works. Its filter row adds the Window toggle and a Milestone type filter (Phase start or Decision).
 
-Rows for 1996 and 2002 Act works have a "Details" button in the Timeline and the List. These works are all closed, so the rows and their buttons show when Work state is Closed or cleared. The button opens a panel under the row with:
+Rows for 1996 and 2002 Act works have a "Details" button in the Timeline and the List. Most of these works are closed, so their rows and buttons show when Work state is Closed or cleared. Open 2002 rows with no end data read Status unknown and show by default.
+
+The button opens a panel under the row with:
 
 - the certificate kind (Project Approval Certificate or Environmental Assessment Certificate), the complexity and the Act transition;
 - the project's region and proponent;
