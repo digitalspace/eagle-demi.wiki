@@ -63,12 +63,47 @@ Sidebar entry "Workplans", after Project details. The screen shows every live wo
 
 A segmented control switches between four views, kept in the URL as `?view=timeline`, `list`, `pipeline` or `lookahead`. The default is the Timeline, and an unknown value falls back to it.
 
-- **Timeline:** one lane per work, with its phases as bars, a legend and a marker for today. Filters above it: Act (1996, 2002, 2018), work type and status. A closed lane's text says how the work ended.
-- **List:** a table sorted by attention, with the current phase, days in phase, next milestone, a lifecycle strip and the estimated decision. Five status tiles (Overdue, Next ≤ 30 d, On track, Not started, Closed) filter the table. The table shows open works until a tile is pressed. The sub-line of a closed row says how the work ended: its outcome with the certificate kind (PAC or EAC), or the work's state when it has no outcome.
-- **Pipeline:** five columns, Intake, Planning, Proponent time, Review and Decision. Each open work is a card in the column of its current phase, and a work not yet started sits in Intake. Closed works are left out and counted in the footer.
-- **Lookahead:** the milestones due from today to the end of a window of 30 days, 90 days (the default) or 6 months.
+- **Timeline:** one lane per work, with its phases as bars, a legend and a marker for today. A closed lane's text says how the work ended. See "Timeline controls".
+- **List:** a table sorted by attention, with the current phase, days in phase, next milestone, a lifecycle strip and the estimated decision. See "List table".
+- **Pipeline:** five columns, Intake, Planning, Proponent time, Review and Decision. Each work is a card in the column of its current phase, and a work not yet started sits in Intake. The view never shows closed works.
+- **Lookahead:** the milestones due from today to the end of a window of 30 days, 90 days (the default) or 6 months. The view never shows closed works.
 
-Rows for 1996 and 2002 Act works have a "Details" button in the Timeline and the List. It opens a panel under the row with:
+### Timeline controls
+
+The toolbar holds Zoom (Month, Quarter, Year, Fit all), Today, Group by and Sort. Group by is Act, Work type or Region, and starts on Act. Sort is Start date or Attention, and starts on Start date.
+
+Each group header shows quarter cells shaded by how many of its works are active.
+
+Under the lanes, an overview strip counts the works active in each quarter. Its window marks the part in view: drag it to pan, or focus it and use the arrow keys, because it is also a slider. Fit all hides the strip.
+
+### List table
+
+Four status tiles filter the table: Overdue in current phase, Next milestone ≤ 30 days, On track and Not started. Pressing a pressed tile clears it. Status unknown and Inactive works have no tile.
+
+The sub-line of a closed row says how the work ended: its outcome with the certificate kind (PAC or EAC), or the work's state when it has no outcome.
+
+The lifecycle strip packs the dated phases end to end, each sized by its days. An overdue phase is drawn out to the overrun and pushes later phases to the right. The column header reads "Lifecycle (start → end)".
+
+The footer shows the row count and a "Show N more" button. The "Columns" and "Export" buttons beside them are disabled.
+
+### Filters
+
+Every view has one filter row above its content. It holds the controls below, and the choices stay when you switch views.
+
+| Control | Views | Effect |
+|---|---|---|
+| Search works | all | Matches the work title, the project name and the work type name. |
+| Work state | Timeline, List; Pipeline without Closed | In progress (the default), Inactive or Closed. Clear it to show every state. |
+| Act | all | 1996, 2002 or 2018. |
+| Work type | all | Offers the types of the works that Work state and the hidden switch let through. |
+| Status | Timeline | The open statuses: Overdue, Next ≤ 30 d, On track, Not started and Status unknown. |
+| Phase | List | The current phase name. |
+| Show replaced and hidden | all | Off, it leaves out works the public read would hide. |
+| + Filter | Timeline, List, Pipeline | A disabled button. |
+
+The Lookahead has no Work state filter, because it lists no closed or inactive works. Its filter row adds the Window toggle and a Milestone type filter (Phase start or Decision).
+
+Rows for 1996 and 2002 Act works have a "Details" button in the Timeline and the List. These works are all closed, so the rows and their buttons show when Work state is Closed or cleared. The button opens a panel under the row with:
 
 - the certificate kind (Project Approval Certificate or Environmental Assessment Certificate), the complexity and the Act transition;
 - the project's region and proponent;
@@ -76,13 +111,13 @@ Rows for 1996 and 2002 Act works have a "Details" button in the Timeline and the
 
 The panel reads `GET /api/projects/:id/sheet-works` (see "Business sheet works" above). Track (2018 Act) rows have no Details button.
 
-All four views carry Act and work type filters and the "Show replaced and hidden" switch. Off, it leaves out works the public read would hide.
-
-The status chips show on the Timeline only. The List has its own tiles, and the Pipeline and Lookahead leave closed works out.
-
 ### Pipeline columns
 
-A column shows 100 cards, then a "Show N more" button. Cards sort by most days over the planned end first, then by the share of the phase used, then by title. A work with no current phase uses its first open phase, and Review when it has none.
+A column shows 100 cards, then a "Show N more" button.
+
+Cards sort by most days over the planned end first, then by the share of the phase used, then by title. Inactive and status-unknown works have no measured share, so they sort after the measured works, by title.
+
+A work with no current phase uses its first open phase, and Review when it has none.
 
 The column of a phase comes from the first rule that matches:
 
@@ -98,15 +133,19 @@ Many Track phases have no `stage`, so the name rules decide most of them. Both t
 
 ### Lookahead
 
-The milestones are the start of each open phase whose start falls in the window, and each work's decision date when it falls in the window. The decision date is the decided date, else the anticipated one, which the agenda labels "Decision expected". Closed works add no milestones.
+The milestones are the start of each open phase whose start falls in the window, and each work's decision date when it falls in the window. Closed and inactive works add no milestones.
 
-A histogram of milestones per week sits above an agenda grouped by week. Weeks start on Monday, and the first holds today.
+A decision shows once. The start row of the decision phase shows only when the decision date is outside the window.
+
+Agenda rows for phases read "Previous → Next", the phase that ends and the phase that starts. The first phase has no previous name. The Decisions panel labels each decision "<phase> due".
+
+A histogram of milestones per week sits above an agenda grouped by week. The bars have one colour, and the bar for the current week is solid. Weeks start on Monday, and the first holds today.
 
 Two side panels list the works overdue now, most days over first, and the decisions in the window. The overdue panel is not limited to the window.
 
 The browser works out each status on the day it loads (`frontend/src/workplans/derive.ts`), first match wins:
 
-1. Closed: the work was decided on or before today, is marked transitioned out, or has a Track work state of COMPLETED, WITHDRAWN or TERMINATED, even when it is still flagged active. A work flagged inactive is also closed unless rule 2 applies.
+1. Closed: the work was decided on or before today, is marked transitioned out, or has a Track work state of COMPLETED, CLOSED, WITHDRAWN or TERMINATED. A work flagged active can still be closed. A work flagged inactive is also closed unless rule 2 applies.
 2. Inactive: a Track work flagged inactive whose state is IN_PROGRESS or SUSPENDED.
 3. Status unknown: the current phase has no end date and the work has no decision date (sheet works only), or the current phase ends before it starts. Such a phase is never overdue.
 4. Overdue: the current phase ended before today.
