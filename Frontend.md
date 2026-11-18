@@ -63,10 +63,18 @@ Sidebar entry "Workplans", after Project details. The screen shows every live wo
 
 A segmented control switches between four views, kept in the URL as `?view=timeline`, `list`, `pipeline` or `lookahead`. The default is the Timeline, and an unknown value falls back to it.
 
-- **Timeline:** one lane per work, with its phases as bars, a legend and a marker for today. Filters above it: Act (1996, 2002, 2018), work type and status.
-- **List:** a table sorted by attention, with the current phase, days in phase, next milestone, a lifecycle strip and the estimated decision. Five status tiles (Overdue, Next ≤ 30 d, On track, Not started, Closed) filter the table. The table shows open works until a tile is pressed.
+- **Timeline:** one lane per work, with its phases as bars, a legend and a marker for today. Filters above it: Act (1996, 2002, 2018), work type and status. A closed lane's text says how the work ended.
+- **List:** a table sorted by attention, with the current phase, days in phase, next milestone, a lifecycle strip and the estimated decision. Five status tiles (Overdue, Next ≤ 30 d, On track, Not started, Closed) filter the table. The table shows open works until a tile is pressed. The sub-line of a closed row says how the work ended: its outcome with the certificate kind (PAC or EAC), or the work's state when it has no outcome.
 - **Pipeline:** five columns, Intake, Planning, Proponent time, Review and Decision. Each open work is a card in the column of its current phase, and a work not yet started sits in Intake. Closed works are left out and counted in the footer.
 - **Lookahead:** the milestones due from today to the end of a window of 30 days, 90 days (the default) or 6 months.
+
+Rows for 1996 and 2002 Act works have a "Details" button in the Timeline and the List. It opens a panel under the row with:
+
+- the certificate kind (Project Approval Certificate or Environmental Assessment Certificate), the complexity and the Act transition;
+- the project's region and proponent;
+- the work's dates, outcome, phases with suspensions, milestones and comment periods.
+
+The panel reads `GET /api/projects/:id/sheet-works` (see "Business sheet works" above). Track (2018 Act) rows have no Details button.
 
 All four views carry Act and work type filters and the "Show replaced and hidden" switch. Off, it leaves out works the public read would hide.
 
@@ -98,11 +106,13 @@ Two side panels list the works overdue now, most days over first, and the decisi
 
 The browser works out each status on the day it loads (`frontend/src/workplans/derive.ts`), first match wins:
 
-1. Closed: the work is inactive, was decided on or before today, or is marked transitioned out.
-2. Overdue: the current phase ended before today.
-3. Not started: no phase has begun.
-4. Next ≤ 30 d: the next phase start, or the decision date, is within 30 days.
-5. On track: none of the above.
+1. Closed: the work was decided on or before today, is marked transitioned out, or has a Track work state of COMPLETED, WITHDRAWN or TERMINATED, even when it is still flagged active. A work flagged inactive is also closed unless rule 2 applies.
+2. Inactive: a Track work flagged inactive whose state is IN_PROGRESS or SUSPENDED.
+3. Status unknown: the current phase has no end date and the work has no decision date (sheet works only), or the current phase ends before it starts. Such a phase is never overdue.
+4. Overdue: the current phase ended before today.
+5. Not started: no phase has begun.
+6. Next ≤ 30 d: the next phase start, or the decision date, is within 30 days.
+7. On track: none of the above.
 
 The data comes from `GET /api/workplans`, a staff route registered only when `ENVIRONMENT` is `dev` or `test`. Elsewhere the screen shows a note in place of the views: "Workplans are served on dev and test only." for a 404, and "Only staff can see the workplans." for a 403. Route shape and access: [[Sources-and-Status]], Surfaces table.
 
