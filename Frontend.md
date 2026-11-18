@@ -20,7 +20,7 @@ Sign out sends `client_id` and `post_logout_redirect_uri` to Keycloak, plus `id_
 
 The sidebar groups links from the screen registry, `frontend/src/shell/screens.ts`:
 
-- Discover: Map Explorer, Search, AI Search Summary, AI Project Summary, Project details.
+- Discover: Map Explorer, Search, AI Search Summary, AI Project Summary, Project details, Workplans.
 - Account: Overview, Active sessions.
 - Operate: eagle-notify, Short URLs.
 - Reference: Access model, API documentation, API keys.
@@ -38,6 +38,7 @@ Screen definitions and routes come from `frontend/src/routes.tsx` and `frontend/
 | AI Search Summary | `/summary` | Discover | `GET /api/search/summary` |
 | AI Project Summary | `/projects` (picker), `/projects/:id` | Discover | project record `GET /api/projects/:id`, document counts `GET /api/search`, stored summary `GET /api/projects/:id/summary` ([[ADR-013-Stored-Project-Summaries]]) |
 | Project details | `/project-details` (picker), `/project-details/:id` | Discover | project record `GET /api/projects/:id`; NRPTI's public API, read from the browser; `GET /api/projects/:id/sheet-works` and `GET /api/sheet-works/summary`, staff only, dev and test only ([Project details screen](#project-details-screen)) |
+| Workplans | `/workplans` | Discover | `GET /api/workplans`, staff only, dev and test only ([Workplans screen](#workplans-screen)) |
 | eagle-notify | `/notify` | Operate | eagle-notify API; only wired when `NOTIFY_API_LOCATION` is set |
 | Short URLs | `/links` | Operate | `/api/links`, grouped into My links and Shared links by `personal` ([[Short-Links]]) |
 | Access model | `/rbac` | Reference | `POST /api/access/simulate`; the screen holds no rules of its own ([[Access-Checks-and-Credentials]]) |
@@ -55,6 +56,29 @@ There are two sections.
 "Business sheet works (1996 and 2002 Acts)", after the NRPTI section: the works loaded from the business spreadsheets, grouped by Act, oldest first, each with its phases and milestones. An Act with more than five works starts folded. It lists works the public read would hide and says so on the work. The data comes from `GET /api/projects/:id/sheet-works`, which answers staff only (access level 2 or narrower) and is registered only when `ENVIRONMENT` is `dev` or `test`. The section is missing when the route is not served or fails; a caller without staff access sees "Only staff can see the sheet works." Source and load: [[Sources-and-Status]], Sources table, row "Business works spreadsheets (1996 and 2002 Acts)".
 
 Code: `frontend/src/screens/ProjectDetails.tsx`, `frontend/src/screens/NrptiPanel.tsx`, `frontend/src/api/nrpti.ts`, `frontend/src/screens/SheetWorksPanel.tsx`, `frontend/src/screens/sheet-works-badges.tsx`, `frontend/src/api/sheet-works.ts`.
+
+## Workplans screen
+
+Sidebar entry "Workplans", after Project details. The screen shows every live work of the projects the caller may read, read only. The works are Track works together with the 1996 and 2002 Act works loaded from the business spreadsheets.
+
+A segmented control switches the view, kept in the URL as `?view=list`; the default is the Timeline.
+
+- **Timeline:** one lane per work, with its phases as bars, a legend and a marker for today. Filters above it: Act (1996, 2002, 2018), work type and status.
+- **List:** a table sorted by attention, with the current phase, days in phase, next milestone, a lifecycle strip and the estimated decision. Five status tiles (Overdue, Next ≤ 30 d, On track, Not started, Closed) filter the table. The table shows open works until a tile is pressed.
+
+Both views carry Act and work type filters and the "Show replaced and hidden" switch. Off, it leaves out works the public read would hide.
+
+The browser works out each status on the day it loads (`frontend/src/workplans/derive.ts`), first match wins:
+
+1. Closed: the work is inactive, was decided on or before today, or is marked transitioned out.
+2. Overdue: the current phase ended before today.
+3. Not started: no phase has begun.
+4. Next ≤ 30 d: the next phase start, or the decision date, is within 30 days.
+5. On track: none of the above.
+
+The data comes from `GET /api/workplans`, a staff route registered only when `ENVIRONMENT` is `dev` or `test`. Elsewhere the screen shows a note in place of the views: "Workplans are served on dev and test only." for a 404, and "Only staff can see the workplans." for a 403. Route shape and access: [[Sources-and-Status]], Surfaces table.
+
+Code: `frontend/src/screens/Workplans.tsx`, `frontend/src/workplans/`, `frontend/src/api/sheet-works.ts`.
 
 ## Overview screen
 
