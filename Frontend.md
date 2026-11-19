@@ -143,6 +143,8 @@ Agenda rows for phases read "Previous → Next", the phase that ends and the pha
 
 A histogram of milestones per week sits above an agenda grouped by week. The bars have one colour, and the bar for the current week is solid. Weeks start on Monday, and the first holds today.
 
+Only weeks with milestones have a bar. Pressing a bar scrolls the agenda so that week starts at the top of the list and moves keyboard focus to the week's heading. The last weeks stay lower in the list when too few rows follow them, and on a narrow screen the page scrolls only when the heading would be off screen.
+
 Two side panels list the works overdue now, most days over first, and the decisions in the window. The overdue panel is not limited to the window.
 
 The browser works out each status on the day it loads (`frontend/src/workplans/derive.ts`), first match wins:
@@ -187,6 +189,6 @@ A saved lasso's filter chip shows the lasso's name instead of "Lasso area". An a
 
 ## Build and test
 
-Run `yarn dev` for a local server, `yarn lint`, `yarn test` (Vitest) and `yarn build`, which writes to `frontend/dist`. `node scripts/e2e-smoke.mjs` smoke-tests a build against `yarn preview`. It needs Playwright's Chromium, found on the module path or through `PLAYWRIGHT_MODULE`.
+Run `yarn dev` for a local server, `yarn lint`, `yarn test` (Vitest) and `yarn build`, which writes to `frontend/dist`. `node scripts/e2e-smoke.mjs` smoke-tests a build against `yarn preview`. It needs Playwright 1.45 or newer with its Chromium, found on the module path or through `PLAYWRIGHT_MODULE`.
 
 `design/README.md` in the `eagle-demi` repo describes how a design handoff becomes code.

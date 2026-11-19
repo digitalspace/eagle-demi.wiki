@@ -36,6 +36,13 @@ The smoke step serves the build with `vite preview` on `127.0.0.1:4173`, then ru
 
 The script opens every screen and every legacy redirect with Keycloak off and every API answer served from `frontend/parity/fixtures/`. Each page must answer 200 with no console errors. Each screen must show its heading, each redirect must land on its target, and two screens must not scroll sideways at four widths.
 
+Two more checks run with the clock fixed at 2026-11-17, using the Playwright clock API (Playwright 1.45 or newer):
+
+- **Lookahead week jump:** at 1440 px wide, the section of the clicked week sits at the top of the agenda. At 390 by 500 px, the focused week heading is on screen.
+- **Timeline Days cells:** every Days value that wraps to two lines fits inside its row.
+
+The fixed date makes `frontend/parity/fixtures/workplans.json` a dependency. It must keep a milestone in the week of 2026-12-14 and a work whose Days value wraps to two lines. The summary line reads `smoke: screens=.. redirects=.. fits=.. jump=1 days=1 ok=.. fail=..`.
+
 Every credential the app reads lives in `demi-kv-<env>` ([[Secret-Sync]]), so the Bicep has no parameter for any of them. The one environment parameter left, `DEVBOX_SSH_PUBLIC_KEY`, is a public key with no default. An unset export fails compilation with `BCP427` instead of resolving to an empty string, which would overwrite live values. CI supplies a placeholder key. Credentials reach the app as Key Vault references.
 
 ## CodeQL Advanced
