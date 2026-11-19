@@ -59,22 +59,38 @@ Code: `frontend/src/screens/ProjectDetails.tsx`, `frontend/src/screens/NrptiPane
 
 ## Workplans screen
 
-Sidebar entry "Workplans", after Project details. The screen shows every live work of the projects the caller may read, read only. The works are Track works together with the 1996 and 2002 Act works loaded from the business spreadsheets.
+Sidebar entry "Workplans", after Project details. The screen shows every live work of the projects the caller may read, read only. The 2018 Act works come from Track. The 1996 and 2002 Act works come from the business spreadsheets loaded into DEMI.
 
 A segmented control switches between four views, kept in the URL as `?view=timeline`, `list`, `pipeline` or `lookahead`. The default is the Timeline, and an unknown value falls back to it.
 
-- **Timeline:** one lane per work, with its phases as bars, a legend and a marker for today. A closed lane's text says how the work ended. See "Timeline controls".
+- **Timeline:** one collapsible panel per Act, each holding groups of lanes. A lane is one work, with its phases as bars and its dated events as markers. A closed lane's text says how the work ended. See "Timeline controls".
 - **List:** a table sorted by attention, with the current phase, days in phase, next milestone, a lifecycle strip and the estimated decision. See "List table".
 - **Pipeline:** five columns, Intake, Planning, Proponent time, Review and Decision. Each work is a card in the column of its current phase, and a work not yet started sits in Intake. The view never shows closed works.
 - **Lookahead:** the milestones due from today to the end of a window of 30 days, 90 days (the default) or 6 months. The view never shows closed works.
 
 ### Timeline controls
 
-The toolbar holds Zoom (Month, Quarter, Year, Fit all), Today, Group by and Sort. Group by is Act, Work type or Region, and starts on Act. Sort is Start date or Attention, and starts on Start date.
+The toolbar holds Sort, which orders the works inside every group, and the legend. Sort is Start date or Attention, and starts on Start date. The legend lists a kind only while some lane draws it. Below the toolbar, an "Acts" strip with one link per panel, shown when there is more than one, opens that panel and moves focus to it.
 
-Each group header shows quarter cells shaded by how many of its works are active.
+There is one panel per Act, 2018 first, then 2002 and 1996. Its head shows the Act, the years it covers, the number of works and how many are overdue. A panel with works starts open. While the shown works span two or more Acts, an Act with no shown work still gets an empty panel, closed. It says how many works in that Act the picked Work state hides, and offers "Show every work state" only when clearing the state would show a work in that Act. When the filters leave only one Act, only its panel shows.
 
-Under the lanes, an overview strip counts the works active in each quarter. Its window marks the part in view: drag it to pan, or focus it and use the arrow keys, because it is also a slider. Fit all hides the strip.
+Each panel has its own Group by (Project, Work type or Region, starting on Project) and its own Zoom (Month, Quarter, Year, Fit all). The 2018 panel starts on Quarter, with today in view; the others start on Fit all. The Today button shows when the panel holds a work that is not closed. At Fit all it switches the panel to Quarter, and at other zooms it scrolls to today.
+
+A group is a small timeline of its own, with its own date axis and scale, so a group's span is the dates of its works only. Its head shows the span, the number of works and how many are overdue. Quarter cells shaded by how many works are active sit in the head of an open group. A folded group shows one bar per work instead. The today line is drawn only in a group that holds a work that is not closed, and only that group's axis reaches today.
+
+A panel with more than 12 groups starts them folded, and a folded group draws no rows until it is opened.
+
+Under the lanes of a group, an overview strip counts the works active in each quarter. Its window marks the part in view: drag it to pan, or focus it and use the arrow keys, because it is also a slider. At Fit all, and when the whole axis fits the screen, the strip is not drawn.
+
+Lanes draw these markers over and under the phase bars:
+
+- The decision day, labelled "Decision expected" when only an anticipated date is known.
+- Extensions, interregnums and comment periods, as marks or bands over their days.
+- Section 13 orders.
+- Suspensions, from the suspension to the matching resumption. One with no resumption is drawn to the end of its phase, or to today while the work is open.
+- Act switches, as a tag "To 2002 Act, 30 Apr 2003" or "From 1996 Act". When both parts of the work are shown, the tag is a button that opens the panel and group of the same project in the other Act and moves focus to its lane. Otherwise the tag is plain text.
+
+A phase bound that is not a real date is drawn with a dashed edge that fades towards the unknown side, and the legend adds "Approximate dates". A missing start falls back to the latest day it can be, then to the end of the previous phase. A missing end falls back to the latest day it can be, then to the start of the next phase.
 
 ### List table
 
@@ -93,7 +109,7 @@ Every view has one filter row above its content. It holds the controls below, an
 | Control | Views | Effect |
 |---|---|---|
 | Search works | all | Matches the work title, the project name and the work type name. |
-| Work state | Timeline, List; Pipeline without Closed | In progress (the default), Inactive or Closed. Clear it to show every state. |
+| Work state | Timeline, List; Pipeline without Closed | In progress, Inactive or Closed. The Timeline shows every state until one is picked; the List and the Pipeline start on In progress. A picked state stays when you switch views. Clear it to show every state. |
 | Act | all | 1996, 2002 or 2018. |
 | Work type | all | Offers the types of the works that Work state and the hidden switch let through. |
 | Status | Timeline | The open statuses: Overdue, Next ≤ 30 d, On track, Not started and Status unknown. |
@@ -103,7 +119,7 @@ Every view has one filter row above its content. It holds the controls below, an
 
 The Lookahead has no Work state filter, because it lists no closed or inactive works. Its filter row adds the Window toggle and a Milestone type filter (Phase start or Decision).
 
-Rows for 1996 and 2002 Act works have a "Details" button in the Timeline and the List. Most of these works are closed, so their rows and buttons show when Work state is Closed or cleared. Open 2002 rows with no end data read Status unknown and show by default.
+Rows for 1996 and 2002 Act works have a "Details" button in the Timeline and the List. Most of these works are closed, so the List shows their rows and buttons only when Work state is Closed or cleared. The Timeline shows them by default once their group is open. Open 2002 rows with no end data read Status unknown and show in the List by default.
 
 The button opens a panel under the row with:
 
@@ -157,7 +173,7 @@ The browser works out each status on the day it loads (`frontend/src/workplans/d
 6. Next ≤ 30 d: the next phase start, or the decision date, is within 30 days.
 7. On track: none of the above.
 
-The data comes from `GET /api/workplans`, a staff route registered only when `ENVIRONMENT` is `dev` or `test`. Elsewhere the screen shows a note in place of the views: "Workplans are served on dev and test only." for a 404, and "Only staff can see the workplans." for a 403. Route shape and access: [[Sources-and-Status]], Surfaces table.
+The data comes from `GET /api/workplans`, a staff route registered only when `ENVIRONMENT` is `dev` or `test`. Each work carries its `milestones`, and each milestone a `kind` set by the API: `extension`, `interregnum`, `suspension`, `resumption`, `comment-period`, `decision`, `section-13`, `act-transition` or `other`. The Timeline draws its markers from them, so the browser never reads Track event type ids. Elsewhere the screen shows a note in place of the views: "Workplans are served on dev and test only." for a 404, and "Only staff can see the workplans." for a 403. Route shape and access: [[Sources-and-Status]], Surfaces table.
 
 Code: `frontend/src/screens/Workplans.tsx`, `frontend/src/workplans/`, `frontend/src/api/sheet-works.ts`.
 
