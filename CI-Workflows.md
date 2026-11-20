@@ -7,6 +7,7 @@ This page indexes every GitHub Actions workflow in `digitalspace/eagle-demi` and
 | Workflow | File | Trigger | Concurrency group |
 |---|---|---|---|
 | PR Validation | `pr.yaml` | `pull_request` → `main` | `pr-<PR number>`, cancels in progress |
+| Dependabot auto-merge | `dependabot-automerge.yaml` | `pull_request` (job runs only when the PR author is `dependabot[bot]`) | none |
 | Deploy DEMI API to Azure staging | `azure-deploy-staging-api.yaml` | push to `main` under API paths, or `workflow_dispatch` | `deploy-azure-staging-api`, queues |
 | Deploy DEMI Frontend to Azure staging | `azure-deploy-staging-frontend.yaml` | push to `main` under `frontend/**`, or `workflow_dispatch` | `deploy-azure-staging-frontend`, queues |
 | Deploy DEMI secret sync to Azure staging | `azure-deploy-staging-secret-sync.yaml` | push to `main` under `src/secret-sync/**` (plus the shared logger and config paths), or `workflow_dispatch` | `deploy-azure-staging-secret-sync`, queues |
@@ -44,6 +45,12 @@ Two more checks run with the clock fixed at 2026-11-17, using the Playwright clo
 The fixed date makes `frontend/parity/fixtures/workplans.json` a dependency. It must keep a milestone in the week of 2026-12-14 and a work whose Days value wraps to two lines. The summary line reads `smoke: screens=.. redirects=.. fits=.. jump=1 days=1 ok=.. fail=..`.
 
 Every credential the app reads lives in `demi-kv-<env>` ([[Secret-Sync]]), so the Bicep has no parameter for any of them. The one environment parameter left, `DEVBOX_SSH_PUBLIC_KEY`, is a public key with no default. An unset export fails compilation with `BCP427` instead of resolving to an empty string, which would overwrite live values. CI supplies a placeholder key. Credentials reach the app as Key Vault references.
+
+## Dependabot auto-merge
+
+`dependabot-automerge.yaml` runs on every pull request, but its job starts only when the author is `dependabot[bot]`. It turns on GitHub auto-merge for minor and patch updates, so they merge once the four required PR Validation checks pass; major updates wait for a person. The job signs in with a GitHub App token (Dependabot secrets `AUTOMERGE_APP_CLIENT_ID` and `AUTOMERGE_APP_KEY`), because a merge made with `GITHUB_TOKEN` does not start the staging deploys.
+
+Dependabot waits 7 days after a release (`cooldown`). Yarn refuses packages newer than a week (`npmMinimalAgeGate` in `.yarnrc.yml`).
 
 ## CodeQL Advanced
 
