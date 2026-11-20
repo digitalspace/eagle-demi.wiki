@@ -6,6 +6,12 @@ The `eagle-demi-admin` workflows run PR checks and deploy the test and productio
 
 PR checks run on every pull request against `main` in `digitalspace/eagle-demi-admin`. The one job has `contents: read` only and runs `corepack enable`, `yarn install --immutable`, `yarn lint`, `yarn test`, then `yarn build` with `VITE_BUILD_ID=pr`, because a PR build is never published. Node 24.
 
+## Dependabot auto-merge
+
+`dependabot-automerge.yaml` merges Dependabot minor and patch PRs once the one required check, `Lint, test, build`, passes. A minor bump from a 0.x version waits for a person, and so does a PR that edits `.github/workflows/`. Steps and the 0.x rule are in [[CI-Workflows]].
+
+After the merge, the job starts `deploy-test.yaml` through `workflow_dispatch` when a changed file matches that workflow's push paths. It never starts the production deploy.
+
 ## Deploy to Azure test
 
 This workflow pushes the Vite bundle to `$web` on the test storage account in `c4b0a8-test-rg`, behind the same `eagle-edge` Front Door pattern as the DEMI frontend. It triggers on `workflow_dispatch` or on a push to `main` under `src/**`, `public/**`, `index.html`, `package.json`, `yarn.lock`, `vite.config.*`, `tsconfig*.json`, `scripts/deploy-azure.sh` and `scripts/point-env-js.sh`.
