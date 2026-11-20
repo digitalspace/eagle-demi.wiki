@@ -7,7 +7,7 @@ This page indexes every GitHub Actions workflow in `digitalspace/eagle-demi` and
 | Workflow | File | Trigger | Concurrency group |
 |---|---|---|---|
 | PR Validation | `pr.yaml` | `pull_request` → `main` | `pr-<PR number>`, cancels in progress |
-| Dependabot auto-merge | `dependabot-automerge.yaml` | `pull_request` (job runs only when the PR author is `dependabot[bot]`) | none |
+| Dependabot auto-merge | `dependabot-automerge.yaml` | `pull_request` (job runs only when the PR author is `dependabot[bot]`) | `dependabot-automerge-<PR number>`, cancels in progress |
 | Deploy DEMI API to Azure staging | `azure-deploy-staging-api.yaml` | push to `main` under API paths, or `workflow_dispatch` | `deploy-azure-staging-api`, queues |
 | Deploy DEMI Frontend to Azure staging | `azure-deploy-staging-frontend.yaml` | push to `main` under `frontend/**`, or `workflow_dispatch` | `deploy-azure-staging-frontend`, queues |
 | Deploy DEMI secret sync to Azure staging | `azure-deploy-staging-secret-sync.yaml` | push to `main` under `src/secret-sync/**` (plus the shared logger and config paths), or `workflow_dispatch` | `deploy-azure-staging-secret-sync`, queues |
@@ -48,7 +48,16 @@ Every credential the app reads lives in `demi-kv-<env>` ([[Secret-Sync]]), so th
 
 ## Dependabot auto-merge
 
-`dependabot-automerge.yaml` runs on every pull request, but its job starts only when the author is `dependabot[bot]`. It turns on GitHub auto-merge for minor and patch updates, so they merge once the four required PR Validation checks pass; major updates wait for a person. The job signs in with a GitHub App token (Dependabot secrets `AUTOMERGE_APP_CLIENT_ID` and `AUTOMERGE_APP_KEY`), because a merge made with `GITHUB_TOKEN` does not start the staging deploys.
+`dependabot-automerge.yaml` runs on every pull request, but its job starts only when the author is `dependabot[bot]`. It handles minor and patch updates; major updates wait for a person. A newer push to the PR cancels the older run.
+
+For each minor or patch PR, the job does these steps with the Actions token (`GITHUB_TOKEN`):
+
+1. Skip the PR when it changes a file under `.github/workflows/`. `GITHUB_TOKEN` has no workflows permission, so the monthly actions group stays a manual merge.
+2. Wait for the four required PR Validation checks to pass.
+3. Squash-merge the PR, but only if its head is still the commit the run started on.
+4. Start the matching staging deploys and `draft-release.yaml` on `main` through `workflow_dispatch`.
+
+Step 4 exists because a merge made with `GITHUB_TOKEN` starts no `push` workflows. The job picks a staging deploy when a changed file matches that deploy's `on.push.paths`. It never starts the prod deploy.
 
 Dependabot waits 7 days after a release (`cooldown`). Yarn refuses packages newer than a week (`npmMinimalAgeGate` in `.yarnrc.yml`).
 
