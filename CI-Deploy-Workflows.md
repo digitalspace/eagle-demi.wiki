@@ -15,7 +15,7 @@ The GitHub `environment:` block produces the subject, so renaming an environment
 
 ## Deploy DEMI API to Azure staging
 
-This workflow deploys `src/**`, `api/**`, `index.js`, `host.json`, `package.json`, `yarn.lock` and `frontend/public/assets/geojson/**` to the Flex Consumption app `demi-api-fc-test` on Node 22. The boundary seeder reads the GeoJSON at runtime, so that one path under `frontend/` belongs to the API package.
+This workflow deploys `src/**`, `api/**`, `index.js`, `host.json`, `package.json`, `yarn.lock` and `frontend/public/assets/geojson/**` to the Flex Consumption app `demi-api-fc-test` on Node 24. The boundary seeder reads the GeoJSON at runtime, so that one path under `frontend/` belongs to the API package.
 
 1. Check out at `fetch-depth: 0`, because `BUILD_ID` comes from `git describe --tags`.
 2. `yarn install --immutable`, then `azure/login@v3` as `demi-cicd-test`.

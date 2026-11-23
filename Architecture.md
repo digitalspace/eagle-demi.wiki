@@ -12,7 +12,7 @@ cascades, is [[Sync-Architecture]]. Which resources exist in which subscription 
 
 | Layer | What runs |
 |---|---|
-| API | `demi-api-fc-test`, `demi-api-fc-prod`. Node 22, Azure Functions Flex Consumption, behind API Management (`demi-apim-<env>`). See [[Environment-Reality-and-Operational-Gotchas]] and [[API-Gateway]] |
+| API | `demi-api-fc-test` (Node 24), `demi-api-fc-prod` (Node 22). Azure Functions Flex Consumption, behind API Management (`demi-apim-<env>`). See [[Environment-Reality-and-Operational-Gotchas]] and [[API-Gateway]] |
 | Database | `demi-cosmos-test`, `demi-cosmos-prod`. Cosmos DB for NoSQL, serverless. Keyless (`disableLocalAuth: true`), reachable only through a private endpoint |
 | Search | `demi-search-test`, `demi-search-prod`. Azure AI Search Basic, lexical BM25. See [[Search-and-Retrieval]] |
 | Object store | `nrs.objectstore.gov.bc.ca`, S3 API through the MinIO client. `STORAGE_BACKEND=minio` |
