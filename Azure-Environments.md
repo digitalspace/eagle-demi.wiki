@@ -211,7 +211,7 @@ Scrapers that pass the edge rules can add 50 GB on a burst day. Rerun the Front 
 ### Budgets and alerts
 
 `demi-budget-<env>` is a monthly anomaly guard scoped to one resource group, not the subscription.
-Test is 550 CAD (`budgetAmount` in `azure/main.test.bicepparam`) and prod is 400 CAD
+Test is 800 CAD (`budgetAmount` in `azure/main.test.bicepparam`) and prod is 700 CAD
 (`azure/main.prod.bicepparam`). Neither budget blocks spend.
 
 The annual ceiling `epic-ceiling` is 50,000 CAD per year at management group `c4b0a8`, covering dev,
