@@ -104,7 +104,7 @@ A non-empty `read` is unchanged. `sources.eagle.read` keeps what Eagle sent: `nu
 `read` and `[]` for an empty one. Reconcile skips such Eagle rows, so they never show as
 `aclMismatch`.
 
-When a project's visibility changes, `cascadeProjectVisibility` (`src/controllers/nosql/project.js`)
+When a project's visibility changes, `cascadeProjectVisibility` (`src/domain/project-cascade.js`)
 recaps that project's Updates as it does documents and periods, through `src/helpers/update-acl.js`.
 The helper re-queries `updates.projectId`, skips rows whose id belongs to a notification (which wins that id space), and patches `read[]` and `isPublished` on the rest. An
 Update that `inheritsParentRead` admits inherits the project's ceiling read here too.

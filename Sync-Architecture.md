@@ -167,7 +167,7 @@ A document write that moves a copied parent field re-stamps its chunks through a
 Documents **are** gated on their own stamped `read[]` in the index, so a project's ACL change must
 reach them.
 
-`cascadeProjectVisibility` in `src/controllers/nosql/project.js` re-derives the ACL on the
+`cascadeProjectVisibility` in `src/domain/project-cascade.js` re-derives the ACL on the
 project's index row, documents, comment periods and comments, groups, inspections and updates. It runs
 on either publish transition, so a re-publish restores what an unpublish narrowed. It also runs on
 `updateProject` and on a project push whose `isPublished` changed.
@@ -224,7 +224,7 @@ and `stateMoved=`, the rows whose `projectState` changed. When `stateMoved` is a
 one line, `[track-projects] projectState moves "<from>" -> "<to>" x<count>`, with the pairs joined by `; `.
 
 A push from eagle-api carries no Track phases or works, so `mergeEaglePush` in
-`src/controllers/nosql/project.js` puts the stored `phases` and `works` back on a row that has a Track
+`src/domain/project-push.js` puts the stored `phases` and `works` back on a row that has a Track
 block. Without that, every Eagle save would erase them until the next nightly run. The merge rebuilds
 `legislationTransitions` from the carried works.
 

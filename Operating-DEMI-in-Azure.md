@@ -212,7 +212,7 @@ returns 0 rows.
 
 - **Daily cap**: `demi-logs-<env>` stops collecting at 2 GB a day in prod and 0.5 GB elsewhere, until its own reset hour (not midnight UTC). That also silences the audit-drop alert.
 - **Quota alert**: `demi-logs-quota-<env>` fires at 80% of the cap over a rolling 24 hours. The caps are sized against `budgetAmount`: 1 GB a day at about $2.76/GB is $83 a month.
-- **Chunk ingest failures**: `demi-chunk-ingest-failures-<env>` fires on 5 or more `chunk write incomplete`, `chunk ingest rejected` or `Chunk ingest failed` lines (from `src/controllers/nosql/document.js`) in an hour, checked every 15 minutes. It names the cause of an RU burn that `demi-cosmos-ru-<env>` sees only as cost.
+- **Chunk ingest failures**: `demi-chunk-ingest-failures-<env>` fires on 5 or more `chunk write incomplete`, `chunk ingest rejected` or `Chunk ingest failed` lines (from `src/controllers/nosql/document.js` and `src/domain/document-ingest.js`) in an hour, checked every 15 minutes. It names the cause of an RU burn that `demi-cosmos-ru-<env>` sees only as cost.
 
 ## CI/CD
 

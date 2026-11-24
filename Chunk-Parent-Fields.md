@@ -80,7 +80,7 @@ A document row owes a re-stamp from the moment the change is durable. The flag i
 
 ### Guarded document writes
 
-A write that moves a value rebuilds the whole row from the row it read, and a Cosmos upsert replaces the item. Both paths in `src/controllers/nosql/document.js` therefore carry `IfMatch` on the `_etag` they read.
+A write that moves a value rebuilds the whole row from the row it read, and a Cosmos upsert replaces the item. Both write paths call `upsertGuarded` in `src/domain/documents.js`, so each carries `IfMatch` on the `_etag` it read.
 
 - A 412 means another writer landed first. The write re-reads the row, rebuilds the change on top of it, mints the token off the stored one and retries, up to three times.
 - The guard keeps a flag another walk cleared from being written back. It also keeps a value another writer moved from being reverted with no flag raised.
