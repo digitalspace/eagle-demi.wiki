@@ -170,16 +170,18 @@ exists. Update paths refuse to reassign a partition key (`id` on projects, `proj
 
 ### Layering
 
-Writes served from `controllers/native` follow one import direction: `routes.js` -> `controllers/native/<kind>.js` -> `domain/<kind>.js` -> `repositories/`.
+Writes follow one import direction: `routes.js` -> `controllers/native/<kind>.js` -> `domain/<kind>.js` -> `repositories/<kind>.js` -> `db/cosmos-nosql` and `_sql`. `test/domain/layering.test.js` checks it by a text scan of `src/`.
 
 - Route: decides who may call, by role only. The guard admits the roles eagle-api lists for the route in its `x-security-scopes`.
-- Controller: an HTTP adapter. `writeHandler(domainFn)` resolves the caller's access, calls the domain function, maps its `status` to a response and redacts the saved row. The statuses are 200 or 201, 400, 403, 404, 409, and 503 when an etag race is lost after retries. It never writes `res.status` or `res.json` itself and never imports `db/`.
-- Domain: the business rules. It checks the body with `_schema.check`, a typed allowlist that rejects unknown keys. It loads the row through a repository with the caller's access (an unreadable row is not found), refuses fields from `refusedWriteKeys`, then calls `writeRow`, and never imports `http/` or `db/`.
-- Repository: storage only. It never imports the domain, the controllers, `utils/audit` or `vis/redact`.
+- Controller: an HTTP adapter. `writeHandler(domainFn)` resolves the caller's access, calls the domain function, maps its `status` to a response and redacts the saved row. The statuses are 200 or 201, 400, 403, 404, 409, and 503 when an etag race is lost after retries. A native controller that imports `domain/` never imports `db/*` and never writes `res.status` or `res.json`.
+- Domain: the business rules. It checks the body with `_schema.check`, a typed allowlist that rejects unknown keys. It loads the row through a repository with the caller's access (an unreadable row is not found), refuses fields from `refusedWriteKeys`, then calls `writeRow`. A domain module never imports `http/*` or `db/*` and never touches `res`.
+- Repository: storage only. It never imports the domain, the controllers, `utils/audit` or `vis/redact`. Three files are exempt: `repositories/links.js` and `repositories/_sql.js` for `vis/redact`, and `repositories/credentials.js` for `utils/audit`. The test also fails when an exemption no longer excuses a real violation.
+
+`controllers/nosql/project.js` and `controllers/nosql/document.js` keep their Eagle-shaped handlers and their own `res` answers, but never import `db/*`. Their write rules live in the domain: `project-compose.js`, `project-rows.js`, `project-cascade.js` and `project-push.js` for projects, and `documents.js` and `document-ingest.js` for documents. Examples are `runCascade`, `mergeEaglePush`, `resolveDocumentAcl` and `recordIngested`. The test fails if either controller defines one of the moved rules again. The push stamping that the mirror controllers share lives in `src/domain/eagle-push.js`.
 
 `writeRow` writes through the etag-guarded retry loop, writes one audit event when the save succeeds, and throws if the caller gave no audit description. Authorization has no layer of its own: the route guard checks the role, `resolveAccess` and the access-filtered repository read check the record, and `refusedWriteKeys` checks the fields.
 
-`test/domain/layering.test.js` scans the source for imports and `res` calls that break these rules. `test/controllers/route-inventory.test.js` reads the inventory files under `test/controllers/route-inventory/`. Every non-GET route needs an audit action or an exemption reason, and ported routes carry the eagle-api roles that must match the route guard. The per-object tracker is `docs/eagle-api-port.md` in the eagle-demi repository.
+`test/controllers/route-inventory.test.js` reads the inventory files under `test/controllers/route-inventory/`. Every non-GET route needs an audit action or an exemption reason, and ported routes carry the eagle-api roles that must match the route guard. The per-object tracker is `docs/eagle-api-port.md` in the eagle-demi repository.
 
 ## Deletion semantics
 

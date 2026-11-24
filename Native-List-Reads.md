@@ -155,6 +155,14 @@ Default order `notificationReceivedDate desc`. Sort keys: `notificationReceivedD
 
 `updates` and `notifications` are counted only when named. Paging and sort parameters are refused with 400.
 
+The server reuses an answer for up to 45 seconds. The key is the requested kinds in the order given, every other query parameter sorted by name with its raw value, and the caller's access fingerprint. Two callers with different access never share an answer.
+
+A request refused with 400 is never stored. A failed read removes its entry, so the next call reads again. Requests that arrive while a read is in flight share that one read.
+
+Each cache holds up to 200 entries and drops the oldest first. It lives per process, so each Function instance has its own. The code is `src/helpers/counts-cache.js`, shared with `/search/counts`. Each route has its own cache, and `/search/counts` answers as before.
+
+A count can lag a write by up to 45 seconds. `Cache-Control` is unchanged.
+
 ## GET /suggest
 
 `GET /suggest?kind=&q=&limit=` is a slim projection of the native `/projects`, `/documents`, `/updates`, `/notifications` and `/comment-periods` lists with `q`. It uses the same index or Cosmos read, access filter and redaction, and returns a few fields per row. `limit` is at most 8, and no `search` analytics event is logged.
