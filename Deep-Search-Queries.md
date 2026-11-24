@@ -6,7 +6,9 @@ Routing and the rest of `GET /search`: [[Search-Query-Construction]]. Native lis
 
 ## Native GET /documents/passages
 
-The endpoint returns one row per chunk hit. `q` is required, and `pageSize` is at most 100. `count=true` and `page` work as on [[Native-List-Reads]], and `ids=` and `sort` are not accepted. Filters: `project`, `documentId` and the four id filters of `GET /documents`.
+The endpoint returns one row per chunk hit. Each row also carries the parent document's `documentName`, `documentType`, `milestone`, `milestoneId` and `datePosted`, as the caller may see them. A withheld or empty field is left out of the row.
+
+`q` is required. `pageSize` defaults to 100 and takes at most 250 for a signed-in caller and at most 100 without a credential; a larger value answers 400. `count=true` and `page` work as on [[Native-List-Reads]], and `ids=` and `sort` are not accepted. Filters: `project`, `documentId` and the four id filters of `GET /documents`.
 
 `searchChunks` answers the query. The parent gate then drops chunks whose document the caller cannot read, with the count net of the drop (`src/search/chunk-query.js`, see "The parent document is the chunk gate").
 
@@ -86,7 +88,9 @@ A chunk is a fragment of its document, so a caller who cannot read the document 
 
 ## The summary endpoint's gates
 
-`GET /api/search/summary` is on `authMiddleware`, not `passiveAuthMiddleware`: a `<mark>` fragment discloses a phrase, and a synthesised cross-chunk answer discloses substance. Three gates are load-bearing:
+`GET /api/documents/passages/summary` and `GET /api/search/summary` run one handler on `authMiddleware`, not `passiveAuthMiddleware`. The passages route takes only `q` and `fuzzy`; any other parameter answers 400.
+
+A `<mark>` fragment discloses a phrase, and a synthesised cross-chunk answer discloses substance. Three gates are load-bearing:
 
 - the AI Search ACL filter
 - `chunksRepo.getById` re-applying the ACL at the database

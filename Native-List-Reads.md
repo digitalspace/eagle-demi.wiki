@@ -1,6 +1,6 @@
 # Native list reads
 
-The native list endpoints `/documents`, `/projects`, `/updates` and `/notifications` read from Cosmos or the index. The mirror lists and the mirror datasets of `GET /search` read from Cosmos only. This page owns their store choice, paging, sort keys and filters.
+The native list endpoints `/documents`, `/projects`, `/updates` and `/notifications` read from Cosmos or the index. The mirror lists read from Cosmos only. This page owns their store choice, paging, sort keys and filters.
 
 `GET /search` routing and query building: [[Search-Query-Construction]]. Index fields: [[Search-Index-Reference]]. Keyword search inside documents: [[Deep-Search-Queries]].
 
@@ -107,12 +107,14 @@ Default order `name asc`. Sort keys: `name`, `dateUpdated`, `proponentName`, `pr
 
 | Filter | Takes |
 |---|---|
-| `projectType`, `region`, `projectState`, `proponentName`, `sector`, `eacDecision`, `currentPhaseName`, `CEAAInvolvement` | repeatable |
+| `projectType`, `region`, `projectState`, `proponentName`, `proponentId`, `sector`, `eacDecision`, `currentPhaseName`, `CEAAInvolvement` | repeatable |
 | `regionalDistrict`, `municipality`, `electoralDistrict` | one value |
 | `decisionDateStart`, `decisionDateEnd`, `dateUpdatedStart`, `dateUpdatedEnd` | ranges |
 | `nameContains` | contains, on `name` |
 
 The last three repeatable filters name the List ref and match its `_id`. `sector` is an exact match. `projectType` matches both stored spellings (see [[Search-Index-Reference]] on `PROJECT_TYPE_SPELLINGS`). With `q`, `nameContains` uses the index word match and the Cosmos re-read of the ranked ids still applies the substring check. Without `q` it is a substring match on Cosmos.
+
+`proponentId` is the proponent's Organization id, as each row stores it. A project whose proponent name is hidden from the caller does not match it, as on `/search`. On `/project-records` it is a project-only filter, so it leaves out every notification row.
 
 `pcp` is repeatable and filters on the project's comment periods: `open`, `upcoming`, `closed` or `pending`. `pending` is a period that starts within the next 7 days. The result holds projects with a period in any named status that the caller may read. Another value is a 400, `pcp takes open, upcoming, closed, pending`. `GET /search/counts` does not accept `pcp`.
 
@@ -137,6 +139,8 @@ Default order `dateAdded desc`. Sort keys: `dateAdded`, `dateUpdated`, `publishD
 
 A null `documentUrl` and an empty string both count as no document. Callers below staff see published rows only.
 
+A row raised by a project notification carries `notificationName`. It holds the row's stored copy, or else the notification's `name` when the caller may read it. A notification the caller cannot read adds nothing.
+
 `updates.projectId` holds the Eagle project id. A caller's scope, teams and credential scopes are DEMI ids, and `inEagleIdSpace` translates them to Eagle ids on every read. A second id on the row would need every mirrored update backfilled first.
 
 ## Native GET /notifications
@@ -145,25 +149,23 @@ Default order `notificationReceivedDate desc`. Sort keys: `notificationReceivedD
 
 `type`, `region` and `decision` are repeatable. `pcp` takes one value, and `none` is a real value. A notification has no project axis, so role ACL alone decides which rows a caller sees.
 
+## Native GET /counts
+
+`GET /counts?kind=` answers `{ <kind>: <count> }` through each kind's own list spec, filters and access rules. Kinds are `projects`, `documents`, `updates` and `notifications`. With no `kind`, only `projects` and `documents` are counted, and a filter must fit both.
+
+`updates` and `notifications` are counted only when named. Paging and sort parameters are refused with 400.
+
 ## GET /suggest
 
 `GET /suggest?kind=&q=&limit=` is a slim projection of the native `/projects`, `/documents`, `/updates`, `/notifications` and `/comment-periods` lists with `q`. It uses the same index or Cosmos read, access filter and redaction, and returns a few fields per row. `limit` is at most 8, and no `search` analytics event is logged.
 
 `kind=comment-periods` matches `q` as the native list does: the period label or the parent project name. When the label is blank or withheld from the caller, the suggestion uses `projectName`. A period with neither is dropped. The swagger entry for `/api/suggest` lists the fields of each kind and every error.
 
-## Eagle mirror datasets, `_schemaName` and `x-total-count`
-
-`GET /search` accepts `dataset` values `User`, `Group`, `Inspection`, `InspectionElement` and `InspectionItem`. These are Cosmos list reads of the Eagle mirrors under the caller's access, not index queries. They take no keywords: `q` answers 400.
-
-- `User` has no project axis, so a `project` filter answers no rows.
-- `and[inspection]` filters `InspectionElement` and `InspectionItem` by the parent inspection's Eagle id.
-- `and[element]` filters `InspectionItem` by its element.
-
-`dataset=Item` fetches one record by Eagle id. It requires `_id` and `_schemaName` and takes nothing else. `_schemaName` is one of the model names above, or `Comment`, `CommentPeriod`, `ProjectNotification` or `RecentActivity`. It answers a bare array of zero or one record, not the search envelope. `_schemaName` on any other dataset answers 400.
+## Comment status filter and `x-total-count`
 
 `and[eaoStatus]` applies to `dataset=Comment` and takes `Pending`, `Published`, `Rejected` or `Deferred`, comma-separated for several. Any other value answers 400.
 
-Every search response carries an `x-total-count` header with the measured total, the same number as `meta[0].searchResultsTotal`. On `dataset=Item` it is the length of the array. The header is exposed to CORS, and `HEAD /search` returns the headers with no body.
+Every search response carries an `x-total-count` header with the measured total, the same number as `meta[0].searchResultsTotal`. The header is exposed to CORS, and `HEAD /search` returns the headers with no body.
 
 ## Reads of the user, group and inspection mirrors
 
