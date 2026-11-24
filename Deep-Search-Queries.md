@@ -10,9 +10,16 @@ The endpoint returns one row per chunk hit. Each row also carries the parent doc
 
 `q` is required. `pageSize` defaults to 100 and takes at most 250 for a signed-in caller and at most 100 without a credential; a larger value answers 400. `count=true` and `page` work as on [[Native-List-Reads]], and `ids=` and `sort` are not accepted. Filters: `project`, `documentId` and the four id filters of `GET /documents`.
 
+`fuzzy=true` matches words one edit away, as on [[Native-List-Reads]]. Any other `fuzzy` value is a 400 `fuzzy takes only true`. A second `fuzzy` is a 400 `parameter given more than once: fuzzy`.
+
 `searchChunks` answers the query. The parent gate then drops chunks whose document the caller cannot read, with the count net of the drop (`src/search/chunk-query.js`, see "The parent document is the chunk gate").
 
-A parent-field filter on a scope the backfill has not fully stamped answers 503 with the reason and logs a warning. A 200 with zero rows would read as "no such documents".
+A type, milestone, phase or author type filter the chunks index cannot answer for the scope is answered through the documents index, as on `/search` (see "Chunk filters answer on the chunk's own copy"). Here a comma inside a facet value is one literal value, not a separator.
+
+- Within 249 matching documents, the rows and count are the same as on `/search`.
+- Over 249, the documents index cannot scope the filter. Each passage is checked against its parent document, so a page can be shorter than `pageSize`, and `x-total-count` is an upper bound.
+
+The over-cap check logs a warning that starts `[passages] facet filter checked on parent documents: the documents index could not scope it`.
 
 ## Chunk filters answer on the chunk's own copy
 

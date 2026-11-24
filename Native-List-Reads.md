@@ -87,7 +87,7 @@ A filter the documents index has no column for is a 400, `cannot match text in <
 
 ### Lists with `q=`
 
-On `/projects`, `/updates` and `/notifications`, a list with `q` reads at most 250 ranked ids from the index and pages them in memory, so its total is capped at 250. Filters with an index column also narrow the index request. Every filter, range, contains and presence clause is then applied again in the Cosmos re-read of those ids, with the dials.
+On `/projects`, `/updates` and `/notifications`, a list with `q` reads at most 250 ranked ids from the index and pages them in memory, so its total is capped at 250. With no `sort`, rows are ranked by relevance and ties are ordered by `id`, the same order as `/search`. Filters with an index column also narrow the index request. Every filter, range, contains and presence clause is then applied again in the Cosmos re-read of those ids, with the dials.
 
 A list without `q` is read from Cosmos alone. `/documents` is described above.
 
@@ -105,6 +105,27 @@ Shorter keywords and words the index analyzer drops match exactly only. Without 
 | a list kind that does not declare it, such as `/organizations` | 400 `unknown parameter: fuzzy` |
 
 Each kind names the options it takes in `searchOptions` of its list spec, read from `INDEX_MAPS.<kind>.options` in `src/search/native-index.js`.
+
+### Highlight and project names
+
+`highlight` and `projectNames` are search options like `fuzzy`. Each takes only `true`, and both change nothing without `q`.
+
+| Option | Kinds | Effect |
+|---|---|---|
+| `highlight=true` | `/projects`, `/documents` | Adds `highlighted` to each row. |
+| `projectNames=true` | `/documents`, and `/counts` with `kind=documents` | Adds the documents of projects whose `name`, `displayName`, `proponent` or `tags` match `q`. |
+
+| Request | Answer |
+|---|---|
+| `highlight=false`, or any other value | 400 `highlight takes only true` |
+| `projectNames=false`, or any other value | 400 `projectNames takes only true` |
+| either option given twice | 400 `parameter given more than once: <option>` |
+| `highlight` on `/counts` or `/project-records` | 400 `unknown parameter: highlight` |
+| `projectNames` on `/counts` with no `kind` | 400 `projects: unknown parameter: projectNames` |
+
+`highlighted` holds `{ name, description }` on a project and `{ displayName, description }` on a document. The text is HTML-escaped and each matched word is wrapped in `<mark>`. A field with no match comes back whole. A project's `name` falls back to the `displayName` marks. A part whose field is withheld from the caller is dropped.
+
+The project-name documents come after the direct matches and stay within the caller's project scope. A document whose searched field the caller cannot see is left out of both sets. `x-total-count` and the `/counts` value include both.
 
 ## Cross-partition reads
 
@@ -168,7 +189,7 @@ Default order `notificationReceivedDate desc`. Sort keys: `notificationReceivedD
 
 `GET /counts?kind=` answers `{ <kind>: <count> }` through each kind's own list spec, filters and access rules. Kinds are `projects`, `documents`, `updates` and `notifications`. With no `kind`, only `projects` and `documents` are counted, and a filter must fit both.
 
-`updates` and `notifications` are counted only when named. Paging and sort parameters are refused with 400.
+`updates` and `notifications` are counted only when named. Paging, sort and `highlight` parameters are refused with 400.
 
 The server reuses an answer for up to 45 seconds. The key is the requested kinds in the order given, every other query parameter sorted by name with its raw value, and the caller's access fingerprint. Two callers with different access never share an answer.
 

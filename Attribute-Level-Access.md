@@ -113,7 +113,7 @@ To add a project field to the index, PUT the index, PUT the data source, deploy,
 
 `List` and `Organization` rows share the `lists` catalog because `catalogFor` keys on the container. Split the container before adding a field the two kinds need at different levels.
 
-`src/vis/redact.js` does the redaction: `redactForAccess(entity, doc, access)` for one record and `redactAllForAccess(entity, docs, access)` for a list. Both call `catalogFor(entity)` first, so an unknown entity throws instead of returning an unfiltered record. On writes, `refusedWriteKeys(entity, changes, access, existing)` rejects body keys the caller cannot see, plus `vis` itself at every level.
+`src/vis/redact.js` does the redaction: `redactForAccess(entity, doc, access)` for one record and `redactAllForAccess(entity, docs, access)` for a list. Both call `catalogFor(entity)` first, so an unknown entity throws instead of returning an unfiltered record. On writes, `refusedWriteKeys(entity, changes, access, existing)` rejects body keys the caller cannot see, plus `vis` and `highlighted` (the search markup a list read adds) at every level.
 
 ### Fields of the Eagle user, group and inspection entities
 
