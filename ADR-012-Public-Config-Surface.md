@@ -56,7 +56,7 @@ caller is the public internet.
 both endpoints are unauthenticated by design, so there is no visibility predicate to compose and no
 `read[]` to check.
 
-The controller's key allowlist (`PUBLIC_KEYS`) gates the payload: a key reaches an anonymous caller
+The `PUBLIC_KEYS` allowlist in `src/domain/public-config.js` gates the payload: a key reaches an anonymous caller
 only once it is on that list, not merely once it is in the document. A shape check can also drop an
 allowlisted key (`EXTENDED_PROJECT_PAGES`), on the push, the seeder and the GET alike.
 

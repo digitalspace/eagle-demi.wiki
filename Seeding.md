@@ -56,7 +56,7 @@ npm run db:seed-public-config -- --live --force   # overwrite an existing docume
 ```
 
 It reads eagle-api's live `GET /api/config` (the URL defaults per `ENVIRONMENT`, overridable with
-`EAGLE_CONFIG_URL`), keeps only the keys `PUBLIC_KEYS` allowlists (`src/controllers/config.js`), and
+`EAGLE_CONFIG_URL`), keeps only the keys that `pickPublicKeys` passes, the `PUBLIC_KEYS` allowlist in `src/domain/public-config.js`, and
 upserts them as the `public` item. Reading the live answer, not a hand-kept key list, keeps parity with
 eagle-api. A malformed `EXTENDED_PROJECT_PAGES` is dropped with a warning.
 
