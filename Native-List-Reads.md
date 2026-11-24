@@ -91,6 +91,21 @@ On `/projects`, `/updates` and `/notifications`, a list with `q` reads at most 2
 
 A list without `q` is read from Cosmos alone. `/documents` is described above.
 
+### Fuzzy matching
+
+`/projects`, `/documents`, `/updates` and `/notifications` take `fuzzy=true`. With `q`, each keyword of 4 or more letters also matches words one edit away. Those matches rank at half the weight of the exact word, so they never outrank it.
+
+Shorter keywords and words the index analyzer drops match exactly only. Without `q`, `fuzzy` changes nothing. `/project-records` takes it too and sends it to both of its searches, projects and project notifications.
+
+| Request | Answer |
+|---|---|
+| `fuzzy=true` | accepted |
+| `fuzzy=false`, or any other value | 400 `fuzzy takes only true` |
+| `fuzzy` given twice | 400 `parameter given more than once: fuzzy` |
+| a list kind that does not declare it, such as `/organizations` | 400 `unknown parameter: fuzzy` |
+
+Each kind names the options it takes in `searchOptions` of its list spec, read from `INDEX_MAPS.<kind>.options` in `src/search/native-index.js`.
+
 ## Cross-partition reads
 
 On `@azure/cosmos` 4.10.0 the pipelined cross-partition path never sets `x-ms-continuation`. Three reads work around it.
@@ -147,7 +162,7 @@ A row raised by a project notification carries `notificationName`. It holds the 
 
 Default order `notificationReceivedDate desc`. Sort keys: `notificationReceivedDate`, `name`, `type`, `region`, `decision`, `proponent`, `subType`.
 
-`type`, `region` and `decision` are repeatable. `pcp` takes one value, and `none` is a real value. A notification has no project axis, so role ACL alone decides which rows a caller sees.
+`type`, `region`, `decision` and `pcp` are repeatable, at most 100 values each, and match any of them. `pcp` matches the stored text, and `none` is a real value. A notification has no project axis, so role ACL alone decides which rows a caller sees.
 
 ## Native GET /counts
 
@@ -156,6 +171,8 @@ Default order `notificationReceivedDate desc`. Sort keys: `notificationReceivedD
 `updates` and `notifications` are counted only when named. Paging and sort parameters are refused with 400.
 
 The server reuses an answer for up to 45 seconds. The key is the requested kinds in the order given, every other query parameter sorted by name with its raw value, and the caller's access fingerprint. Two callers with different access never share an answer.
+
+`fuzzy=true` is accepted for every kind and reaches that kind's index search as on its list. A refusal names the kind, for example `projects: fuzzy takes only true`. A fuzzy count never reuses a count made without it, because the key holds every parameter.
 
 A request refused with 400 is never stored. A failed read removes its entry, so the next call reads again. Requests that arrive while a read is in flight share that one read.
 
