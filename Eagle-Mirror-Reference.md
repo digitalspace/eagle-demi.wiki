@@ -124,8 +124,8 @@ under a project that is not, with the options to run the cascade again for each 
 `scripts/demi-devbox.sh run --env <env> -- node src/scripts/find-public-under-closed.js`; the devbox checkout
 must already hold the script, because `run` does not pull. It exits 0 when clean, 1 on rows, 2 on an error.
 
-Every RecentActivity read in `src/controllers/search.js` also drops, at query time, any Update whose
-parent project the caller cannot read (`unreadableProjects`), so older
+Every RecentActivity read in `src/controllers/search/datasets.js` also drops, at query time, any Update whose
+parent project or notification the caller cannot read (`hiddenParentIds` in `src/repositories/updates.js`), so older
 rows need no repush. Known gap: the `count` field on a filtered list, and the count behind the
 `activities` keyword index, are not re-filtered, so they can include a hidden row.
 

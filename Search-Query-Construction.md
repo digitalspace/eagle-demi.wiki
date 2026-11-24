@@ -1,6 +1,6 @@
 # Search query construction
 
-A search request becomes a Lucene query, an OData filter and a page of results in `src/controllers/search.js`, `src/search/ai-search.js` and `src/search/eagle-query.js`. This page records the decisions those files point at.
+A search request becomes a Lucene query, an OData filter and a page of results in `src/controllers/search.js` (helpers in `src/controllers/search/`), `src/search/ai-search.js` and `src/search/eagle-query.js`. This page records the decisions those files point at.
 
 Related pages: [[Search-Index-Reference]] (schema), [[Search-Measurements]] (evidence and semantic reranking), [[Native-List-Reads]] (native list endpoints), [[Deep-Search-Queries]] (keyword search inside documents).
 
@@ -33,7 +33,7 @@ A project row can carry its own dial (`vis`) that hides one field below a level 
 
 `buildFilter` and `buildOrderBy` return the index columns each clause reads as `fields`. A filtered list with no keyword and no `sortBy` sorts on the default `name asc`, so it reads `name`.
 
-`dialExclusion(access, indexFields, searchedColumns)` in `src/search/project-dials.js` maps those columns to stored fields through `storedFieldsOf` and returns a `not search.in(id, ...)` clause, or null. `withoutDialHidden` in `src/controllers/search.js` adds it to the filter with `and`.
+`dialExclusion(access, indexFields, searchedColumns)` in `src/search/project-dials.js` maps those columns to stored fields through `storedFieldsOf` and returns a `not search.in(id, ...)` clause, or null. `withoutDialHidden` in `src/controllers/search/project-fields.js` adds it to the filter with `and`.
 
 `listDialHiddenIds(access, storedFields)` in `src/repositories/projects.js` reads the hidden ids from Cosmos, at most `DIAL_HIDDEN_MAX_IDS` (500). Over the cap, or when Cosmos cuts the read short, it throws `DIAL_HIDDEN_OVER_CAP`, because a partial list would let the rest through. The read runs only when the request has columns to check, and a caller at or above the dial level has no hidden ids.
 

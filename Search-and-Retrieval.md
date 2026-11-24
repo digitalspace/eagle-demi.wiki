@@ -16,7 +16,7 @@ The summarizer is the fifth step and the only one that touches a model. Steps 1â
 | 2 | BM25 + the OData ACL filter | `ai-search.runSearch`, `access-odata.filterFor` | no |
 | 3 | top N chunk ids, ranked by BM25 score | `ai-search.searchChunks` | no |
 | 4 | fetch those chunks' text from Cosmos | `repositories/chunks.getById` | no |
-| 5 | LLM composes a short answer with `[n]` citations | `controllers/search.summarize` | **yes** |
+| 5 | LLM composes a short answer with `[n]` citations | `summarize` in `src/controllers/search/summary.js` | **yes** |
 
 Step 4 point-reads from Cosmos as the second ACL gate. `content` is retrievable, so the `select` list in `searchChunks` keeps chunk text out of responses.
 
