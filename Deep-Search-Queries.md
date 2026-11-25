@@ -46,20 +46,29 @@ All three are resolved through the documents index: ask which documents match, t
 
 A document-scoped credential compares `documentId` on chunks and `id` on documents. Reusing the chunk clause is a 400 naming a field the documents index lacks, which the route answers as a 502.
 
-The id list is capped at 249, one service request's worth. Over the cap the key stays in `dropped` rather than applying to an arbitrary prefix.
+The id list is capped at 249, one service request's worth. Over the cap the facet is checked on each row's parent document, not applied to an arbitrary prefix of the matching documents. A document-only key has no parent column, so over the cap it stays in `meta[0].dropped.filter`.
 
-Project-scoped, which is how eagle-public sends these, the set is a handful of documents and the filter applies. Corpus-wide, a date range does not.
+Project-scoped, which is how eagle-public sends these, the set is a handful of documents and the filter applies in full. Corpus-wide, a date range does not.
 
-So during a deploy or a backfill window a facet degrades to a capped but applied filter, not to no filter. A key neither index can express, `documentAuthor` for one, is dropped and named in `meta.dropped.filter`.
+The parent check reads the same on both routes, the envelope `GET /search?dataset=DocumentChunk` and native passages.
+
+- The check covers `and[type]`, `and[milestone]`, `and[projectPhase]` and `and[documentAuthorType]`, or the native `typeId`, `milestoneId`, `projectPhaseId` and `documentAuthorTypeId`.
+- A row stays only when its parent document, as the caller may read it, holds an asked value of each checked column.
+- A scope with unstamped chunks adds `<column> in <values> or <column> eq null` to the chunk query. The index filters stamped chunks, and only unstamped ones need the check.
+- When the index cannot say whether the column exists or holds a value, the query carries no such clause and the check covers every match.
+- A page can hold fewer rows than asked, and the total is an upper bound.
+- `meta[0].dropped.filter` names only keys that neither index nor the parent check can answer. An empty facet value is no filter, and it is not named.
+
+The envelope keeps `meta[0].degraded.reasons` (next section). Passages carries no `meta`, so it logs the warning in the first section and reports the bound in `x-total-count`.
 
 ## Deep Search can be degraded three ways
 
 `meta[0].degraded` on `dataset=DocumentChunk` carries `missing` and up to three `reasons`, in any combination.
 
 - `missing: [field]`: the live index could not answer a column the app selected, so the search layer dropped it and retried once. The page is narrower than asked for.
-- `reasons: ['chunk-parent-fields-unstamped']`: the facet filter was withheld, not applied. This request's scope is mid-backfill, and the documents-index recovery was over the 249-document cap, so the page is short. When the recovery lands under the cap, the documents index answers the filter in full and nothing is marked, which covers most requests because eagle-public sends them project-scoped.
-- `reasons: ['chunk-parent-fields-unknown']`: the same withheld filter, for a question nobody could answer. A live-index probe that could not run, or a stale-chunk count the service could not give, withholds the facet as a positive count does. It clears when the service answers again, while the unstamped mark clears when the backfill finishes.
-- `reasons: ['chunk-parent-fields-missing']`: the same withheld filter, because the live chunks index does not carry the column. This is a deploy before someone applies `azure/search/indexes/chunks.json`, and an operator clears it by applying that definition. Without the reason, the wire shape is a key in `dropped.filter` with nothing beside it, like an ordinary over-cap drop.
+- `reasons: ['chunk-parent-fields-unstamped']`: the facet filter was checked on each row's parent document, not by the index. This request's scope is mid-backfill, and the documents-index recovery was over the 249-document cap, so the page is short. When the recovery lands under the cap, the documents index answers the filter in full and nothing is marked, which covers most requests because eagle-public sends them project-scoped.
+- `reasons: ['chunk-parent-fields-unknown']`: the same parent check, for a question nobody could answer. A live-index probe that could not run, or a stale-chunk count the service could not give, keeps the facet off the chunk query as a positive count does. It clears when the service answers again, while the unstamped mark clears when the backfill finishes.
+- `reasons: ['chunk-parent-fields-missing']`: the same parent check, because the live chunks index does not carry the column. This is a deploy before someone applies `azure/search/indexes/chunks.json`, and an operator clears it by applying that definition.
 
 All three reasons are raised only when the documents-index recovery was over the cap, since only then is the page short. They can appear together, for example a probe that died while the count that did answer came back positive.
 
