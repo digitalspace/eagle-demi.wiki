@@ -118,6 +118,7 @@ api-version split. The operational traps:
 - **Azure drops an app setting whose value is empty.** Every queue name (`BULK_DOWNLOADS_QUEUE`, `CHUNK_RESTAMP_QUEUE`, `SEARCH_DEFINITIONS_QUEUE`, `SYNC_OUT_QUEUE`) treats unset as the feature off, never as a fallback queue.
 - **A container 404 on the user, group and inspection containers means not provisioned.** The project cascade and the reconcile skip it with one warning.
 - **The per-batch audit "flushed" line logs at debug**: at info it measured up to 50 MB a day, about 10% of the non-prod `dailyQuotaGb`. `LOG_LEVEL=debug` proves delivery.
+- **The `[demi-api] Authenticated ...` lines for APIM, registry key and bearer callers log at debug**: the request line already carries `principal`, `keyId` and `client`. The break-glass `ADMIN_API_KEY` line stays at info.
 - **`/health/search-schema` is anonymous**, so deploy jobs can probe before they hold a token. APIM Consumption has no per-caller rate limit there, so the controller caps list lengths and probes per request.
 - **`ACCESS_GATE_PASSWORD` is compared only in `controllers/gate.js`**, and the browser learns only the `ACCESS_GATE` boolean in the public config document. Prod runs it empty: no gate, and `POST /gate` answers 404.
 - **`/name` is indexed on the NoSQL API** precisely so `ORDER BY` works, so sorting belongs in the

@@ -138,7 +138,7 @@ through Front Door. The check is in `dispatch` in `src/http/router.js`, after th
 | `EDGE_GATE` | Behaviour | Set on |
 |---|---|---|
 | empty | Off | Prod |
-| `log` | Serves the request and writes one warn line | Test |
+| `log` | Serves the request and records why it skipped Front Door | Test |
 | `enforce` | Answers 403 | |
 
 A request passes when it came through the APIM gateway and also carries one of the Front Door edge
@@ -146,16 +146,23 @@ secret, a non-empty `X-APIM-Subscription` (eagle-api's keyed `/machine` push) or
 header. Paths under `/health` always pass, and Function admin endpoints and timers do not go through
 `dispatch`. The gateway and edge secrets are in [[API-Gateway]].
 
-In `log` and `enforce` mode a refused request writes `[demi-api] edge gate: request did not come
-through Front Door` with `evt: 'edge-gate'`, `path` and `reason`. `reason` is `no-gateway` (the request
-skipped APIM) or `no-edge` (it came through APIM with no edge secret, subscription or key). APIM
-Consumption keeps no gateway logs, so this line is the only count of direct traffic. Run this on
-`demi-logs-<env>`; every row should be a known caller:
+Every request line (`evt: 'request'`) in `log` or `enforce` mode carries `edgeGate` when the request
+skipped Front Door. Its value is `no-gateway` (the request skipped APIM), `no-edge` (it came through
+APIM with no edge secret, subscription or key) or `bad-key` (an `X-Api-Key` that is not valid). The
+line already names the caller in `principal`, `keyId` and `client`.
+
+In `log` mode only, the API also writes the warn `[demi-api] edge gate: request did not come through
+Front Door` (`evt: 'edge-gate'`, `path`, `reason`), and only when it did not verify the caller: an
+anonymous or refused request, or a route with no auth guard. A keyed or token caller that skips Front
+Door gets no warn, only the `edgeGate` property. `enforce` answers 403 and writes no warn.
+
+APIM Consumption keeps no gateway logs, so the request lines are the only count of direct traffic.
+Run this on `demi-logs-<env>`; every row should be a known caller:
 
 ```kusto
 AppTraces
-| where Message has "edge gate: request did not come through Front Door"
-| summarize count() by tostring(Properties.path), tostring(Properties.reason)
+| where Properties.evt == "request" and isnotempty(Properties.edgeGate)
+| summarize count() by tostring(Properties.path), tostring(Properties.edgeGate), tostring(Properties.principal)
 ```
 
 ## Cost
