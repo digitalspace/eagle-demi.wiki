@@ -38,7 +38,7 @@ Between an app release and the index PUT the two disagree. A clause on a missing
 
 The second is a column the live index carries but this request's rows do not all hold a value for yet. The schema probe answers only whether the column exists. A chunk that `backfill-chunk-parent-fields.js` has not reached holds `null` in all four parent columns. `typeId eq '<id>'` over it is a non-match, and the 200 reads as "this project has no documents of that type".
 
-`liveChunkFacets` in `src/search/chunk-query.js` counts stale chunks under the caller's own ACL and project scope. It withholds all four facets together when the count is nonzero, because one facet answering zero poisons the whole conjunction. This is the common case during a backfill run.
+`liveChunkFacets` in `src/search/chunk-query.js` counts stale chunks under the caller's own ACL and project scope. It keeps all four facets off the chunk query together when the count is nonzero, because one facet answering zero poisons the whole conjunction. This is the common case during a backfill run.
 
 The third is a document-only key: `datePostedStart`, `datePostedEnd`, `isFeatured`, `legislation` or `documentSource`. A chunk carries no copy of those.
 
@@ -54,8 +54,8 @@ The parent check reads the same on both routes, the envelope `GET /search?datase
 
 - The check covers `and[type]`, `and[milestone]`, `and[projectPhase]` and `and[documentAuthorType]`, or the native `typeId`, `milestoneId`, `projectPhaseId` and `documentAuthorTypeId`.
 - A row stays only when its parent document, as the caller may read it, holds an asked value of each checked column.
-- A scope with unstamped chunks adds `<column> in <values> or <column> eq null` to the chunk query. The index filters stamped chunks, and only unstamped ones need the check.
-- When the index cannot say whether the column exists or holds a value, the query carries no such clause and the check covers every match.
+- When the scope holds unstamped chunks, the live index carries every checked column and the probes answered, the chunk query adds `<column> in <values> or <column> eq null`. The index filters stamped chunks, and only unstamped ones need the check.
+- When the live index lacks a checked column, or a probe or the stamp count could not answer, the chunk query has no such clause. The check then covers every match.
 - A page can hold fewer rows than asked, and the total is an upper bound.
 - `meta[0].dropped.filter` names only keys that neither index nor the parent check can answer. An empty facet value is no filter, and it is not named.
 
@@ -76,7 +76,7 @@ The mark covers the rows the caller asked for, not the corpus. The count behind 
 
 The index-wide count is only a free short-circuit: it is a superset of any scope, so zero there is zero everywhere, and `null` marks nothing. Counts are cached per access-and-project scope for ten minutes, like the schema answer, in a map bounded at 32 scopes. A count of "cannot say" (the service failed, or the index has no stamp column) is held for 30 seconds.
 
-Unknown is not zero in either direction. A per-scope count of `null` withholds the facet as a positive count does, but only a measured positive count raises `chunk-parent-fields-unstamped`. An unanswered count is not evidence the backfill is behind, so it reports `chunk-parent-fields-unknown`.
+Unknown is not zero in either direction. A per-scope count of `null` keeps the facet off the chunk query as a positive count does, but only a measured positive count raises `chunk-parent-fields-unstamped`. An unanswered count is not evidence the backfill is behind, so it reports `chunk-parent-fields-unknown`.
 
 The reason carries no count. The route answers anonymous callers, and a backfill statistic is not something a caller can act on.
 

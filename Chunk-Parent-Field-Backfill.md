@@ -125,8 +125,8 @@ npm run db:backfill-chunk-parent-fields -- --live --project <projectId>
 
 ## What callers see during the rollout
 
-- Before step 1, the API reads the live index, finds no `typeId` to filter on and names the key in `meta[0].dropped.filter`. It never emits a clause the service would answer with a 400.
-- From step 1 to the end of step 3, the filter is emitted and matches only the chunks stamped so far. The response carries `meta[0].degraded.reasons: ['chunk-parent-fields-unstamped']`, so a UI can say "filter partially applied".
+- Before step 1, the API reads the live index and finds no `typeId` to filter on. It sends no clause the service would answer with a 400, and checks the facet on parent documents ([[Deep-Search-Queries]]). The key is not in `meta[0].dropped.filter`, and `degraded.reasons` carries `chunk-parent-fields-missing` when the documents index could not scope the filter.
+- From step 1 to the end of step 3, the scope holds unstamped chunks, so the chunks index cannot answer the facet alone. When the documents index can scope the filter, it answers in full. Otherwise the facet is checked on parent documents and the response carries `meta[0].degraded.reasons: ['chunk-parent-fields-unstamped']`, so a UI can say the page may be short.
 - That count uses the caller's own ACL clause and the request's project scope. Backfilling project by project marks only the projects still behind.
 - The completeness count reads `parentFieldsVersion` (below the constant or absent), not null List refs, because a fully stamped document can hold four null refs.
 - Both signals clear on their own. The live-schema answer is cached for ten minutes, so nothing needs a restart after the index PUT.
