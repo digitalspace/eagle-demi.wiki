@@ -45,6 +45,7 @@ Three developer briefs are the requirements source and stay frozen: [[Developer-
 | [[CI-Admin-Frontend-Workflows]] | eagle-demi-admin PR checks and test and production deploys |
 | [[Release-Process]] | How a version is cut, tagged, deployed to production and rolled back |
 | [[Frontend]] | React shell: screens, routes, backend calls, sign-in gate, styling |
+| [[Workplans-Screen]] | Workplans views and Record page: controls, marks, popup links, data route |
 | [[Architecture]] | Containers, the merge model, authorization, deletion semantics, storage |
 | [[Seeding]] | Filling the Cosmos containers from Track and Eagle, and the gates that stop a bad seed |
 | [[Sources-and-Status]] | Every data source and served surface, each in one state |

@@ -38,7 +38,7 @@ Screen definitions and routes come from `frontend/src/routes.tsx` and `frontend/
 | AI Search Summary | `/summary` | Discover | `GET /api/search/summary` |
 | AI Project Summary | `/projects` (picker), `/projects/:id` | Discover | project record `GET /api/projects/:id`, document counts `GET /api/search`, stored summary `GET /api/projects/:id/summary` ([[ADR-013-Stored-Project-Summaries]]) |
 | Project details | `/project-details` (picker), `/project-details/:id` | Discover | project record `GET /api/projects/:id`; NRPTI's public API, read from the browser; `GET /api/projects/:id/sheet-works` and `GET /api/sheet-works/summary`, staff only, dev and test only ([Project details screen](#project-details-screen)) |
-| Workplans | `/workplans` | Discover | `GET /api/workplans`, staff only, dev and test only ([Workplans screen](#workplans-screen)) |
+| Workplans | `/workplans`, `/workplans/:projectId` | Discover | `GET /api/workplans`, staff only, dev and test only ([[Workplans-Screen]]) |
 | eagle-notify | `/notify` | Operate | eagle-notify API; only wired when `NOTIFY_API_LOCATION` is set |
 | Short URLs | `/links` | Operate | `/api/links`, grouped into My links and Shared links by `personal` ([[Short-Links]]) |
 | Access model | `/rbac` | Reference | `POST /api/access/simulate`; the screen holds no rules of its own ([[Access-Checks-and-Credentials]]) |
@@ -59,123 +59,7 @@ Code: `frontend/src/screens/ProjectDetails.tsx`, `frontend/src/screens/NrptiPane
 
 ## Workplans screen
 
-Sidebar entry "Workplans", after Project details. The screen shows every live work of the projects the caller may read, read only. The 2018 Act works come from Track. The 1996 and 2002 Act works come from the business spreadsheets loaded into DEMI.
-
-A segmented control switches between four views, kept in the URL as `?view=timeline`, `list`, `pipeline` or `lookahead`. The default is the Timeline, and an unknown value falls back to it.
-
-- **Timeline:** one collapsible panel per Act, each holding groups of lanes. A lane is one work, with its phases as bars and its dated events as markers. A closed lane's text says how the work ended. See "Timeline controls".
-- **List:** a table sorted by attention, with the current phase, days in phase, next milestone, a lifecycle strip and the estimated decision. See "List table".
-- **Pipeline:** five columns, Intake, Planning, Proponent time, Review and Decision. Each work is a card in the column of its current phase, and a work not yet started sits in Intake. The view never shows closed works.
-- **Lookahead:** the milestones due from today to the end of a window of 30 days, 90 days (the default) or 6 months. The view never shows closed works.
-
-### Timeline controls
-
-The toolbar holds Sort, which orders the works inside every group, and the legend. Sort is Start date or Attention, and starts on Start date. The legend lists a kind only while some lane draws it. Below the toolbar, an "Acts" strip with one link per panel, shown when there is more than one, opens that panel and moves focus to it.
-
-There is one panel per Act, 2018 first, then 2002 and 1996. Its head shows the Act, the years it covers, the number of works and how many are overdue. A panel with works starts open. While the shown works span two or more Acts, an Act with no shown work still gets an empty panel, closed. It says how many works in that Act the picked Work state hides, and offers "Show every work state" only when clearing the state would show a work in that Act. When the filters leave only one Act, only its panel shows.
-
-Each panel has its own Group by (Project, Work type or Region, starting on Project) and its own Zoom (Month, Quarter, Year, Fit all). The 2018 panel starts on Quarter, with today in view; the others start on Fit all. The Today button shows when the panel holds a work that is not closed. At Fit all it switches the panel to Quarter, and at other zooms it scrolls to today.
-
-A group is a small timeline of its own, with its own date axis and scale, so a group's span is the dates of its works only. Its head shows the span, the number of works and how many are overdue. Quarter cells shaded by how many works are active sit in the head of an open group. A folded group shows one bar per work instead. The today line is drawn only in a group that holds a work that is not closed, and only that group's axis reaches today.
-
-A panel with more than 12 groups starts them folded, and a folded group draws no rows until it is opened.
-
-Under the lanes of a group, an overview strip counts the works active in each quarter. Its window marks the part in view: drag it to pan, or focus it and use the arrow keys, because it is also a slider. At Fit all, and when the whole axis fits the screen, the strip is not drawn.
-
-Lanes draw these markers over and under the phase bars:
-
-- The decision day, labelled "Decision expected" when only an anticipated date is known.
-- Extensions, interregnums and comment periods, as marks or bands over their days.
-- Section 13 orders.
-- Suspensions, from the suspension to the matching resumption. One with no resumption is drawn to the end of its phase, or to today while the work is open.
-- Act switches, as a tag "To 2002 Act, 30 Apr 2003" or "From 1996 Act". When both parts of the work are shown, the tag is a button that opens the panel and group of the same project in the other Act and moves focus to its lane. Otherwise the tag is plain text.
-
-A phase bound that is not a real date is drawn with a dashed edge that fades towards the unknown side, and the legend adds "Approximate dates". A missing start falls back to the latest day it can be, then to the end of the previous phase. A missing end falls back to the latest day it can be, then to the start of the next phase.
-
-### List table
-
-Four status tiles filter the table: Overdue in current phase, Next milestone ≤ 30 days, On track and Not started. Pressing a pressed tile clears it. Status unknown and Inactive works have no tile.
-
-The sub-line of a closed row says how the work ended: its outcome with the certificate kind (PAC or EAC), or the work's state when it has no outcome.
-
-The lifecycle strip packs the dated phases end to end, each sized by its days. An overdue phase is drawn out to the overrun and pushes later phases to the right. The column header reads "Lifecycle (start → end)".
-
-The footer shows the row count and a "Show N more" button. The "Columns" and "Export" buttons beside them are disabled.
-
-### Filters
-
-Every view has one filter row above its content. It holds the controls below, and the choices stay when you switch views.
-
-| Control | Views | Effect |
-|---|---|---|
-| Search works | all | Matches the work title, the project name and the work type name. |
-| Work state | Timeline, List; Pipeline without Closed | In progress, Inactive or Closed. The Timeline shows every state until one is picked; the List and the Pipeline start on In progress. A picked state stays when you switch views. Clear it to show every state. |
-| Act | all | 1996, 2002 or 2018. |
-| Work type | all | Offers the types of the works that Work state and the hidden switch let through. |
-| Status | Timeline | The open statuses: Overdue, Next ≤ 30 d, On track, Not started and Status unknown. |
-| Phase | List | The current phase name. |
-| Show replaced and hidden | all | Off, it leaves out works the public read would hide. |
-| + Filter | Timeline, List, Pipeline | A disabled button. |
-
-The Lookahead has no Work state filter, because it lists no closed or inactive works. Its filter row adds the Window toggle and a Milestone type filter (Phase start or Decision).
-
-Rows for 1996 and 2002 Act works have a "Details" button in the Timeline and the List. Most of these works are closed, so the List shows their rows and buttons only when Work state is Closed or cleared. The Timeline shows them by default once their group is open. Open 2002 rows with no end data read Status unknown and show in the List by default.
-
-The button opens a panel under the row with:
-
-- the certificate kind (Project Approval Certificate or Environmental Assessment Certificate), the complexity and the Act transition;
-- the project's region and proponent;
-- the work's dates, outcome, phases with suspensions, milestones and comment periods.
-
-The panel reads `GET /api/projects/:id/sheet-works` (see "Business sheet works" above). Track (2018 Act) rows have no Details button.
-
-### Pipeline columns
-
-A column shows 100 cards, then a "Show N more" button.
-
-Cards sort by most days over the planned end first, then by the share of the phase used, then by title. Inactive and status-unknown works have no measured share, so they sort after the measured works, by title.
-
-A work with no current phase uses its first open phase, and Review when it has none.
-
-The column of a phase comes from the first rule that matches:
-
-1. The phase name is in a fixed table. Examples: Initial Contact is Intake, Early Engagement is Planning, Application Development is Proponent time, Effects Assessment is Review, Referral is Decision.
-2. The name contains "proponent": Proponent time.
-3. The name ends with "decision": Decision.
-4. The name contains "intake" or starts with "pre-ea": Intake.
-5. The name contains "pre-", "planning" or "procedures": Planning.
-6. The phase `stage` is in a second table (for example Pre-Application is Planning, Application Review is Review, Referral is Decision).
-7. Otherwise Review.
-
-Many Track phases have no `stage`, so the name rules decide most of them. Both tables are in `frontend/src/workplans/derive.ts`.
-
-### Lookahead
-
-The milestones are the start of each open phase whose start falls in the window, and each work's decision date when it falls in the window. Closed and inactive works add no milestones.
-
-A decision shows once. The start row of the decision phase shows only when the decision date is outside the window.
-
-Agenda rows for phases read "Previous → Next", the phase that ends and the phase that starts. The first phase has no previous name. The Decisions panel labels each decision "<phase> due".
-
-A histogram of milestones per week sits above an agenda grouped by week. The bars have one colour, and the bar for the current week is solid. Weeks start on Monday, and the first holds today.
-
-Only weeks with milestones have a bar. Pressing a bar scrolls the agenda so that week starts at the top of the list and moves keyboard focus to the week's heading. The last weeks stay lower in the list when too few rows follow them, and on a narrow screen the page scrolls only when the heading would be off screen.
-
-Two side panels list the works overdue now, most days over first, and the decisions in the window. The overdue panel is not limited to the window.
-
-The browser works out each status on the day it loads (`frontend/src/workplans/derive.ts`), first match wins:
-
-1. Closed: the work was decided on or before today, is marked transitioned out, or has a Track work state of COMPLETED, CLOSED, WITHDRAWN or TERMINATED. A work flagged active can still be closed. A work flagged inactive is also closed unless rule 2 applies.
-2. Inactive: a Track work flagged inactive whose state is IN_PROGRESS or SUSPENDED.
-3. Status unknown: the current phase has no end date and the work has no decision date (sheet works only), or the current phase ends before it starts. Such a phase is never overdue.
-4. Overdue: the current phase ended before today.
-5. Not started: no phase has begun.
-6. Next ≤ 30 d: the next phase start, or the decision date, is within 30 days.
-7. On track: none of the above.
-
-The data comes from `GET /api/workplans`, a staff route registered only when `ENVIRONMENT` is `dev` or `test`. Each work carries its `milestones`, and each milestone a `kind` set by the API: `extension`, `interregnum`, `suspension`, `resumption`, `comment-period`, `decision`, `section-13`, `act-transition` or `other`. The Timeline draws its markers from them, so the browser never reads Track event type ids. Elsewhere the screen shows a note in place of the views: "Workplans are served on dev and test only." for a 404, and "Only staff can see the workplans." for a 403. Route shape and access: [[Sources-and-Status]], Surfaces table.
-
-Code: `frontend/src/screens/Workplans.tsx`, `frontend/src/workplans/`, `frontend/src/api/sheet-works.ts`.
+Sidebar entry "Workplans", after Project details. The Overview, List, Pipeline and Lookahead views and the per-project Record page are on [[Workplans-Screen]].
 
 ## Overview screen
 

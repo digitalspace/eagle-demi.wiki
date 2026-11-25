@@ -8,6 +8,7 @@
 - [Architecture](Architecture)
 - [Seeding](Seeding) — filling Cosmos from Track and Eagle
 - [Frontend](Frontend) — React shell: screens, routes, sign-in gate
+- [Workplans Screen](Workplans-Screen) — Overview, List, Pipeline, Lookahead and Record views of every work
 - [Sources and Status](Sources-and-Status) — every source, one state
 - [Search & Retrieval](Search-and-Retrieval) — overview
 - [Search Index Reference](Search-Index-Reference)

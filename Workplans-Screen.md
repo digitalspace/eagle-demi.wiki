@@ -1,0 +1,203 @@
+# Workplans screen
+
+The Workplans screens show every shown work of the projects the caller may read, read only. The 2018 Act works come from Track. The 1996 and 2002 Act works come from the business spreadsheets loaded into DEMI.
+
+The rest of the React app is on [[Frontend]].
+
+## Routes and data
+
+| Route | Screen |
+|---|---|
+| `/workplans` | The four views below; the sidebar entry "Workplans" opens it. |
+| `/workplans/:projectId?act=<year>` | The Record page: one project under one Act. |
+
+Both routes read `GET /api/workplans` through one cached request. The route is staff only and registered only when `ENVIRONMENT` is `dev` or `test`. Route shape and access: [[Sources-and-Status]], Surfaces table.
+
+The screens show "Workplans are served on dev and test only." for a 404 and "Only staff can see the workplans." for a 403.
+
+Each work carries `milestones`, and each milestone a `kind` set by the API: `extension`, `interregnum`, `suspension`, `resumption`, `comment-period`, `decision`, `section-13`, `act-transition` or `other`. The screens read the `kind`, so the browser never reads Track event type ids.
+
+The API leaves out the Track copies that a sheet work replaces. A sheet work lists them in `replaces`, and the Record page tags that work "Also recorded in Track". A sheet work with no outcome of its own shows the outcome of its hidden Track copy, labelled "(from Track)", with the sheet's own dates.
+
+## Views
+
+A segmented control switches between four views, kept in the URL as `?view=timeline`, `list`, `pipeline` or `lookahead`. The default is the Timeline, and an unknown value falls back to it.
+
+- **Timeline:** the Overview, one section per Act. See "Overview".
+- **List:** a table sorted by attention, with the current phase, days in phase, next milestone, a lifecycle strip and the estimated decision. See "List table".
+- **Pipeline:** five columns, Intake, Planning, Proponent time, Review and Decision. Each work is a card in the column of its current phase, and a work not yet started sits in Intake. The view never shows closed works.
+- **Lookahead:** the milestones due from today to the end of a window of 30 days, 90 days (the default) or 6 months. The view never shows closed works.
+
+## Overview
+
+The Overview lists every project under each Act it has works in. It has one section per Act, in the order 2018, 2002, 1996, and one row per project in a section. The Overview has its own controls, so the shared filter row is not drawn on it.
+
+### Controls
+
+| Control | Effect | URL param |
+|---|---|---|
+| Search | Matches the project name or ID. | `q` |
+| Sort by | First date (default), Name, Current phase, Days over time limit, Next decision date, Decision date or Longest assessment. | `sort` |
+| Work type | Toggle buttons: Assessments, Amendments, Extensions, Substantial starts, Other. A pressed button shows that type. | `types` lists the types switched off |
+| State | All (default), In progress or Finished, each with a row count. | `state` |
+| Phase | The phase of the work in progress that a row names; Any by default. | `phase` |
+| Over a time limit | A checkbox that keeps rows with a phase past a time limit set in law. | `over=1` |
+
+A default value drops its param, so a plain Overview has a plain URL. Back from a record restores the controls and focuses the row that was open.
+
+A "Jump to" line holds one link per Act. The Time scale control sets the zoom to Whole range (default), 10, 5, 2 or 1 years.
+
+It also has Zoom out, Zoom in and Today buttons and a "Go to year" select. The zoom is the URL param `zoom`.
+
+From the whole range, a zoom opens each Act on today when it has work in progress, otherwise on its latest dates. Between zoom levels the Act keeps its centre date. Today is off at the whole range.
+
+### Act sections
+
+Each Act head sticks to the top while its rows scroll. It holds the Act name, which is a button that folds the section, the date axis and the scroll window.
+
+The scroll window is a strip of the whole axis with a box over the part in view. Drag the box or press the strip to scroll. It is also a slider: the arrow keys, Page Up, Page Down, Home and End scroll it, and its value text reads "Showing Jan 2010 to Dec 2014".
+
+An Act with no row left after the filters says so under its head. The rows box is a focusable region: the arrow keys scroll it sideways.
+
+### Rows
+
+A click on a row opens its Record page, except on a link or a mark. The name column holds these lines:
+
+1. The project name, a link to the Record page, and "ID" with the project number.
+2. The work type in bold, then where the work in progress is ("Day 12 of Application Review") or the last decision.
+3. The Acts line, "Acts: 2002, 2018", only when the project has works under two or more Acts. The other Acts are links that jump to that project's row, clearing any filter that hides it.
+4. The tags line: "N days over limit" or "N days over plan", "Decision overdue" in red, and "Dates conflict" in yellow.
+
+The track holds the marks. A link such as "‹ 2002 Act" or "2018 Act ›" sits where the work continues in an earlier or later Act.
+
+### Bars and markers
+
+Bars are anything that takes time. Phase colours follow the process, and overlapping work drops to the next free line.
+
+A bar can be the current phase, a planned phase drawn fainter, the part past a time limit, or a suspension. A phase with no recorded start draws a hatch, and one with no recorded end draws an arrow.
+
+Markers are single dates. Decisions are circles: go, refused or terminated, withdrawn, other, planned or overdue.
+
+Other markers are time limit extensions, moves to another Act, one-day works, dates that conflict and phases with a missing date. Calendar lines show today and the day each Act took effect.
+
+Extra Time is a phase colour for 1996 and 2002 works that have a Start Extra date. It is not a Track phase: it runs from Start Extra to the next phase with no time limit. In the Pipeline it sits in Review.
+
+A round "Legend" button at the bottom right opens a panel with three columns: phase colours; bars and links to other Acts; markers and calendar lines.
+
+### Popups
+
+A mark opens a popup on hover or focus. The popup names the work, the mark type and its detail rows. Hover popups close 200 ms after the pointer leaves.
+
+Click, Enter or Space pins the popup. A pinned popup stays until Escape, a press outside it, or focus leaving it.
+
+Only the earliest mark of a row is a tab stop. Left Arrow, Right Arrow, Home and End move along the row's marks. Tab from a pinned mark goes into the popup link.
+
+### Popup links
+
+| Link | Marks | Opens |
+|---|---|---|
+| View workplan | Planned and overdue decisions | The Record page for that project and Act, in the same tab. |
+| Find phase documents | Phase bars, no recorded start or end | eagle-admin's document list, filtered to the phase's start and end dates, in a new tab. |
+| Find decision documents | Decided circles | The list, from the decision day to 30 days after it, in a new tab. |
+| Find extension documents | Time limit extensions | The list, from the extension day to 30 days after it, in a new tab. |
+
+The three "Find" links open a date-filtered list at `<EAGLE_ADMIN_URL>/p/<eagle id>/project-documents`, not one document, because Eagle documents carry no work or phase id. No link shows when the project has no Eagle project id, when the admin base URL is empty, or when the entry starts after today.
+
+`EAGLE_ADMIN_URL` is a key of `frontend/public/env.js`. It is '' on dev and prod, which have no eagle-admin app, and `https://test.projects.eao.gov.bc.ca/admin` on test. `scripts/point-env-js.sh` writes it ([[CI-Deploy-Workflows]]).
+
+## Record page
+
+The Record page shows one project's works under one Act. It reads `act` from the URL, and a project with no works shows "No works for project N".
+
+The header holds:
+
+- "Back to all works", which returns to the Overview with its controls;
+- a project picker that searches by name or number, and Previous and Next buttons that walk every project and Act pair, Act by Act, and wrap at both ends;
+- the project name, a one-line summary with a state tag, and a stepper of the Acts the project has works under.
+
+The Timeline block has the Overview's zoom buttons, a range line and the chart rows. The Assessment group holds the assessment. The After the certificate group holds amendments, extensions and substantial starts, or a "No later works" row that says why there are none.
+
+A later work with a Track record behind it carries the tag "Also recorded in Track". A "N changes" link on a row jumps to its part of the Time limit changes block. A key row lists the marks drawn, and "All marks" opens the full key.
+
+Three blocks follow the chart:
+
+- Time limit changes: one part per phase with extensions or suspensions, with day totals.
+- Events: filter buttons (All, Decisions, Comment periods, Milestones) and a symbol key above the entries, grouped by step. An entry lights its mark on the chart. A record with more than 15 entries starts on decisions and milestones only.
+- Notes on this record: warnings first, then information such as a date that conflicts.
+
+## List table
+
+Four status tiles filter the table: Overdue in current phase, Next milestone ≤ 30 days, On track and Not started. Pressing a pressed tile clears it. Status unknown and Inactive works have no tile.
+
+The sub-line of a closed row says how the work ended: its outcome with the certificate kind (PAC or EAC), or the work's state when it has no outcome.
+
+The lifecycle strip packs the dated phases end to end, each sized by its days. An overdue phase is drawn out to the overrun and pushes later phases to the right. The column header reads "Lifecycle (start → end)".
+
+The footer shows the row count and a "Show N more" button. The "Columns" and "Export" buttons beside them are disabled.
+
+## Filters
+
+The List, Pipeline and Lookahead share one filter row above their content. The choices stay when you switch views.
+
+| Control | Views | Effect |
+|---|---|---|
+| Search works | all | Matches the work title, the project name and the work type name. |
+| Work state | List; Pipeline without Closed | In progress, Inactive or Closed. Both views start on In progress. Clear it to show every state. |
+| Act | all | 1996, 2002 or 2018. |
+| Work type | all | Offers the types of the works that Work state lets through. |
+| Phase | List | The current phase name. |
+| + Filter | List, Pipeline | A disabled button. |
+
+The Lookahead has no Work state filter, because it lists no closed or inactive works. Its filter row adds the Window toggle and a Milestone type filter (Phase start or Decision).
+
+Rows for 1996 and 2002 Act works have a "Details" button in the List. Most of these works are closed, so the List shows their rows and buttons only when Work state is Closed or cleared. Open 2002 rows with no end data read Status unknown and show by default.
+
+The button opens a panel under the row with:
+
+- the certificate kind (Project Approval Certificate or Environmental Assessment Certificate), the complexity and the Act transition;
+- the project's region and proponent;
+- the work's dates, outcome, phases with suspensions, milestones and comment periods.
+
+The panel reads `GET /api/projects/:id/sheet-works` (see "Business sheet works" on [[Frontend]]). Track (2018 Act) rows have no Details button.
+
+## Pipeline columns
+
+A column shows 100 cards, then a "Show N more" button. Cards sort by most days over the planned end first, then by the share of the phase used, then by title. Inactive and status-unknown works have no measured share, so they sort after the measured works, by title.
+
+A work with no current phase uses its first open phase, and Review when it has none. The column of a phase comes from the first rule that matches:
+
+1. The phase name is in a fixed table. Examples: Initial Contact is Intake, Early Engagement is Planning, Application Development is Proponent time, Effects Assessment and Extra Time are Review, Referral is Decision.
+2. The name contains "proponent": Proponent time.
+3. The name ends with "decision": Decision.
+4. The name contains "intake" or starts with "pre-ea": Intake.
+5. The name contains "pre-", "planning" or "procedures": Planning.
+6. The phase `stage` is in a second table (for example Pre-Application is Planning, Application Review is Review, Referral is Decision).
+7. Otherwise Review.
+
+Many Track phases have no `stage`, so the name rules decide most of them. Both tables are in `frontend/src/workplans/derive.ts`.
+
+## Lookahead
+
+The milestones are the start of each open phase whose start falls in the window, and each work's decision date when it falls in the window. A decision shows once: the start row of the decision phase shows only when the decision date is outside the window.
+
+Agenda rows for phases read "Previous → Next", the phase that ends and the phase that starts. The first phase has no previous name. The Decisions panel labels each decision "<phase> due".
+
+A histogram of milestones per week sits above an agenda grouped by week. Weeks start on Monday, and the first holds today. Only weeks with milestones have a bar, and pressing a bar scrolls the agenda to that week and moves focus to its heading.
+
+Two side panels list the works overdue now, most days over first, and the decisions in the window. The overdue panel is not limited to the window.
+
+## Status rules
+
+The List, Pipeline and Lookahead work out each status in the browser on the day it loads (`frontend/src/workplans/derive.ts`), first match wins:
+
+1. Closed: the work was decided on or before today, is marked transitioned out, or has a Track work state of COMPLETED, CLOSED, WITHDRAWN or TERMINATED. A work flagged active can still be closed. A work flagged inactive is also closed unless rule 2 applies.
+2. Inactive: a Track work flagged inactive whose state is IN_PROGRESS or SUSPENDED.
+3. Status unknown: the current phase has no end date and the work has no decision date (sheet works only), or the current phase ends before it starts. Such a phase is never overdue.
+4. Overdue: the current phase ended before today.
+5. Not started: no phase has begun.
+6. Next ≤ 30 d: the next phase start, or the decision date, is within 30 days.
+7. On track: none of the above.
+
+## Code
+
+`frontend/src/screens/Workplans.tsx`, `frontend/src/screens/WorkplanRecord.tsx`, `frontend/src/workplans/`, `frontend/src/api/sheet-works.ts`, `frontend/src/config.ts`.

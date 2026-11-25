@@ -31,7 +31,7 @@ Nothing rolls back on staging, because staging is where a bad build is meant to 
 
 This workflow deploys `frontend/**` on Node 24, because `yarn --cwd frontend build` ships only `frontend/dist`.
 
-1. `scripts/point-env-js.sh test` rewrites `frontend/public/env.js` before the build: `ENVIRONMENT`, `KEYCLOAK_URL`, `NOTIFY_API_LOCATION`, `configEndpoint` (forced `true`) and `APPINSIGHTS_CONNECTION_STRING` (from `vars.APPINSIGHTS_CONNECTION_STRING_TEST`). It matches each line by key name, not committed value. A `grep` after each rewrite fails the job if the rewrite did not take. `prod` has no default Notify host and fails if `NOTIFY_API_LOCATION` is unset.
+1. `scripts/point-env-js.sh test` rewrites `frontend/public/env.js` before the build: `ENVIRONMENT`, `KEYCLOAK_URL`, `NOTIFY_API_LOCATION`, `EAGLE_ADMIN_URL` (the eagle-admin base for [[Workplans-Screen]] document links: the test URL on test, '' on dev and prod), `configEndpoint` (forced `true`) and `APPINSIGHTS_CONNECTION_STRING` (from `vars.APPINSIGHTS_CONNECTION_STRING_TEST`). It matches each line by key name, not committed value. A `grep` after each rewrite fails the job if the rewrite did not take. `prod` has no default Notify host and fails if `NOTIFY_API_LOCATION` is unset.
 2. `yarn --cwd frontend install --immutable`, then `azure/login@v3` as `demi-cicd-test`.
 3. `./scripts/deploy-azure.sh frontend <resource-group>`, with `FRONTEND_STORAGE_ACCOUNT` from a repository variable, because the account name carries a `uniqueString` suffix. It builds the bundle and uploads to `$web` in three passes so `Cache-Control` can be set per blob.
 
