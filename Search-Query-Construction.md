@@ -51,13 +51,17 @@ A project row can carry its own dial (`vis`) that hides one field below a level 
 
 Project and document cards use the same mechanism, not a browser-side regex, which marks words the index never hit and misses stemmed ones (`en.microsoft` matches `flooding` for `flood`). The client path remains only where no analyzer can be asked, such as the Cosmos project-list read. Markup is dropped where the frontend substitutes its own text, such as a rebuilt document title, because it would claim a match that did not happen.
 
-Fragments come from untrusted PDF text that the frontend renders as HTML. DEMI asks AI Search to wrap matches in U+0001 and U+0002, escapes the whole fragment, then swaps the sentinels for `<mark>` tags. A fragment cut can orphan a sentinel, so fragments are balanced individually before they join.
+Fragments come from untrusted PDF text that the frontend renders as HTML. DEMI asks AI Search to wrap matches in U+0001 and U+0002, escapes the whole fragment, then swaps the sentinels for `<mark>` tags.
+
+A fragment cut can drop the sentinel at either edge. Text before a leading closer is marked, and an opener marks to the next sentinel or the end, so a match at the first or last word is marked. Fragments are balanced one by one before they join.
+
+A word that `en.microsoft` drops, such as `mine`, matches only in a token copy ([[Search-Index-Reference]] "Similarity, analyzers and semantic configuration"). Project and document searches ask for highlights on the token copies too. When a field has no fragment of its own, the words marked in its `<field>Tokens` copy are marked in the field's own text, so no copy text reaches the response.
 
 ## Document search fans out through projects
 
 A Cosmos document row carries no `projectName` and an indexer reads one container, so the `documents` index cannot hold it. Dropping it would cost 77% of hits for "Ajax", 66% for "pipeline", 61% for "Coastal GasLink" and 27% for "Site C" (measured 2026-08-04).
 
-`searchDocuments` recovers it with a second leg through the `projects` index, capped at `MAX_PROJECT_FANOUT` (25) ids and run under the caller's own document ACL.
+`searchDocuments` recovers it with a second leg through the `projects` index. The leg reads every project id that matches on `LEG_TWO_SEARCH_FIELDS`, 250 per request in `id` order, up to `MAX_SKIP` (100000). It then lists the documents of those projects under the caller's own document ACL, so the total does not shrink when many projects match by name.
 
 The two legs must be disjoint, which makes stateless paging possible. Leg two carries `not search.ismatch(<leg one's own query>, …)`, so the union is leg one followed by leg two and `skip - direct.count` is exact.
 

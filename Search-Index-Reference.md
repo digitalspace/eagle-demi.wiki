@@ -39,10 +39,18 @@ All three indexes use BM25 similarity with Azure's default `k1` and `b`, and dec
 profile. Searchable text fields use the `en.microsoft` analyzer.
 
 `documents` and `projects` each add one custom analyzer, `filename`: a pattern tokenizer splitting
-on `[^A-Za-z0-9]+` plus a lowercase filter. On `documents` it analyzes `fileNameTokens`, a
-non-retrievable copy of `documentFileName`; on `projects` it analyzes `nameTokens`, a
-non-retrievable copy of `name`. These fields keep words like `mine` that `en.microsoft` drops at index and query time, so `keywords=mine` matches
-`2019-mine-plan.pdf` and "Red Mountain Mine".
+on `[^A-Za-z0-9]+` plus a lowercase filter. It analyzes the non-retrievable token copies below. These copies keep words like `mine` that `en.microsoft` drops at index and query time, so `keywords=mine` matches
+`2019-mine-plan.pdf`, "Red Mountain Mine" and a description that says "mine".
+
+| Index | Token copy | Copy of |
+|---|---|---|
+| `projects` | `nameTokens` | `name` |
+| `projects` | `descriptionTokens` | `description` |
+| `documents` | `fileNameTokens` | `documentFileName` |
+| `documents` | `displayNameTokens` | `displayName` |
+| `documents` | `descriptionTokens` | `description` |
+
+`projects` also holds `tagsTokens`, a copy of `tags` under the same analyzer. Highlights read the token copies too, so a word matched only in a copy is marked in the field's own text ([[Search-Query-Construction]] "Highlighting").
 
 Only `chunks` declares a semantic configuration, named `<index>-semantic` so a renamed index cannot point at one it lacks. `content` is `retrievable: true` because a semantic field must be searchable and retrievable.
 
@@ -52,8 +60,8 @@ Only `chunks` declares a semantic configuration, named `<index>-semantic` so a r
 
 | Index | Searchable fields | Notes |
 |---|---|---|
-| `projects` | `name`, `displayName`, `description`, `proponent`, `nameTokens`, `searchLabels`, `tags`, `tagsTokens` | `nameTokens`, `tagsTokens`, `searchLabels` and `tags` are `retrievable: false`; the two token fields use the `filename` analyzer. `searchLabels` joins the sector, status, region, type, phase and decision labels in the data source, so a label search needs no rebuild. `tags` holds former and alternate names set in DEMI |
-| `documents` | `displayName`, `documentFileName`, `description`, `fileNameTokens` | `fileNameTokens` is `retrievable: false` |
+| `projects` | `name`, `displayName`, `description`, `proponent`, `nameTokens`, `descriptionTokens`, `searchLabels`, `tags`, `tagsTokens` | `nameTokens`, `descriptionTokens`, `tagsTokens`, `searchLabels` and `tags` are `retrievable: false`; the three token fields use the `filename` analyzer. `searchLabels` joins the sector, status, region, type, phase and decision labels in the data source, so a label search needs no rebuild. `tags` holds former and alternate names set in DEMI |
+| `documents` | `displayName`, `documentFileName`, `description`, `fileNameTokens`, `displayNameTokens`, `descriptionTokens` | The three token fields are `retrievable: false` and use the `filename` analyzer |
 | `documents` sort key | `displayNameSort` | not searchable, `sortable: true`. Zero-padded copy of `displayName` (`src/helpers/natural-sort.js`); `sortBy=displayName` redirects to it (`SORT_KEYS`), because `$orderby` on a string is codepoint order and puts "Item 10" ahead of "Item 2" |
 | `chunks` | `content` | twelve fields in total; every field is `sortable: false` |
 

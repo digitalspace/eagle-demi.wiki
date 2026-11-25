@@ -123,7 +123,9 @@ Each kind names the options it takes in `searchOptions` of its list spec, read f
 | `highlight` on `/counts` or `/project-records` | 400 `unknown parameter: highlight` |
 | `projectNames` on `/counts` with no `kind` | 400 `projects: unknown parameter: projectNames` |
 
-`highlighted` holds `{ name, description }` on a project and `{ displayName, description }` on a document. The text is HTML-escaped and each matched word is wrapped in `<mark>`. A field with no match comes back whole. A project's `name` falls back to the `displayName` marks. A part whose field is withheld from the caller is dropped.
+`highlighted` holds `{ name, description }` on a project and `{ displayName, description }` on a document. The text is HTML-escaped and each matched word is wrapped in `<mark>`, including a stop word matched only in a token copy ([[Search-Query-Construction]] "Highlighting"). A field with no match comes back whole.
+
+A project's `name` falls back to the `displayName` marks. A part whose field is withheld from the caller is dropped.
 
 The project-name documents come after the direct matches and stay within the caller's project scope. A document whose searched field the caller cannot see is left out of both sets. `x-total-count` and the `/counts` value include both.
 
