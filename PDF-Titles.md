@@ -49,7 +49,7 @@ table says otherwise.
 | `over-cap` | The stored object is over 256 MiB. |
 | `shared-key` | Another row stores the same `s3Key`. |
 | `encrypted` | The PDF is encrypted. The reader reports `original-encrypted`. |
-| `signed` | The PDF has `/ByteRange` or an AcroForm with `/SigFlags`. |
+| `signed` | The PDF has `/ByteRange` or an AcroForm with `/SigFlags`. An `/AcroForm` reference to an object the file does not define counts as not signed. |
 | `unreadable` | pypdf cannot read the file. |
 | `check-qpdf-source-errors` | qpdf reports errors in the original. Warnings alone do not skip. |
 | `no-report` | Ten leases ended with no report from the worker. See the end of [Write sequence](#write-sequence). |
@@ -65,7 +65,7 @@ start `original-` (it could not read the original's structure) or `tail-` (the a
 the expected update).
 
 The work list (`GET /api/documents/pdf-title/pending`) leaves out documents that are not from Eagle,
-sealed, not public, not PDF, over the cap by `fileSize`, sharing an `s3Key`, leased, or under review.
+sealed, not public, not PDF, over the cap by `fileSize`, sharing an `s3Key`, leased, under review, or refused by the archive backup gate in the last 24 hours (see below).
 
 ## Write sequence
 
@@ -102,16 +102,24 @@ Record writes are guarded by the row's `_etag`, so two workers on one document l
 `POST /api/documents/pdf-title/sweep` settles expired leases the same way. The worker calls it
 before a live run.
 
-A lease can end with no word from the worker, for example when the process is killed for memory on a
-large PDF or the PDF runs out of time. The API counts these releases in `pdfTitle.releases`. A report
-with a skip or failure reason does not count, and a title clears the count.
+A lease can end without a title in three ways. Each has its own counter on `pdfTitle` and its own end state.
 
-On the tenth such release the row is recorded as a skip with reason `no-report` (`needs-review` for a
-restore), so the file is not offered again. The cap is 10 because large PDFs (98 to 238 MB in prod)
-can run out of time on many leases before they are titled.
+| How the lease ends | Counter | After 10 |
+|---|---|---|
+| No word from the worker, for example the process is killed for memory on a large PDF or the PDF runs out of time. | `releases` | The row is recorded as a skip with reason `no-report` (`needs-review` for a restore). |
+| The worker reports a failure: an error with no skip reason, such as an exception in the titler or a failed upload. | `workerFailures` | The row is set to `needs-review` with reason `worker-failure: <text>`. |
+| The worker reports a skip reason. | none | The skip is recorded at once. |
 
-The sweep response counts these skips in `outcomes.noReport` and in `outcomes.skipped`. The API's
-`[pdf-title] sweep` log line carries the same count.
+Below the cap a silent release or a failure releases the row, and the work list offers it again. A
+title or a restore clears both counters. They are separate, so a row can reach the cap on either.
+
+The cap for silent releases is 10 because large PDFs (98 to 238 MB in prod) can run out of time on
+many leases before they are titled. The cap for failures is `MAX_WORKER_FAILURES` (10) in
+`src/helpers/pdf-title.js`. A row in `needs-review` leaves the work list and keeps its backup.
+
+The sweep response counts `no-report` skips in `outcomes.noReport` and in `outcomes.skipped`. The
+API's `[pdf-title] sweep` log line carries the same count. A parked failure logs `[pdf-title] worker
+failed too often; needs review`.
 
 ### Archive backup gate
 
@@ -133,6 +141,19 @@ The API reads the archive account and container from the app settings `BACKUP_AC
 `BACKUP_CONTAINER` (`src/config.js`). Bicep sets them from the params `backupAccountName` (default
 empty) and `backupContainerName` (default `originals`) in `azure/main.bicep`. With the account unset,
 every lease is refused with `backup-unconfigured`.
+
+A refusal other than `md5-mismatch` is recorded on the row as `pdfTitle.refused`, and so is a lease
+refused with `no-object` (the stored object is missing). The work list leaves the row out for 24
+hours (`REFUSAL_BACKOFF_MS`) and then offers it again, so a worker does not lease the same row every
+run. A later lease that passes the gate clears the field. An operator who fixes the archive (see
+[[Document-Backup]]) needs no extra step: the row is leased again within a day. `no-backup` also
+answers when the archive read fails for any reason, so a brief read error holds a row back for 24
+hours. An `md5-mismatch` is not retried: the row is set to `needs-review` and a person decides.
+
+| Field | Meaning |
+|---|---|
+| `refused.reason` | The refusal reason: `backup-unconfigured`, `no-backup`, `size-mismatch`, `not-archive` or `no-object`. |
+| `refused.at` | ISO time of the refusal. The back-off runs from here. |
 
 ## Run the worker on test
 

@@ -210,7 +210,8 @@ Three ways, from least to most access.
    ```
 
 The title job runs check 3 itself, through `assertBackedUp`. It refuses a document with 409
-`no-backup` when the blob is missing or its size or checksum differs, or `BACKUP_ACCOUNT` is empty.
+`no-backup` when the blob is missing, or `BACKUP_ACCOUNT` is empty. A size mismatch gives
+`size-mismatch`, a checksum mismatch `md5-mismatch`, and a blob outside the Archive tier `not-archive`.
 
 ## Costs
 
@@ -223,9 +224,11 @@ Defender for Storage is off on each backup account, as `document-backup.bicep` s
 ## Known limits
 
 - Documents added after a backup have no backup blob, and the title job refuses them. Rerun `copy`
-  then `verify`.
-- If an object changes after its backup, the title job's check fails with `md5-mismatch`. The backup
-  blob cannot be overwritten.
+  then `verify`. The job lists a refused row again within 24 hours of the rerun, with no extra step
+  ([[PDF-Titles]]). A brief read failure on the archive account also answers `no-backup` and holds a
+  row back for 24 hours.
+- If an object changes after its backup, the title job's check fails with `md5-mismatch` and the
+  row is set to `needs-review`. The backup blob cannot be overwritten.
 - Blobs in `originals` and `manifests` cannot be deleted until retention ends, including the backup
   of a document that must be destroyed. The policy stays unlocked for that reason.
 - Every devbox infrastructure deploy drops a hand-attached writer identity.
