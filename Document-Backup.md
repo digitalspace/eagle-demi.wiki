@@ -153,8 +153,8 @@ value. Define `ACCT` as the account name and `WRITER_CLIENT_ID` as the writer id
    `manifests`.
 
    Exit 1 is expected once the title job has run. A titled document's object differs from its
-   original blob, so `verify` reports `size-mismatch` or `md5-mismatch` for its key, plus the keyless
-   `count` and `bytes` gaps.
+   original blob, so `verify` reports both `size-mismatch` and `md5-mismatch` for its key, plus the
+   keyless `count` and `bytes` gaps.
 
    Reconcile all the gaps against the titled set, the rows with `pdfTitle.status` `titled`
    ([[PDF-Titles]]). Every gap key must belong to a titled document. A key the titled set does not
