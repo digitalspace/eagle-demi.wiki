@@ -45,7 +45,7 @@ A chunk can therefore reach `MAX_CHUNK_SIZE + OVERLAP_SIZE`: the ceiling bounds 
 prepended overlap sits on top of it.
 
 Do not change these while ingest is running: chunk ids derive from the split, so a mid-run change
-orphans every chunk already written. Group any chunker change into a single re-ingest.
+gives every chunk already written a new id. A re-ingest removes the old ids from the search index, then from Cosmos. Index rows left by a re-ingest that ran before that step cannot be found this way, because the surplus is worked out from Cosmos ids. `npm run db:purge-index-only-chunks` removes them. Group any chunker change into a single re-ingest.
 
 ## Where extraction runs
 
