@@ -152,6 +152,14 @@ value. Define `ACCT` as the account name and `WRITER_CLIENT_ID` as the writer id
    means gaps, named in the log with the `runId`. Without `--live` nothing reaches
    `manifests`.
 
+   Exit 1 is expected once the title job has run. A titled document's object differs from its
+   original blob, so `verify` reports `size-mismatch` or `md5-mismatch` for its key, plus the keyless
+   `count` and `bytes` gaps.
+
+   Reconcile all the gaps against the titled set, the rows with `pdfTitle.status` `titled`
+   ([[PDF-Titles]]). Every gap key must belong to a titled document. A key the titled set does not
+   explain means stop and ask the owner.
+
 6. Start the restore drill if one is wanted ([[Document-Backup-Restore]]). It needs the writer
    identity, so start it before step 7. Reading its result needs it up to 15 hours later.
 
@@ -213,6 +221,37 @@ The title job runs check 3 itself, through `assertBackedUp`. It refuses a docume
 `no-backup` when the blob is missing, or `BACKUP_ACCOUNT` is empty. A size mismatch gives
 `size-mismatch`, a checksum mismatch `md5-mismatch`, and a blob outside the Archive tier `not-archive`.
 
+## Replace a stale backup blob
+
+A backup blob is stale when the bucket object still has its original bytes but the blob holds other
+bytes. To replace one, delete it, then run `copy` again.
+
+**Never delete a blob whose size equals the Cosmos `fileSize`.** That blob is the original. The
+bucket object is larger because a job changed it after the backup.
+
+1. Classify each gap key by three sizes: the bucket object (`bucket.jsonl`), the Cosmos `fileSize`
+   (`rows.jsonl`) and the blob (`az storage blob show`, as in check 3 above).
+
+   | Bucket size | Blob size | Meaning | Action |
+   |---|---|---|---|
+   | Differs from `fileSize` | Equals `fileSize` | The blob is the original; the object changed | Keep the blob |
+   | Equals `fileSize` | Differs | The blob is stale | Replace it |
+   | Any other mix, or no `fileSize` | Any | Cause unknown | Stop and ask |
+
+2. For a stale blob, check that its retention has ended. A blob under retention cannot be deleted.
+3. Save the blob's properties and metadata with `az storage blob show`. Soft delete keeps the blob
+   30 days, and the saved properties show what it held.
+4. Get the owner's approval to delete. The owner names the keys.
+5. Delete the blob as the writer identity (Run a backup, steps 1 and 2 grant it):
+
+   ```
+   az storage blob delete --auth-mode login --account-name <account> -c originals -n <s3Key>
+   ```
+
+6. Run `copy` with `--live`, then `verify` (Run a backup, steps 4 and 5). `copy` skips names that
+   have a blob, so only the deleted keys are copied.
+7. Turn the grant off (Run a backup, step 7).
+
 ## Costs
 
 Archive has a 180-day minimum storage charge. A year of the prod archive (68,168 objects, 204.6 GB,
@@ -227,8 +266,10 @@ Defender for Storage is off on each backup account, as `document-backup.bicep` s
   then `verify`. The job lists a refused row again within 24 hours of the rerun, with no extra step
   ([[PDF-Titles]]). A brief read failure on the archive account also answers `no-backup` and holds a
   row back for 24 hours.
-- If an object changes after its backup, the title job's check fails with `md5-mismatch` and the
-  row is set to `needs-review`. The backup blob cannot be overwritten.
+- If an object changes after its backup, the title job's check fails, and it tests size first. A
+  changed size gives `size-mismatch`, and the row is refused and offered again after 24 hours
+  ([[PDF-Titles]]). Only a same-size change gives `md5-mismatch`, which sets the row to
+  `needs-review`; the backup blob cannot be overwritten.
 - Blobs in `originals` and `manifests` cannot be deleted until retention ends, including the backup
   of a document that must be destroyed. The policy stays unlocked for that reason.
 - Every devbox infrastructure deploy drops a hand-attached writer identity.
