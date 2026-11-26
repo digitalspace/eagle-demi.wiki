@@ -105,8 +105,7 @@ either.
 ## Read audit, analytics and cost
 
 `GET /admin/audit`, `GET /admin/analytics` and `GET /admin/cost` on `demi-api` answer under a
-`sysadmin`, `staff` or `demi-admin` role, with no Azure portal access. The DEMI admin panel's
-Audit log, Site analytics and Azure spend screens call these.
+`sysadmin`, `staff` or `demi-admin` role, with no Azure portal access. No screen shows them: call them with curl.
 
 Each answers 503 while its app setting is empty. `/admin/cost` also answers 503 while Azure
 rate-limits the query and no cached figure exists, and it caches one hour per API instance. The

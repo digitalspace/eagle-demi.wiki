@@ -195,7 +195,7 @@ Ordered by dependency.
    Add an eval set (a reference project plus five of different ages, rubric scored), re-run on any
    prompt or model change.
 2. **Human review.** A `reviewed` flag and per-section hide on the record, an edit-and-approve
-   screen in `eagle-demi-admin`, and an unmatched report for the nation alias table. Nothing shows
+   screen in a staff app, and an unmatched report for the nation alias table. Nothing shows
    to the public until reviewed.
 3. **Refresh.** A backfill script over all projects, then a timer (`refreshProjectSummaries` on
    `%PROJECT_SUMMARY_SCHEDULE%`) for projects whose documents index high-water moved since

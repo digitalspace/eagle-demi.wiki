@@ -50,7 +50,6 @@
   - [Edge ban detector](Edge-Ban-Detector) — hourly timer, modes, kill switch, soak and promote
 - [CI Workflows](CI-Workflows) — every GitHub Actions workflow, trigger, identity, roles
   - [CI Deploy Workflows](CI-Deploy-Workflows) — eagle-demi staging and production deploys
-  - [CI Admin Frontend Workflows](CI-Admin-Frontend-Workflows) — eagle-demi-admin checks and deploys
 - [Release Process](Release-Process) — cutting, tagging, shipping and rolling back a version
 - [Runbook: Search Outage](https://github.com/digitalspace/eagle-demi/blob/main/docs/runbook-search-outage.md) — index/app schema drift, diagnose, fix, roll back
 - [Runbook: Re-seed Test from Prod](Runbook-Test-Reseed-from-Prod) — refill test DEMI for a demo, steps and rollback

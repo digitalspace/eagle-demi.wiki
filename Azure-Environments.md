@@ -35,8 +35,8 @@ eagle-dev-guides wiki.
 
 ### Prod estate
 
-`rg-demi-prod` in `c4b0a8-prod` holds the full DEMI backend. The React demo frontend and
-`eagle-demi-admin` are test-only. `eagle-public` reaches DEMI through `demi-apim-prod`.
+`rg-demi-prod` in `c4b0a8-prod` holds the full DEMI backend. The React demo frontend is
+test-only. `eagle-public` reaches DEMI through `demi-apim-prod`.
 
 | Resource | Name | Note |
 |---|---|---|
@@ -232,7 +232,7 @@ threshold on test and prod is therefore about 1.1 CAD/h. `demi-chunk-ingest-fail
 
 `GET /api/admin/cost` runs the Cost Management query as `demi-identity-<env>`, month to date for the
 resource group, cached one hour per API instance. Callers with a DEMI admin role and no Azure portal
-access use it, and so does the admin panel's Azure spend screen. `budget` is `null` when `BUDGET_NAME`
+access use it. No screen shows it. `budget` is `null` when `BUDGET_NAME`
 is unset.
 
 To query Cost Management directly:

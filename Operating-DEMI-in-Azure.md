@@ -151,8 +151,7 @@ details screen reads from the browser.
 ## Verify a deploy
 
 CI runs the post-deploy check. The staging API workflow curls `https://<function default hostname>/health`
-after the function registers. The eagle-demi-admin deploy curls the site through the **Front Door**
-hostname, not `$web`, because the AFD rule set supplies the security headers and the origin fails them.
+after the function registers.
 
 ### Verify document streaming
 

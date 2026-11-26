@@ -1,6 +1,6 @@
 # CI Workflows
 
-This page indexes every GitHub Actions workflow in `digitalspace/eagle-demi` and `digitalspace/eagle-demi-admin`. Deploy steps and identities are in [[CI-Deploy-Workflows]] and [[CI-Admin-Frontend-Workflows]]. Hand deploys are [[Operating-DEMI-in-Azure]]; versions and rollback are [[Release-Process]].
+This page indexes every GitHub Actions workflow in `digitalspace/eagle-demi`. Deploy steps and identities are in [[CI-Deploy-Workflows]]. Hand deploys are [[Operating-DEMI-in-Azure]]; versions and rollback are [[Release-Process]].
 
 ## Workflows
 
@@ -15,9 +15,6 @@ This page indexes every GitHub Actions workflow in `digitalspace/eagle-demi` and
 | Probe production search data | `prod-health.yaml` | every 6 hours (`17 */6 * * *` UTC), or `workflow_dispatch` | `prod-health`, queues |
 | Tag and draft release | `draft-release.yaml` | push to `main`, or `workflow_dispatch` | `draft-release`, queues |
 | CodeQL Advanced | `codeql.yml` | `pull_request` → `main`, weekly (`25 1 * * 0` UTC) | `codeql-<ref>`, cancels in progress |
-| PR checks (eagle-demi-admin) | `pr.yaml` | `pull_request` → `main` | `pr-<PR number>`, cancels in progress |
-| Dependabot auto-merge (eagle-demi-admin) | `dependabot-automerge.yaml` | `pull_request` (job runs only when the PR author is `dependabot[bot]`) | `dependabot-automerge-<PR number>`, cancels in progress |
-| Deploy to Azure test (eagle-demi-admin) | `deploy-test.yaml` | push to `main` under app source paths, or `workflow_dispatch` | `deploy-azure-test`, queues |
 
 Each deploy declares its own concurrency group, so a React-only change under `frontend/**` never republishes the Flex app, and the reverse. `draft-release.yaml` cuts the version: see [[Release-Process]].
 
@@ -60,7 +57,7 @@ For each minor or patch PR, the job does these steps with the Actions token (`GI
 
 Step 4 exists because a merge made with `GITHUB_TOKEN` starts no `push` workflows. The job picks a staging deploy when a changed file matches that deploy's `on.push.paths`. It never starts the prod deploy.
 
-A PR merges only when every updated dependency is a patch, or a minor from version 1.0 or later. A minor from 0.x can break, so it waits for a person. The check covers each dependency in a group PR. `eagle-demi-admin` runs the same workflow with one required check and one deploy, described in [[CI-Admin-Frontend-Workflows]].
+A PR merges only when every updated dependency is a patch, or a minor from version 1.0 or later. A minor from 0.x can break, so it waits for a person. The check covers each dependency in a group PR.
 
 Dependabot waits 7 days after a release (`cooldown`). Yarn refuses packages newer than a week (`npmMinimalAgeGate` in `.yarnrc.yml`).
 
@@ -88,13 +85,11 @@ A staging API deploy takes about 3.5 minutes (measured 2026-09-05), of which abo
 
 - A ruleset named `main` applies to the default branch. It blocks deletion and non-fast-forward pushes, requires a pull request (no approvals), and requires the checks `Test & Lint API`, `Test & Build Frontend`, `Validate Bicep Template` and `Search Schema Change`. Repository admins can bypass it.
 - The default `GITHUB_TOKEN` permission is read-only.
-- `eagle-demi-admin`: a ruleset named `main` applies to the default branch. It blocks deletion and non-fast-forward pushes, requires a pull request (no approvals) and requires the check `Lint, test, build`. Repository admins can bypass it, and Allow auto-merge is on.
 - The `prod` environment allows only tags matching `v*`. It has no required reviewer.
 
 ## See also
 
 - [[CI-Deploy-Workflows]]: eagle-demi staging and production deploys
-- [[CI-Admin-Frontend-Workflows]]: eagle-demi-admin PR checks and deploys
 - [[Operating-DEMI-in-Azure]]: deploy by hand, restart, verify
 - [[Release-Process]]: how a version is cut, tagged and shipped
 - [[Azure-Environments]]: subscriptions, Bicep, cost

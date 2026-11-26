@@ -85,7 +85,7 @@ A saved lasso's filter chip shows the lasso's name instead of "Lasso area". An a
 
 `@bcgov/design-tokens` and `@bcgov/bc-sans` supply the tokens and the BC Sans typeface. The app uses no FontAwesome and no Google Fonts.
 
-`frontend/src/styles/vendor/` holds CSS copied from `eagle-design-kit` and `eagle-demi-admin` by `frontend/scripts/sync-design-css.sh`. CI runs it with `--check`, which compares instead of copying and exits non-zero on drift.
+`frontend/src/styles/vendor/` holds CSS copied from `eagle-design-kit` by `frontend/scripts/sync-design-css.sh`, plus `demi-admin.css`, a frozen copy that the script does not sync. CI runs it with `--check`, which compares instead of copying and exits non-zero on drift.
 
 ## Build and test
 

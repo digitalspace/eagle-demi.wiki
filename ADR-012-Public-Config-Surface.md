@@ -48,7 +48,7 @@ backend, and this copy follows it automatically. eagle-public reads only the DEM
 answers `503` with `Cache-Control: no-store` rather than defaulting. A default would serve
 `ACCESS_GATE: false` and open eagle-public's access curtain.
 
-`/config` degrades to app settings because it answers a private admin app and the settings are
+`/config` degrades to app settings because it answers the private DEMI frontend and the settings are
 DEMI's own real values. Neither holds here: there is no meaningful default `ACCESS_GATE`, and the
 caller is the public internet.
 
@@ -62,7 +62,7 @@ allowlisted key (`EXTENDED_PROJECT_PAGES`), on the push, the seeder and the GET 
 
 **`PUBLIC_KEYS` is its own list, not a slice of `OVERRIDABLE_KEYS`.** The two documents answer
 different frontends with different key sets, and a shared list would let a key meant for the DEMI
-admin console become public. It is eagle-api's `PUBLIC_KEYS` minus `KEYCLOAK_*` and
+frontend become public. It is eagle-api's `PUBLIC_KEYS` minus `KEYCLOAK_*` and
 `CENTRE_API_URL`, which are admin only, and minus `ANALYTICS_API_URL`, a fixed shim for an old
 Angular build.
 
