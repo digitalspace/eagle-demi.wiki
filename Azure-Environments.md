@@ -35,9 +35,8 @@ eagle-dev-guides wiki.
 
 ### Prod estate
 
-`rg-demi-prod` in `c4b0a8-prod` holds the full DEMI backend. The React demo frontend is test-only;
-the `eagle-demi-admin` panel deploys a static site into this group. `eagle-public` reaches DEMI
-through `demi-apim-prod`.
+`rg-demi-prod` in `c4b0a8-prod` holds the full DEMI backend. The React demo frontend and
+`eagle-demi-admin` are test-only. `eagle-public` reaches DEMI through `demi-apim-prod`.
 
 | Resource | Name | Note |
 |---|---|---|
@@ -51,7 +50,6 @@ through `demi-apim-prod`.
 | Logging | `demi-logs-prod`, `demi-insights-prod`, `demi-audit-prod`, `demi-audit-dcr-prod` | Log Analytics, App Insights, audit workspace and its data collection rule |
 | Alerts / budget | `demi-alerts-prod`, `demi-budget-prod`, `evgt-demi-kv-prod` | Action group and monthly budget. Alerts `demi-reconcile-drift-prod`, `demi-cosmos-ru-prod`, `demi-chunk-ingest-failures-prod` and webtest `demi-search-availability-prod` fire into the group. The Event Grid system topic on `demi-kv-prod` raises a Sev2 alert into the same group 30 days before a secret expires (`SecretNearExpiry`) |
 | Storage | `demistgproduvtikwlcqtpga` | The Flex app's own storage account. No `$web` |
-| Admin frontend | `demiadmproduvtikwlcqtpga` | Static website for `eagle-demi-admin`; origin `demiadmproduvtikwlcqtpga.z9.web.core.windows.net`, published behind Front Door endpoint `demi-admin-prod-hfgebphjbucqd5bt.a01.azurefd.net`. CI, roles and identity are [[CI-Admin-Frontend-Workflows]] |
 
 Access to the private data planes goes through a devbox VM ([[Operating-DEMI-Data-Plane]]); prod's is `demi-devbox-prod` (subnet `snet-servers`, Bastion
 `bastion-prod`). `rg-eagle-search-prod` holds only `eagle-search-identity-prod`. The vault's secrets
@@ -196,7 +194,7 @@ on that module's account.
 
 The 5 accounts in `rg-demi-prod` inherit the plan (measured 2026-10-14). Defender goes off on an
 account when its module is next deployed: the foundation deploy covers `demifc…` and `demipt…`, and
-the document-backup deploy covers `eaglebak…`. `demistg…` and `demiadm…` stay on until set by hand. The eagle-edge prod accounts carry the override.
+the document-backup deploy covers `eaglebak…`. `demistg…` stays on until set by hand. The eagle-edge prod accounts carry the override.
 
 The intake account `demiin<env>…` is the only account meant to keep Defender on; its cost is in
 [[Document-Intake]] and the decision in [[ADR-015-Malware-Scanning-on-Intake]].

@@ -12,14 +12,12 @@ This page indexes every GitHub Actions workflow in `digitalspace/eagle-demi` and
 | Deploy DEMI Frontend to Azure staging | `azure-deploy-staging-frontend.yaml` | push to `main` under `frontend/**`, or `workflow_dispatch` | `deploy-azure-staging-frontend`, queues |
 | Deploy DEMI secret sync to Azure staging | `azure-deploy-staging-secret-sync.yaml` | push to `main` under `src/secret-sync/**` (plus the shared logger and config paths), or `workflow_dispatch` | `deploy-azure-staging-secret-sync`, queues |
 | Deploy DEMI PDF title worker to Azure staging | `azure-deploy-staging-pdf-title.yaml` | push to `main` under `pdf-title/**` (not `pdf-title/test_*.py`), `scripts/package-pdf-title.sh` or the workflow file, or `workflow_dispatch` | `deploy-azure-staging-pdf-title`, queues |
-| Deploy DEMI to Azure production | `azure-deploy-prod.yaml` | `workflow_dispatch` with a `vX.Y.Z` tag | `deploy-azure-prod`, queues |
 | Probe production search data | `prod-health.yaml` | every 6 hours (`17 */6 * * *` UTC), or `workflow_dispatch` | `prod-health`, queues |
 | Tag and draft release | `draft-release.yaml` | push to `main`, or `workflow_dispatch` | `draft-release`, queues |
 | CodeQL Advanced | `codeql.yml` | `pull_request` → `main`, weekly (`25 1 * * 0` UTC) | `codeql-<ref>`, cancels in progress |
 | PR checks (eagle-demi-admin) | `pr.yaml` | `pull_request` → `main` | `pr-<PR number>`, cancels in progress |
 | Dependabot auto-merge (eagle-demi-admin) | `dependabot-automerge.yaml` | `pull_request` (job runs only when the PR author is `dependabot[bot]`) | `dependabot-automerge-<PR number>`, cancels in progress |
 | Deploy to Azure test (eagle-demi-admin) | `deploy-test.yaml` | push to `main` under app source paths, or `workflow_dispatch` | `deploy-azure-test`, queues |
-| Deploy to Azure production (eagle-demi-admin) | `deploy-prod.yaml` | `workflow_dispatch` with a `vX.Y.Z` tag | `deploy-azure-prod`, queues |
 
 Each deploy declares its own concurrency group, so a React-only change under `frontend/**` never republishes the Flex app, and the reverse. `draft-release.yaml` cuts the version: see [[Release-Process]].
 

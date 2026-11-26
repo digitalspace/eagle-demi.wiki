@@ -47,7 +47,7 @@ The first value of `apim-gateway-secret` is set through the ARM control plane, w
 
 - The analytics app strips one leading `/analytics`, so it sees the same route from either path.
 - `X-Analytics-Audit` is deleted on the anonymous API and stamped only on the machine API, so `/audit` needs both the key and that header.
-- The read routes answer CORS only for `analyticsBrowserOrigins`, built from the `demi-admin` hosts in `frontendHostNames`. Prod's one entry is the admin console host `demi-admin-prod-*.azurefd.net`, and it is what turns those policies on.
+- The read routes answer CORS only for `analyticsBrowserOrigins`, built from the `demi-admin` hosts in `frontendHostNames`. Prod has no such host, so those policies are off there.
 - Requests forwarded to the analytics backend have DEMI's `X-Gateway-Secret` removed. The secret proves nothing there and would land in its request logs.
 
 ## Front Door edge secret

@@ -86,7 +86,7 @@ Both fields are optional, but send at least one. The route needs a staff role (`
 
 The response repeats the current state: `shortCode` and `shortUrl` (or `null`), `legacyShortCodes` (each still resolves), `url` (the public page if not repointed) and `shortLinkCustom` (`true` once staff have repointed the link away from the public page).
 
-Staff edit a project's code and destination in the Short links screen of eagle-demi-admin, the only staff UI on prod. On test, the DEMI React [[Frontend]] offers the same edit on the project page. Its Short links screen shows project codes read-only and links to the project page.
+Staff edit a project's code and destination in the Short links screen of eagle-demi-admin. The DEMI React [[Frontend]] offers the same edit on the project page, and its Short links screen shows project codes read-only and links to the project page. Both UIs run on test only, so prod has no staff UI for short links.
 
 ### Old codes keep working
 
