@@ -57,7 +57,7 @@ later is checked against it rather than against memory.
 | `project.create` / `.update` / `.delete` / `.push` | `controllers/nosql/project.js` |
 | `document.create` | `controllers/nosql/document.js` — twice: the JSON route, and the upload route with `detail.via = 'upload'` |
 | `document.update`, `.publish` / `.unpublish`, `.delete`, `.push` | `controllers/nosql/document.js` |
-| `document.ingest` | both chunk-ingest paths, `detail.streamed` distinguishing them. Also one `failure` row for each ingest the route took up and did not finish: `detail.errorClass` is `bad-request`, `cap-exceeded`, `write-incomplete`, `index-delete-incomplete` or `internal`, with `detail.status` (the HTTP status the caller got) and `detail.streamed`. An `internal` row adds `detail.errorName`, capped at 60 characters. No error message is stored. A host-reported extraction error is a 200 row with `detail.recordedError` |
+| `document.ingest` | both chunk-ingest paths, `detail.streamed` distinguishing them. Also one `failure` row for each ingest the route took up and did not finish: `detail.errorClass` is `bad-request` (refused before any write), `bad-request-partial` (a stream refused for a bad line after at least one batch was written), `cap-exceeded`, `write-incomplete`, `index-delete-incomplete` or `internal`, with `detail.status` (the HTTP status the caller got) and `detail.streamed`. An `internal` row adds `detail.errorName`, capped at 60 characters. No error message is stored. A host-reported extraction error is a 200 row with `detail.recordedError` |
 | `document.download` | only when the document is unpublished |
 | `boundary.create` / `.update` / `.delete` | `controllers/nosql/boundary.js` |
 | `apikey.create` / `.revoke` | `controllers/nosql/api-key.js` |
