@@ -36,12 +36,12 @@ Each phase of `GET /workplans` carries a `timeLimit` object, counted in whole ca
 | `dayCount` | `one` when the phase starts back to back with a legislated phase before it whose end is known, else `zero`. Back to back means on that end for a sheet work and the day after it for a Track work. On `one` the start day counts as day 1 |
 | `allowedDays` | `numberOfDays` plus `extensionDays`; `null` when `extensionDays` is `null` |
 | `deadline` | The start plus `allowedDays` and `suspendedDays`, minus 1 on `one`; `null` when either count is `null` |
-| `countedDays` | Days from the start to the phase end, or to today (Pacific) while the phase runs, minus `suspendedDays`, plus 1 on `one`. 0 before the phase starts. `null` when `suspendedDays` is `null`, or the phase is neither finished nor running |
-| `overDays` | `countedDays` past `allowedDays`, or 0 when within it. `null` when either is `null` or `endKnown` is `false` |
+| `countedDays` | Days from the start to the phase end, or while the phase runs to today (Pacific) or to the start of its open suspension, minus `suspendedDays`, plus 1 on `one`. 0 before the phase starts. `null` when `suspendedDays` is `null`, the end is before the start, or the phase is neither finished nor running |
+| `overDays` | `countedDays` past `allowedDays`, or 0 when within it or while an open suspension holds the phase. A covered phase keeps its real overrun. `null` when either is `null` or `endKnown` is `false` |
 | `endKnown` | `false` on a 2002 sheet Evaluation with no Extra Time phase after it, because the time before Review is proponent time; otherwise `true` |
-| `coveredByExtension` | `true` on a finished phase with a recorded extension (a sheet `extension` interruption, or Track `extensionDays` above 0) when `endKnown` is `true` and the phase is past `allowedDays` or `allowedDays` is `null`. `overDays` is then 0 |
+| `coveredByExtension` | `true` on a finished phase whose end is not before its start, with a recorded extension (a sheet `extension` interruption, or Track `extensionDays` above 0), when `endKnown` is `true` and the phase is past `allowedDays` or `allowedDays` is `null`. `overDays` still gives the real overrun |
 
-A phase runs when its work is in progress or suspended, Track has not switched the work off, and Track does not mark another phase current. An unfinished phase that does not run has no count.
+A phase runs when its work is in progress or suspended, Track has not switched the work off, and Track does not mark another phase current. An unfinished phase that does not run has no count. A running phase under an open suspension (Track `isSuspended`, or a sheet suspension covering today) counts only to the day the suspension began and is never over.
 
 ## Sources
 
