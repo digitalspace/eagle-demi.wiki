@@ -15,7 +15,7 @@ Both routes read `GET /api/workplans` through one cached request. The route is s
 
 The screens show "Workplans are served on dev and test only." for a 404 and "Only staff can see the workplans." for a 403.
 
-Each work carries `milestones`, and each milestone a `kind` set by the API: `extension`, `interregnum`, `suspension`, `resumption`, `comment-period`, `decision`, `section-13`, `act-transition`, `submission` or `other`. `submission` is Track event type 8, and the screens show it like `other`. The screens read the `kind`, so the browser never reads Track event type ids.
+Each work carries `milestones`, and each milestone a `kind` set by the API: `extension`, `interregnum`, `suspension`, `resumption`, `comment-period`, `decision`, `section-13`, `act-transition`, `submission` or `other`. `submission` is Track event type 8. The Record page lists it under Submissions, and the Overview shows it like `other`. The screens read the `kind`, so the browser never reads Track event type ids.
 
 The API leaves out the Track copies that a sheet work replaces. A sheet work lists them in `replaces`, and the Record page tags that work "Also recorded in Track". A sheet work with no outcome of its own shows the outcome of its hidden Track copy, labelled "(from Track)", with the sheet's own dates.
 
@@ -36,18 +36,22 @@ The Overview lists every project under each Act it has works in. It has one sect
 
 | Control | Effect | URL param |
 |---|---|---|
-| Search | Matches the project name or ID. | `q` |
-| Sort by | First date (default), Name, Current phase, Days over time limit, Next decision date, Decision date or Longest assessment. | `sort` |
+| Search | Matches the project name or ID, or a work's title or type. A project found only through a work shows the works that match. | `q` |
+| Sort by | Start date (default), Name, Current phase, Days over time limit, Next decision date, Decision date or Longest assessment. | `sort` |
 | Work type | Toggle buttons: Assessments, Amendments, Extensions, Substantial starts, Other. A pressed button shows that type. | `types` lists the types switched off |
 | State | All (default), In progress or Finished, each with a row count. | `state` |
 | Phase | The phase of the work in progress that a row names; Any by default. | `phase` |
+| Assigned to | Anyone (default), or a staff name. Keeps works that name that person as lead, Responsible EPD or team member. | `who` |
+| Team | Any (default), or an EAO team. Keeps works of that team. | `team` |
 | Over a time limit | A checkbox that keeps rows with a phase past a time limit set in law. | `over=1` |
 
-A default value drops its param, so a plain Overview has a plain URL. Back from a record restores the controls and focuses the row that was open.
+Assigned to and Team read the staff and team of each work. The API sends neither, so both lists hold only their default choice. When either is set, works with no staff are hidden, and a note under the filters counts them.
+
+A default value drops its param, so a plain Overview has a plain URL. Back from a record restores the controls, focuses the row that was open and highlights it for a few seconds.
 
 A "Jump to" line holds one link per Act. The Time scale control sets the zoom to Whole range (default), 10, 5, 2 or 1 years.
 
-It also has Zoom out, Zoom in and Today buttons and a "Go to year" select. The zoom is the URL param `zoom`.
+It also has Zoom out, Zoom in and Today buttons and a "Go to year" select. An Act with no dates in the picked year stays where it is, and the status line names it. The zoom is the URL param `zoom`.
 
 From the whole range, a zoom opens each Act on today when it has work in progress, otherwise on its latest dates. Between zoom levels the Act keeps its centre date. Today is off at the whole range.
 
@@ -57,18 +61,26 @@ Each Act head sticks to the top while its rows scroll. It holds the Act name, wh
 
 The scroll window is a strip of the whole axis with a box over the part in view. Drag the box or press the strip to scroll. It is also a slider: the arrow keys, Page Up, Page Down, Home and End scroll it, and its value text reads "Showing Jan 2010 to Dec 2014".
 
+Bars behind the box show how many of the shown works are active in each quarter.
+
 An Act with no row left after the filters says so under its head. The rows box is a focusable region: the arrow keys scroll it sideways.
 
 ### Rows
 
-A click on a row opens its Record page, except on a link or a mark. The name column holds these lines:
+A click on a row opens its Record page, except on a link, a button or a mark. An arrow button before the project name minimizes the row to one line and opens it again. Rows start open.
 
-1. The project name, a link to the Record page, and "ID" with the project number.
-2. The work type in bold, then where the work in progress is ("Day 12 of Application Review") or the last decision.
-3. The Acts line, "Acts: 2002, 2018", only when the project has works under two or more Acts. The other Acts are links that jump to that project's row, clearing any filter that hides it.
-4. The tags line: "N days over limit" or "N days over plan", "Decision overdue" in red, and "Dates conflict" in yellow.
+An open row has these lines:
 
-The track holds the marks. A link such as "‹ 2002 Act" or "2018 Act ›" sits where the work continues in an earlier or later Act.
+1. The head line: the project name, a link to the Record page, and "ID" with the project number.
+2. The assessment's state, with "Assessment" in bold, then where it is ("Day 12 of Application Review, planned 30 days") or the last decision. The assessment's marks sit on the head line's track. A project with no assessment under the Act has the name only.
+3. One line for each other work, by start date. It holds the work's name as a link to the Record page, its state and its tags, and the work's marks sit on its track.
+4. The tags: "N days over limit", "Decision overdue" in red, and "Dates conflict" in yellow. Each tag sits under the line it belongs to.
+
+A minimized row shows the state of the work in progress, or the last decision, with the work type in bold. Its track packs the marks of every work onto one line.
+
+A phase with a planned length and no time limit in law shows "planned N days" and never an over tag.
+
+The track holds the marks. A link such as "‹ 2002 Act" or "2018 Act ›" sits where the work continues in an earlier or later Act. It jumps to that project's row and clears any filter that hides it.
 
 ### Bars and markers
 
@@ -112,8 +124,14 @@ The Record page shows one project's works under one Act. It reads `act` from the
 The header holds:
 
 - "Back to all works", which returns to the Overview with its controls;
-- a project picker that searches by name or number, and Previous and Next buttons that walk every project and Act pair, Act by Act, and wrap at both ends;
-- the project name, a one-line summary with a state tag, and a stepper of the Acts the project has works under.
+- a project picker that searches by name or number;
+- the project name, a state tag, a list of facts, and a stepper of the Acts the project has works under.
+
+The facts are Project, Act, Work state, Started or Continued, and Decision, Decision planned or the move to another Act. Extended, Suspended, Total allotted days and Projected follow when they apply.
+
+Work state reads like "In progress, active", and Projected is marked as a warning when it passes the allotted days. A project with no assessment under the Act shows Project, Act and "Assessment: none under this Act".
+
+A People table follows the facts: one row per work with Work, Work state, Work lead, Responsible EPD and Team members, and a Team column when the works differ. It shows only for works that carry staff data, and the API sends none, so it is hidden. A Team fact shows when every work shares one team, and the API sends no team either.
 
 The Timeline block has the Overview's zoom buttons, a range line and the chart rows. The Assessment group holds the assessment. The After the certificate group holds amendments, extensions and substantial starts, or a "No later works" row that says why there are none.
 
@@ -121,9 +139,17 @@ A later work with a Track record behind it carries the tag "Also recorded in Tra
 
 Three blocks follow the chart:
 
-- Time limit changes: one part per phase with extensions or suspensions, with day totals.
-- Events: filter buttons (All, Decisions, Comment periods, Milestones) and a symbol key above the entries, grouped by step. An entry lights its mark on the chart. A record with more than 15 entries starts on decisions and milestones only.
-- Notes on this record: warnings first, then information such as a date that conflicts.
+- Time limit changes: one part per phase with extensions or suspensions. A part has a summary and a table of changes with day totals.
+- Events: filter buttons and one list in date order with the columns Date, Event and Phase. An entry lights its mark on the chart, and a pressed entry offers "Show on chart". A record with more than 15 entries starts on decisions and milestones only.
+- Notes on this record: warnings first, such as a gap between phases, then information such as a start with no recorded date.
+
+The summary of a Time limit changes part lists Time limit (Planned length for a phase with no limit in law), Extended, Suspended and Days taken. A phase with a time limit in law adds Time allowed, Deadline, and Overage or Days left. A planned extension is not counted until it has an actual date.
+
+The table has the columns Change, Section, From, To and Days. From reads Date, and To is left out, when no change spans dates. Days reads Days extended when every change is an extension.
+
+The filter buttons are All, Decisions, Comment periods and Milestones. Submissions joins them when the record has Track submission events. A planned entry carries the tag "Planned" or "Date passed".
+
+The later works have their own short list beside the events, with the 5 newest and a "Show all" button.
 
 ## List table
 
