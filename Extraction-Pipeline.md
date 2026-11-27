@@ -106,11 +106,24 @@ Three fields split any quality measurement: `path`, `options.pdf_backend` and `o
 GPU throughput is not the bottleneck; routing is. Running `do_ocr=True` on every PDF pushes digital
 PDFs with a perfectly good text layer through RapidOCR.
 
-The host probes first. A `pypdfium2` text-layer probe over the first `PROBE_PAGES` (20) pages sends
-digital PDFs down a CPU-only path; a PDF is treated as digital only if it clears `MIN_CHARS_PER_PAGE`
-(200) on at least `MIN_TEXT_FRACTION` (0.8) of probed pages. Only image formats and text-poor PDFs
-reach the GPU. The router is deliberately biased toward OCR: mis-routing a scan silently drops the
-document out of a lexical index, which is far worse than spending GPU time on a digital PDF.
+The host probes first. A `pypdfium2` text-layer probe counts the characters on up to `PROBE_PAGES` (20) pages. A document of 20 pages or fewer is probed whole, and a longer one is sampled at 20 pages spread evenly from first to last.
+
+Only image formats and text-poor PDFs reach the GPU. The router is deliberately biased toward OCR. Mis-routing a scan silently drops the document out of a lexical index, which is far worse than spending GPU time on a digital PDF.
+
+`decide()` turns the probe counts and the file size into a route. A later check can move a text result to OCR.
+
+| Rule | Route |
+|---|---|
+| The median probed page has at least `MIN_CHARS_PER_PAGE` (200) characters, and at least `MIN_TEXT_FRACTION` (0.8) of probed pages have more than 50 | Text, on a CPU-only path |
+| The file is under `LOW_YIELD_MIN_BYTES` (200,000 bytes) and the median probed page has more than 0 characters | Text |
+| No probed pages, or neither rule above holds | OCR |
+| The text result has under 500 real characters (`LOW_YIELD_CHARS`) and the file is over 200,000 bytes | OCR instead |
+| A PDF text result has under 32 real characters (`TEXTLESS_CHARS`), at any size | OCR instead |
+| OCR finds fewer real characters than the text result, or OCR fails | Keep the text result, recorded with path `text` |
+
+A real character is a character that is neither whitespace nor docling's `<!-- image -->` placeholder. A `.txt` file is read as text without a probe. The 32-character rule never re-routes it, and the 500-character rule does.
+
+When OCR and the text result tie, OCR is kept. When OCR fails, the text result is kept only if it has at least one real character.
 
 `msg`, `zip`, `rtf`, `doc`, `ppt`, `xls`, `eml`, `exe` and `dwg` have no docling reader and are recorded
 as extraction errors without being downloaded.
@@ -156,6 +169,8 @@ The POST route has six ceilings on real documents.
 | Throughput | Cosmos 429 | Cosmos serverless returns `Request rate is too large` intermittently at full ingest rate; the poster's exponential backoff absorbs it |
 | Chunk count, `MAX_CHUNKS_PER_DOCUMENT` (25000) | 413 | The chunker produced more chunks than the cap allows. On the streaming door any batches already written for that call are removed before the 413 is returned, so the document never sits half-written |
 | Repeated failures, `CHUNK_INGEST_MAX_FAILURES` (3) in `CHUNK_INGEST_FAILURE_WINDOW_MS` (24 h) | 409 | A document that has failed ingest three times inside the window is refused a fourth try, nothing read or written, until the cause is fixed and a sysadmin retries with `?force=true`. A success clears the count. Counted failures: a 500 for a write shortfall, a thrown fault, a 413 for the chunk cap, and a streamed ingest refused with 400 after a batch was written. Here "written" means a batch was sent and accepted, including a batch whose chunks were all unchanged and skipped, so Cosmos may not have changed. That last case stores `chunk ingest incomplete: stream refused after a batch was written`. The batches already written stay, mixed with the earlier extraction, until a good re-post replaces them and removes the surplus. A 400 before any batch was written records nothing on the document. The 503 for chunks the search index kept does not count |
+
+The host's ingest step posts each file in `out/` and moves it to `sent/`. An HTTP response of 400 or above moves it to `dead/` at once. Any other failure leaves it in `out/`, and after `MAX_RUN_FAILURES` (default 3) failed runs in a row it moves to `dead/`.
 
 `MAX_CHUNKS_PER_DOCUMENT` is 25000 because `deleteChunksForDocument` clears at most 25,000 per document. The largest real markdown (2,198 table lines, 63.3M characters) chunks to about 17,000 to 21,000, which leaves about 16% to spare.
 
