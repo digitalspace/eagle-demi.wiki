@@ -19,9 +19,11 @@ Four rules shape the result:
 - `MIN_PREFIX_LENGTH` is 2. A one-letter prefix overruns the service's term-expansion cap, which truncates without an error, so `k*` would answer from a subset of the vocabulary.
 - `MAX_TERMS` is 16, and it protects recall rather than cost. Under a conjunction each extra term is a filter, so terms past the cap can only reduce recall.
 
-`ANALYZER_STOPWORDS` holds the 48 terms `en.microsoft` removes at query time. They get neither variant, because `~1` and `*` bypass the query analyzer and make the clause unsatisfiable on a term the index does not hold, which is fatal under a conjunction. The plain term stays and analyzes away harmlessly.
+`ANALYZER_STOPWORDS` in `src/search/stopwords.js` holds the 48 terms `en.microsoft` removes at query time. They get neither variant, because `~1` and `*` bypass the query analyzer and make the clause unsatisfiable on a term the index does not hold, which is fatal under a conjunction. The plain term stays: `content` analyzes it away harmlessly, and the `contentTokens` copy keeps it.
 
-Twenty of them were measured: regenerate those with `searchChunks({keywords: word, fuzzy: false})`, where a count of 0 means the analyzer removed the word. The other 28 are the standard English stop set, inferred because the Analyze API returns 403 for the app identity.
+`searchChunks` checks the same list. When a query term is on it, `searchFields` and `highlight` are `content,contentTokens`. Every other query searches and highlights `content` alone, so its ids, totals and order do not depend on the copy.
+
+Twenty of them were measured: regenerate those by searching `chunks` on `searchFields=content` with no fuzzy variant. A count of 0 means the analyzer removed the word. `searchChunks` adds `contentTokens` for these words, so it does not count 0. The other 28 are the standard English stop set, inferred because the Analyze API returns 403 for the app identity.
 
 ## The ACL filter
 
@@ -56,6 +58,8 @@ Fragments come from untrusted PDF text that the frontend renders as HTML. DEMI a
 A fragment cut can drop the sentinel at either edge. Text before a leading closer is marked, and an opener marks to the next sentinel or the end, so a match at the first or last word is marked. Fragments are balanced one by one before they join.
 
 A word that `en.microsoft` drops, such as `mine`, matches only in a token copy ([[Search-Index-Reference]] "Similarity, analyzers and semantic configuration"). Project and document searches ask for highlights on the token copies too. When a field has no fragment of its own, the words marked in its `<field>Tokens` copy are marked in the field's own text, so no copy text reaches the response.
+
+Chunk passages build the snippet from `content` fragments. A hit with no `content` fragment, a match through a stop word alone, takes its `contentTokens` fragments instead, because the copy has no stemmer and marks every stop word.
 
 ## Document search fans out through projects
 

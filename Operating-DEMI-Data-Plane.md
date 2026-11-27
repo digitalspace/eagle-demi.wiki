@@ -54,8 +54,12 @@ ARM round trip and per-index writes loop inside one payload:
 - a pre-create call, only when `--datasources` names a data source that does not exist yet
 
 The wait for the indexer reset runs on the devbox (`src/scripts/reset-and-run-indexers.js`), not as
-a poll from the workstation. That script also waits out any execution already running before it
-asks for the reset, so a run started right after the reset does not report `items=0`.
+a poll from the workstation. A running execution shows only in `lastResult`; `executionHistory`
+lists finished runs, and the script reads both.
+
+The script refuses to reset while `lastResult` shows a running execution (`DEMI_BUSY`). Wait for the run to end, then start the script again.
+
+After the reset it waits up to 60 s for an execution that straddles it, because that run writes its old high-water mark back and undoes the reset. A retry that resets again first waits until no execution runs.
 
 A run command queues behind any extension the VM agent is still working through. Before its first
 remote call, and again after each `apply` prompt, `demi-devbox.sh` waits up to 20 minutes

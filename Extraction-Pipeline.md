@@ -28,7 +28,9 @@ substring.
 
 The flag exists because a non-prod bucket holds a partial copy of prod. Its `download failed: 404` failures are false, and clearing them is correct. `unsupported format` and PDFium errors are permanent, and requeuing them only sends them through the GPU to fail again.
 
-A document marked extracted with no error and no Cosmos chunk is either textless or a defect. Every run of `npm run db:purge-index-only-chunks`, dry or live, lists the defects: a `contentPageCount` above 0, or any index row, gives one `extracted-no-chunks` audit line (`documentId`, `projectId`, `contentPageCount`, `indexRows`) and counts in `extractedNoChunks`. A `contentPageCount` of 0 with no index rows is textless and counts in `textless` only, and nothing is deleted for either.
+A document marked extracted with no error and no Cosmos chunk is either textless or a defect. Every run of `npm run db:purge-index-only-chunks`, dry or live, lists the defects: a `contentPageCount` above 0, or any index row, gives one `extracted-no-chunks` audit line (`documentId`, `projectId`, `contentPageCount`, `indexRows`) and counts in `extractedNoChunks`. A `contentPageCount` of 0 with no index rows is textless and counts in `textless` only, and neither case deletes anything by default.
+
+`--remove-no-live FILE` deletes the index rows of the documents it lists. After that, a listed document with a `contentPageCount` of 0 counts as `textless` and gives no `extracted-no-chunks` line.
 
 ## Chunking parameters
 
