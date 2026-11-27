@@ -18,13 +18,30 @@ States:
 |---|---|---|
 | eagle-public (`bcgov/eagle-public`) | test | `GET /api/search` only, datasets `Project`, `Document`, `DocumentChunk` (`src/app/services/api.ts:52`), plus `GET /api/documents/recent-uploads` for the homepage panel ([[Recent-Uploads]]). Item reads, downloads, RecentActivity and ProjectNotification stay on eagle-api. Prod site search reads `/demi-search`, the same route as test |
 | Demo frontend Project details `/project-details`, `/project-details/:id` | test only | `GET /projects/:id` for the project, then NRPTI's public API straight from the browser; see [NRPTI mines and records](#nrpti-mines-and-records). Staff only, registered only when `ENVIRONMENT` is `dev` or `test`: `GET /projects/:id/sheet-works` and `GET /sheet-works/summary` (source: Business works spreadsheets, in the Sources table) |
-| Demo frontend Workplans `/workplans` and Record `/workplans/:projectId` | test only | Staff only, registered only when `ENVIRONMENT` is `dev` or `test`: `GET /workplans`, every shown work (Track and sheet) of the projects the caller may read, sorted by `projectId`. Both screens read it. It leaves out the Track copies a sheet work replaces, and sends the project's `eagleId` and `outcomeFrom` (`track` when a sheet work with no outcome took its Track copy's). It ignores `WORKS_READ_SOURCES` and leaves the public project read as it is. The edge read allowlist omits it, so the public host answers 404 |
+| Demo frontend Workplans `/workplans` and Record `/workplans/:projectId` | test only | Staff only, registered only when `ENVIRONMENT` is `dev` or `test`: `GET /workplans`, every shown work (Track and sheet) of the projects the caller may read, sorted by `projectId`. Both screens read it. It leaves out the Track copies a sheet work replaces, and sends the project's `eagleId` and `outcomeFrom` (`track` when a sheet work with no outcome took its Track copy's). It ignores `WORKS_READ_SOURCES` and leaves the public project read as it is. Each phase carries a `timeLimit` ([Workplans phase time limits](#workplans-phase-time-limits)). The edge read allowlist omits it, so the public host answers 404 |
 | Demo frontend `/map`, `/search`, `/summary`, `/intake` | test only | `/config`, `/boundaries*`, `/search`, `/search/summary`, `/documents/:id/download` |
 | eagle-api mirror push | test | `PUT /eagle/projects/:eagleId`, `PUT /eagle/documents/:eagleId` ([[Sync-Architecture]]) |
 | Extractor / intake (GPU box) | test | `POST /documents`, `/documents/extract`, `/documents/:id/chunks`, `PUT /documents/:id`, `PUT /documents/:id/published` |
 | Admin | test | `/db/stats`, `/admin/index-progress`, `/admin/api-keys*`, `POST /admin/sync/wildfires`, `/admin/audit`, `/admin/analytics`, `/admin/cost` |
 | No consumer, test only | — | `GET /projects/:id/mines` and `GET /projects/:id/regulatory-records`: 404 unless `ENRICHMENT_SOURCES` lists `nrpti`; no frontend reads them. The Project details page reads NRPTI itself, in the browser ([NRPTI mines and records](#nrpti-mines-and-records)) |
 | No consumer | — | `GET /projects`, `/projects/:id`, `/documents`, `/documents/:id` — anonymous, API-first; list pages cap at 100 rows without a credential. `/api-docs` is test-only and 404s in prod |
+
+## Workplans phase time limits
+
+Each phase of `GET /workplans` carries a `timeLimit` object, counted in whole calendar days, or `null` when the phase has no legislated day budget and start.
+
+| Field | Value |
+|---|---|
+| `timeLimit` | `null` unless the phase is legislated, has `numberOfDays` and has a `startDate` |
+| `dayCount` | `one` when the phase starts back to back with a legislated phase before it whose end is known, else `zero`. Back to back means on that end for a sheet work and the day after it for a Track work. On `one` the start day counts as day 1 |
+| `allowedDays` | `numberOfDays` plus `extensionDays`; `null` when `extensionDays` is `null` |
+| `deadline` | The start plus `allowedDays` and `suspendedDays`, minus 1 on `one`; `null` when either count is `null` |
+| `countedDays` | Days from the start to the phase end, or to today (Pacific) while the phase runs, minus `suspendedDays`, plus 1 on `one`. 0 before the phase starts. `null` when `suspendedDays` is `null`, or the phase is neither finished nor running |
+| `overDays` | `countedDays` past `allowedDays`, or 0 when within it. `null` when either is `null` or `endKnown` is `false` |
+| `endKnown` | `false` on a 2002 sheet Evaluation with no Extra Time phase after it, because the time before Review is proponent time; otherwise `true` |
+| `coveredByExtension` | `true` on a finished phase with a recorded extension (a sheet `extension` interruption, or Track `extensionDays` above 0) when `endKnown` is `true` and the phase is past `allowedDays` or `allowedDays` is `null`. `overDays` is then 0 |
+
+A phase runs when its work is in progress or suspended, Track has not switched the work off, and Track does not mark another phase current. An unfinished phase that does not run has no count.
 
 ## Sources
 
