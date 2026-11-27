@@ -15,7 +15,7 @@ Both routes read `GET /api/workplans` through one cached request. The route is s
 
 The screens show "Workplans are served on dev and test only." for a 404 and "Only staff can see the workplans." for a 403.
 
-Each work carries `milestones`, and each milestone a `kind` set by the API: `extension`, `interregnum`, `suspension`, `resumption`, `comment-period`, `decision`, `section-13`, `act-transition` or `other`. The screens read the `kind`, so the browser never reads Track event type ids.
+Each work carries `milestones`, and each milestone a `kind` set by the API: `extension`, `interregnum`, `suspension`, `resumption`, `comment-period`, `decision`, `section-13`, `act-transition`, `submission` or `other`. `submission` is Track event type 8, and the screens show it like `other`. The screens read the `kind`, so the browser never reads Track event type ids.
 
 The API leaves out the Track copies that a sheet work replaces. A sheet work lists them in `replaces`, and the Record page tags that work "Also recorded in Track". A sheet work with no outcome of its own shows the outcome of its hidden Track copy, labelled "(from Track)", with the sheet's own dates.
 
