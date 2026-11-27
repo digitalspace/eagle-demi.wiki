@@ -117,7 +117,7 @@ under the same ACL and field redaction ([[Identity-Model]]).
 
 ## NRPTI mines and records
 
-Two readers use NRPTI's public search API. They share no code. The sync below copies into DEMI and is off. The Project details page reads in the browser and stores nothing.
+Two readers use NRPTI's public search API and share no code. The sync below copies into DEMI and is off. The Project details page reads in the browser and stores nothing.
 
 `src/scripts/sync-nrpti.js` copies NRPTI mines and regulatory records onto DEMI projects. It is off in test and prod: no schedule is set and `ENRICHMENT_SOURCES` leaves out `nrpti`. Prod keeps Eagle and Track data only: it has no NRPTI containers, no timer, and both routes answer 404.
 
