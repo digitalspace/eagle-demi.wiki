@@ -5,8 +5,10 @@ Documentation for BC EAO's Digital File Library (DFL) and AI Classifier Tool (AI
 
 DEMI is EPIC's central data store, not a sandbox. `demi-api` is the master directory for projects,
 documents, chunks and administrative boundaries. It holds a merged model across `epic.track`
-(authoritative for projects) and `eagle` (richer EA-process data), and runs on Azure Functions
-(Flex Consumption), Cosmos DB for NoSQL and Azure AI Search, all private-endpoint only.
+(authoritative for projects) and `eagle` (richer EA-process data).
+
+DEMI runs on Azure Functions (Flex Consumption), Cosmos DB for NoSQL and Azure AI Search,
+all private-endpoint only.
 
 Track project ids are the master project ids — see [[Identity-Model]]. eagle-api pushes every
 record it writes into DEMI, and ENGAGE pushes its engagements; nothing in DEMI writes Eagle's MongoDB.
