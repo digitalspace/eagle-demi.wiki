@@ -33,7 +33,7 @@ Each phase of `GET /workplans` carries a `timeLimit` object, counted in whole ca
 | Field | Value |
 |---|---|
 | `timeLimit` | `null` unless the phase is legislated, has `numberOfDays` and has a `startDate` |
-| `dayCount` | `one` when the phase starts back to back with a legislated phase before it whose end is known, else `zero`. Back to back means on that end for a sheet work and the day after it for a Track work. On `one` the start day counts as day 1 |
+| `dayCount` | `one` only for a Track work's phase that starts on the known end of a legislated phase before it, or the day after. The start day then counts as day 1. Otherwise `zero`. A sheet work's phase is always `zero`: it starts on the date the phase before it ended, that shared date is day zero, and the count starts the day after |
 | `allowedDays` | `numberOfDays` plus `extensionDays`; `null` when `extensionDays` is `null` |
 | `deadline` | The start plus `allowedDays` and `suspendedDays`, minus 1 on `one`; `null` when either count is `null` |
 | `countedDays` | Days from the start to the phase end, or while the phase runs to today (Pacific) or to the start of its open suspension, minus `suspendedDays`, plus 1 on `one`. 0 before the phase starts. `null` when `suspendedDays` is `null`, the end is before the start, or the phase is neither finished nor running |
