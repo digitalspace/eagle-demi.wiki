@@ -57,7 +57,7 @@ later is checked against it rather than against memory.
 | `project.create` / `.update` / `.delete` / `.push` | `controllers/nosql/project.js` |
 | `document.create` | `controllers/nosql/document.js` — twice: the JSON route, and the upload route with `detail.via = 'upload'` |
 | `document.update`, `.publish` / `.unpublish`, `.delete`, `.push` | `controllers/nosql/document.js` |
-| `document.ingest` | both chunk-ingest paths, `detail.streamed` distinguishing them |
+| `document.ingest` | both chunk-ingest paths, `detail.streamed` distinguishing them. Also one `failure` row for each ingest the route took up and did not finish: `detail.errorClass` is `bad-request`, `cap-exceeded`, `write-incomplete`, `index-delete-incomplete` or `internal`, with `detail.status` (the HTTP status the caller got) and `detail.streamed`. An `internal` row adds `detail.errorName`, capped at 60 characters. No error message is stored. A host-reported extraction error is a 200 row with `detail.recordedError` |
 | `document.download` | only when the document is unpublished |
 | `boundary.create` / `.update` / `.delete` | `controllers/nosql/boundary.js` |
 | `apikey.create` / `.revoke` | `controllers/nosql/api-key.js` |
@@ -74,9 +74,11 @@ Two shapes stay consistent when adding the next one:
 
 Requests with an `x-synthetic-probe` header skip the usage counter. The availability web test sends about 1,440 searches a day (every 5 minutes from 5 locations). The header is spoofable, so it never affects audit rows or access checks.
 
-Not recorded: reads, except a download, which is the moment content leaves; denied and failed
-requests; and unauthorised reads. Those return 404 by design, so a row would announce the existence
-of the thing being hidden.
+Not recorded: reads, except a download, which is the moment content leaves; denied requests; and
+unauthorised reads. Those return 404 by design, so a row would announce the existence of the thing
+being hidden. Two failures are recorded, because both can change stored chunks or index rows before
+they stop: a failed chunk ingest, and a document delete that kept its row (`document.delete` with
+outcome `failure`).
 
 ### Why not a database
 
