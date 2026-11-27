@@ -57,7 +57,7 @@ From the whole range, a zoom opens each Act on today when it has work in progres
 
 ### Act sections
 
-Each Act head sticks to the top while its rows scroll. It holds the Act name, which is a button that folds the section, the date axis and the scroll window.
+Each Act head sticks to the top while its rows scroll. It holds the Act name, which is a button that folds the section, the date axis and the scroll window. A folded Act keeps the height of its head, so the name stays in place.
 
 The scroll window is a strip of the whole axis with a box over the part in view. Drag the box or press the strip to scroll. It is also a slider: the arrow keys, Page Up, Page Down, Home and End scroll it, and its value text reads "Showing Jan 2010 to Dec 2014".
 
@@ -67,20 +67,21 @@ An Act with no row left after the filters says so under its head. The rows box i
 
 ### Rows
 
-A click on a row opens its Record page, except on a link, a button or a mark. An arrow button before the project name minimizes the row to one line and opens it again. Rows start open.
+Only the project name and the work names are links to the Record page. A click on the rest of a row does nothing.
 
-An open row has these lines:
+A project that has works besides its assessment has an arrow button before its name. A project with only an assessment has no button. A project with the button starts collapsed. The button shows the other works as lines below the project's own line, and hides them again.
+
+Collapsed or expanded, the project's own line shows the assessment only. These lines are always there:
 
 1. The head line: the project name, a link to the Record page, and "ID" with the project number.
 2. The assessment's state, with "Assessment" in bold, then where it is ("Day 12 of Application Review, planned 30 days") or the last decision. The assessment's marks sit on the head line's track. A project with no assessment under the Act has the name only.
-3. One line for each other work, by start date. It holds the work's name as a link to the Record page, its state and its tags, and the work's marks sit on its track.
-4. The tags: "N days over limit", "Decision overdue" in red, and "Dates conflict" in yellow. Each tag sits under the line it belongs to.
+3. The assessment's tags: "N days over limit", "Decision overdue" in red, and "Dates conflict" in yellow.
 
-A minimized row shows the state of the work in progress, or the last decision, with the work type in bold. Its track packs the marks of every work onto one line.
+An expanded project adds one line for each other work, by start date. A work line holds the work's name as a link to the Record page, its state and its tags, and the work's marks sit on its track. Each tag sits under the line it belongs to.
 
 A phase with a planned length and no time limit in law shows "planned N days" and never an over tag.
 
-The track holds the marks. A link such as "‹ 2002 Act" or "2018 Act ›" sits where the work continues in an earlier or later Act. It jumps to that project's row and clears any filter that hides it.
+The track holds the marks. A link such as "‹ 2002 Act" or "2018 Act ›" sits where the work continues in an earlier or later Act. It jumps to that project's row, opens the Act if it is folded, and clears any filter that hides the row.
 
 ### Bars and markers
 

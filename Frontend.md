@@ -14,7 +14,7 @@ Every route requires a Keycloak session carrying `staff`, `sysadmin` or `demi-ad
 
 ## Shell
 
-The header holds an environment pill, a "How this is built" info modal and the account menu (My account, Active sessions, Sign out). Below 900px the header's menu button opens the sidebar as a drawer. At 900px and above the sidebar is a rail with its own collapse toggle, a 48px strip when collapsed.
+The header holds an environment pill, a "How this is built" info modal and the account menu (My account, Active sessions, Sign out). Below 900px the header's menu button opens the sidebar as a drawer. At 900px and above the sidebar is a rail with its own collapse toggle, a 48px strip when collapsed. It collapses and expands at once, with no slide.
 
 Sign out sends `client_id` and `post_logout_redirect_uri` to Keycloak, plus `id_token_hint` when a token is on hand. The realm ignores `redirect_uri`, so a stray copy would leave the user on the Keycloak page.
 
