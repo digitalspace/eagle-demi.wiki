@@ -19,6 +19,18 @@ Each work carries `milestones`, and each milestone a `kind` set by the API: `ext
 
 The API leaves out the Track copies that a sheet work replaces. A sheet work lists them in `replaces`, and the Record page tags that work "Also recorded in Track". A sheet work with no outcome of its own shows the outcome of its hidden Track copy, labelled "(from Track)", with the sheet's own dates.
 
+### Payload
+
+Each row of `GET /api/workplans` is one work. Two fields come from outside the work itself.
+
+- `team` and `staff`: on a Track work, the work's team and its active staff, as the nightly Track sync stored them ([[Sync-Architecture]], "Track works"). Each staff entry holds `name`, `role`, `username` and `email`, and no phone number. On any other work `team` is null and `staff` is empty. The staff are read from a stored side document, outside the visibility dials, so the route refuses callers above level 2 (staff).
+- `activityGroup`: one value per project, the same on every row of it. It is `active`, `completed` or `steady-state`, decided in that order:
+  1. `active`: a shown work of the project is running, of any type, so an amendment counts.
+  2. `completed`: no work is running and the project's EA decision is one of `Withdrawn`, `Application Withdrawn`, `Terminated`, `Assessment Terminated`, `Certificate Refused` or `Certificate Expired`. Case and surrounding spaces do not matter.
+  3. `steady-state`: everything else, including a project with no EA decision.
+
+  A project with an ending decision and a running work is `active`. The group follows what the caller may read: a caller who may not read the project's EA decision gets the group computed without it, so the project is `active` or `steady-state`, never `completed`. The decision itself is never in the payload. The list of names is `ENDED_DECISIONS` in `src/domain/workplans-activity.js`. The screens do not read `activityGroup`.
+
 ## Views
 
 A segmented control switches between four views, kept in the URL as `?view=timeline`, `list`, `pipeline` or `lookahead`. The default is the Timeline, and an unknown value falls back to it.
@@ -45,7 +57,7 @@ The Overview lists every project under each Act it has works in. It has one sect
 | Team | Any (default), or an EAO team. Keeps works of that team. | `team` |
 | Over a time limit | A checkbox that keeps rows with a phase past a time limit set in law. | `over=1` |
 
-Assigned to and Team read the staff and team of each work. The API sends neither, so both lists hold only their default choice. When either is set, works with no staff are hidden, and a note under the filters counts them.
+Assigned to and Team read the staff and team of each work ([[#payload]]). Their lists hold the names and teams found on the loaded works, and a work with no staff counts as unassigned. When either is set, works with no staff are hidden, and a note under the filters counts them.
 
 A default value drops its param, so a plain Overview has a plain URL. Back from a record restores the controls, focuses the row that was open and highlights it for a few seconds.
 
@@ -132,7 +144,7 @@ The facts are Project, Act, Work state, Started or Continued, and Decision, Deci
 
 Work state reads like "In progress, active", and Projected is marked as a warning when it passes the allotted days. A project with no assessment under the Act shows Project, Act and "Assessment: none under this Act".
 
-A People table follows the facts: one row per work with Work, Work state, Work lead, Responsible EPD and Team members, and a Team column when the works differ. It shows only for works that carry staff data, and the API sends none, so it is hidden. A Team fact shows when every work shares one team, and the API sends no team either.
+A People table follows the facts: one row per work with Work, Work state, Work lead, Responsible EPD and Team members, and a Team column when the works differ. It shows only for works that carry staff data, which are Track works with a stored staff entry. A Team fact shows when every work shares one team.
 
 The Timeline block has the Overview's zoom buttons, a range line and the chart rows. The Assessment group holds the assessment. The After the certificate group holds amendments, extensions and substantial starts, or a "No later works" row that says why there are none.
 

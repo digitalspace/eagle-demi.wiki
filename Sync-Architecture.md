@@ -275,13 +275,15 @@ The nightly `syncTrackTeams` run mirrors each project's Track works into `works[
 | Part | Rule |
 |---|---|
 | Work types | Track `WorkTypeEnum` ids 1, 2, 3, 5, 6, 7, 9, 10, 11, 15, 16. Ids 4, 8, 12, 13, 14 stay out. |
-| Reads | `GET /works` once. Per mirrored work: `GET /works/<id>/phases`, then `GET /milestones/workphases/<phase id>/events` for each phase. Outcome names: `GET /outcome-configurations/?configuration_id=<id>`, once per event configuration. |
+| Reads | `GET /works` once. Per mirrored work: `GET /works/<id>/phases`, then `GET /milestones/workphases/<phase id>/events` for each phase. Outcome names: `GET /outcome-configurations/?configuration_id=<id>`, once per event configuration. On dev and test, also per mirrored work: `GET /works/<id>/staff-roles?is_active=true`. Track is read only. |
 | Work keys stored | `trackWorkId`, `workTypeId`, `workType`, `title`, `eaAct`, `startDate`, `isActive`, `workState`, `decisionDate`, `anticipatedDecisionDate`, `outcome`, `phases`, `milestones`. |
 | Milestone keys stored | `name`, `position`, `eventType`, `actualDate`, `anticipatedDate`, `outcome`, `numberOfDays`. `eventType` is the Track event type id, an integer. |
-| Never stored | Staff text: notes, reason, decision maker. Events whose configuration is `HIDDEN` are dropped. Only the keys above are copied, so other Track columns stay out. |
+| Never stored | Staff text: notes, reason, decision maker. Phone numbers, and any staff field beyond the four in the Staff row. Events whose configuration is `HIDDEN` are dropped. Only the keys above are copied, so other Track columns stay out. |
 | Outcome | The outcome of the last phase's `END` milestone that has one. |
+| Staff | On dev and test only. Each work's team (`eao_team`) and its active staff: the work lead and the responsible EPD from the work row, then each active `staff-roles` row. One entry per person and role, holding `name`, `role`, `username` and `email`. `username` is the IDIR id suffixed `@idir`, or null. The entries are keyed by work and held in one `track-staff` document per project in the `works` container; work documents carry no staff. The `GET /workplans` route reads it ([[Workplans-Screen]], Payload). |
 | Budget | 10 minutes for the works pull, inside the 30 minute Function cap. Once spent, no further project's works are read and those projects keep their stored `works`. |
 | Failure | A failed read for one project logs `[seed] project <id> works` and leaves that project's stored `works`. |
+| Staff failure | A failed `staff-roles` read keeps that work and its stored staff entry. The `[seed] works pull` line counts these as `staffFailures=`. |
 | Log | `trackWorks=` and `trackWorksFailed=` on the `[track-teams]` line. |
 
 A run that reads no works, whether the flag is off or the Track feed is down, leaves stored `works` in place. The five-minute poll never reads works.
