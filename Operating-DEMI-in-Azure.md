@@ -90,6 +90,26 @@ parameters. Egress cost is in [[Azure-Environments]].
 3. A warm worker can serve the old build for minutes past the roughly 50-second cold start. Poll
    `BUILD_ID` until it flips rather than trusting the restart.
 
+The site update strategy decides what a deploy or an app-setting change does to traffic.
+
+- **`Recreate`** is the platform default. It restarts every instance at once and gives about a minute of 5xx.
+- **`RollingUpdate`** replaces instances in batches while the others keep serving.
+- **Set by Bicep**: `api-function-flex.bicep` sets `RollingUpdate` (`siteUpdateStrategy` under `functionAppConfig`), so an infra apply carries it.
+- **Set by hand**, for an environment without that apply (az CLI 2.87.0 or later):
+  ```
+  az functionapp update-strategy config set -g <resource-group> -n <app-name> --type RollingUpdate
+  az functionapp update-strategy config show -g <resource-group> -n <app-name>
+  ```
+- **Per environment**: test (`c4b0a8-test-rg`) runs `RollingUpdate`; prod (`rg-demi-prod`) runs `Recreate` until it is switched.
+
+On test under `RollingUpdate`, a deploy with the app idle, a deploy under load, and an app-setting
+add and remove each left no failed `/health` request on a one-per-second probe. Setting the strategy
+caused none either. Microsoft documents that an app on one instance can see a brief gap; the test showed none.
+
+Under `RollingUpdate`, old and new builds answer side by side for a few minutes. There is no
+automatic rollback. The only signal of which build answers is `BUILD_ID` from `/config`; repeat the
+request until it is stable.
+
 ## Deploy the frontend
 
 Test only. `scripts/deploy-azure.sh frontend` uploads the React bundle
