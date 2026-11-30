@@ -13,6 +13,8 @@ The rest of the React app is on [[Frontend]].
 
 Both routes read `GET /api/workplans` through one cached request. The route is staff only and registered only when `ENVIRONMENT` is `dev` or `test`. Route shape and access: [[Sources-and-Status]], Surfaces table.
 
+The server stores each person's minimized Acts and open projects at `/api/me/workplans-view`. The screens do not read it. Route, limits and gate: [[User-Data]].
+
 The screens show "Workplans are served on dev and test only." for a 404 and "Only staff can see the workplans." for a 403.
 
 Each work carries `milestones`, and each milestone a `kind` set by the API: `extension`, `interregnum`, `suspension`, `resumption`, `comment-period`, `decision`, `section-13`, `act-transition`, `submission` or `other`. `submission` is Track event type 8. The Record page lists it under Submissions, and the Overview shows it like `other`. The screens read the `kind`, so the browser never reads Track event type ids.

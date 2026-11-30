@@ -1,6 +1,6 @@
 # User data
 
-DEMI stores saved map areas, saved search queries and interface preferences per user. There is no account entity: a Keycloak session token is the account, and the owner of every row comes from the verified token, never from a client-supplied id.
+DEMI stores saved map areas, saved search queries, interface preferences and the Workplans view state per user. There is no account entity: a Keycloak session token is the account, and the owner of every row comes from the verified token, never from a client-supplied id.
 
 Routes are in `src/http/routes.js`, the controller in `src/controllers/nosql/userdata.js` and the repository in `src/repositories/userdata.js`.
 
@@ -8,13 +8,13 @@ Routes are in `src/http/routes.js`, the controller in `src/controllers/nosql/use
 
 The Cosmos NoSQL container `userdata` in database `demi` has partition key `/userId`. Every read and write is therefore single-partition. `userId` is the caller's Keycloak `preferred_username`, lowercased, so casing differences never split one user's rows across two owners.
 
-Item `id` is `<type>:<key>`: `lasso:<slug>` for a saved map area, `query:<slug>` for a saved search query, and the single row `prefs` for preferences. The `type` field repeats the discriminator so `GET /me/data` groups in one query. Polygon vertices (`ring`) are excluded from the indexing policy, because they are stored and never filtered on.
+Item `id` is `<type>:<key>`: `lasso:<slug>` for a saved map area, `query:<slug>` for a saved search query, the single row `prefs` for preferences, and the single row `workplans-view` for the Workplans view state. The `type` field repeats the discriminator so `GET /me/data` groups in one query. Polygon vertices (`ring`) are excluded from the indexing policy, because they are stored and never filtered on.
 
 `azure/modules/cosmos-nosql.bicep` declares the container, and the account-scoped Cosmos DB Data Contributor role covers it. The container table is in [[Architecture]].
 
 ## `/me` routes
 
-All six routes require a Keycloak bearer token (`authMiddleware`) and no `requireWrite` gate. Any signed-in staff account reads and writes its own rows, because the partition key already scopes every call to the caller.
+All eight routes require a Keycloak bearer token (`authMiddleware`) and no `requireWrite` gate. Any signed-in staff account reads and writes its own rows, because the partition key already scopes every call to the caller. A token with no `preferred_username` gets `403` on every route, so no caller shares an empty partition.
 
 | Method | Path | Body | Response |
 |---|---|---|---|
@@ -24,6 +24,8 @@ All six routes require a Keycloak bearer token (`authMiddleware`) and no `requir
 | PUT | `/me/queries` | `{ name, params }` | the saved query: `{ slug, name, params, savedAt }` |
 | DELETE | `/me/queries/:slug` | — | `{ message }`; `404` if the slug is not the caller's |
 | PUT | `/me/prefs` | `{ landing, perPage }` | the stored prefs: `{ landing, perPage }` |
+| GET | `/me/workplans-view` | — | `{ minimizedActs, openProjects }`; two empty arrays when nothing is stored |
+| PUT | `/me/workplans-view` | `{ minimizedActs, openProjects }` | the stored view: `{ minimizedActs, openProjects }` |
 
 ### Lassos (saved map areas)
 
@@ -45,6 +47,17 @@ Nothing validates that the parameters still name a real record type or filter. T
 
 The frontend writes `localStorage` first, so a change holds immediately and works signed out. When signed in, it also pushes the change through `PUT /me/prefs`, so the preference follows the user to another browser. See [[Frontend]].
 
+### Workplans view
+
+`PUT /me/workplans-view` replaces the person's whole `workplans-view` row, so the last write wins. The body holds exactly two lists and any other key is a `400`.
+
+| Field | Holds | Limit |
+|---|---|---|
+| `minimizedActs` | the integers `1996`, `2002` and `2018` | no other value |
+| `openProjects` | project ids | at most 1000 |
+
+Both lists are stored without duplicates and sorted. The body is at most 64 KiB, as for every write on this page. Both routes exist only when `ENVIRONMENT` is `dev` or `test`. The public host refuses the path, and the demo site host serves it. The Workplans screen does not read it ([[Workplans-Screen]]).
+
 ## Audit
 
 Reads are unaudited. Every write leaves one row through `auditEvent`:
@@ -56,3 +69,4 @@ Reads are unaudited. Every write leaves one row through `auditEvent`:
 | `userdata.query.save` | slug, query string length, whether it replaced an existing query; never the query string |
 | `userdata.query.delete` | slug |
 | `userdata.prefs.update` | the new `landing`/`perPage` values |
+| `userdata.workplansView.update` | the number of minimized Acts and open projects; never the ids |
