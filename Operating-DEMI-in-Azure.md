@@ -100,7 +100,7 @@ The site update strategy decides what a deploy or an app-setting change does to 
   az functionapp update-strategy config set -g <resource-group> -n <app-name> --type RollingUpdate
   az functionapp update-strategy config show -g <resource-group> -n <app-name>
   ```
-- **Per environment**: test (`c4b0a8-test-rg`) runs `RollingUpdate`; prod (`rg-demi-prod`) runs `Recreate` until it is switched.
+- **Per environment**: test (`c4b0a8-test-rg`) and prod (`rg-demi-prod`) both run `RollingUpdate`, set by hand with the command above.
 
 On test under `RollingUpdate`, a deploy with the app idle, a deploy under load, and an app-setting
 add and remove each left no failed `/health` request on a one-per-second probe. Setting the strategy
