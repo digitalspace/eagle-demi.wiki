@@ -180,6 +180,8 @@ A count of `null` means unknown, never zero. A leg that fails answers `null` and
 
 `CommentPeriod` is Cosmos-only: its count is `commentPeriodsRepo.countAll` under the caller's access and `keywords`, with no status filter. It is never `null`, since no index call can fail.
 
+For a caller who is not privileged, the `CommentPeriod` list, its count and this badge leave out periods whose parent project or notification the caller cannot read. The list builds the caller's readable parent ids first and adds `ARRAY_CONTAINS(@parentIds, c.projectId)` to the query, so the page and the count use the same filter. Pages stay full and the count equals the rows. Privileged callers are not filtered. On the per-project read (`and[project]`) the one parent is checked first, and an unreadable parent answers no rows and a count of 0. `periodRows` still drops any row whose parent the caller cannot read.
+
 `keywords` (or `q`) and `prefix` take the same defaults as `/search`, and `prefix=false` turns prefix matching off. The `datasets` parameter narrows which counts the response carries. All five are always computed, because a narrower request would split one cache entry into several.
 
 Every `/search` filter parameter (`and[...]`, `dataset`, `pageSize`, `sortBy`, `pageNum`, `fuzzy`, `project`, `top`, `docIds`, `period`) is a 400, because a silently ignored filter would answer a wrong count. The allow-list is `keywords`, `q`, `prefix` and `datasets`.
