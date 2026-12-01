@@ -34,8 +34,8 @@ Each row of `GET /api/workplans` is one work. Some fields come from outside the 
 
   A project with an ending decision and a running work is `active`. A project with a certificate or any other decision is not moved by the paused rule. The group follows what the caller may read. A caller who may not read the project's EA decision gets the group computed without it, so the project is `active` or `steady-state`, never `completed`, and the paused rule does not apply. The decision itself is never in the payload. The list of names is `ENDED_DECISIONS` in `src/domain/workplans-activity.js`. The screens do not read `activityGroup`.
 - `projectEpd` and `projectLead`: one person per project, the same on every row of it. Each is `{name, username, email}`, or null when no shown work gives one. The screens do not read them.
-  - `projectEpd`: the Responsible EPD of the shown work with the latest start date that has one. A work with no start date comes last, and ties go by work id.
-  - `projectLead`: the Work Lead of the first shown work that has one. Ongoing works (running or paused, latest start first) come first, then upcoming works (start after today, nearest first), then works decided in the last 90 days (latest decision first). A project with none of these, as most `steady-state` projects, has null.
+  - `projectEpd`: the Responsible EPD of the shown work with the latest start date that has one. A work with no start date comes last, and ties go by work id. A paused work counts here in every group.
+  - `projectLead`: the Work Lead of the first shown work that has one. Ongoing works (running, or paused in an `active` project; latest start first) come first. Upcoming works (start after today, nearest first) come next, then works decided in the last 90 days (latest decision first). A paused work in a project of any other group is left out of all three tiers. A project with none of these, as most `steady-state` projects, has null.
 
 ## Views
 
