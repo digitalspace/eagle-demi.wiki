@@ -160,7 +160,7 @@ with `{"error":"Authentication is unavailable. Retry the request."}` and the cal
 `log` mode the same request is served, and the warn carries `reason: 'key-lookup-failed'`.
 
 Keycloak sign-in fails the same way when the realm key set (JWKS) cannot be read: a fetch or network
-failure, an empty key set or the `jwks-rsa` rate limit. Strict and `passiveAuth` routes both answer
+failure or an empty key set. Strict and `passiveAuth` routes both answer
 503 with the same body, and the caller does not get the anonymous view. The API writes the error
 `[demi-api] JWKS signing key lookup failed`. A token whose `kid` is not in the key set is a bad
 token: strict routes answer 401 `Unauthorized. JWT verification failed.`, and `passiveAuth` routes
