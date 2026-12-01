@@ -219,7 +219,7 @@ Every search response carries an `x-total-count` header with the measured total,
 
 These routes take `passiveAuthMiddleware.strict` and `credentialsMiddleware`, the same as `GET /documents`. `strict` answers a rejected Bearer token with its 401 instead of serving the anonymous view. `GET /search` takes the lenient `passiveAuthMiddleware`. Each list route has a by-id route at `/:id`.
 
-When the credential lookup is down, a caller with an API key or APIM subscription gets 503 from both middleware variants, not the anonymous view.
+When the credential lookup is down, a caller with an API key, an APIM subscription or a Bearer token gets 503 from both middleware variants, not the anonymous view. For a Bearer token this means the Keycloak key set cannot be read; a token with an unknown `kid` still gets the 401 on `strict` routes.
 
 | Route | Filter |
 |---|---|

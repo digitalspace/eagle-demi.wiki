@@ -137,7 +137,7 @@ through Front Door. The check is in `dispatch` in `src/http/router.js`, after th
 |---|---|---|
 | empty | Off | Prod |
 | `log` | Serves the request and records why it skipped Front Door | Test |
-| `enforce` | Answers 403 | |
+| `enforce` | Answers 403, or 503 when the API key registry cannot be read | |
 
 A request passes when it came through the APIM gateway and also carries one of the Front Door edge
 secret, a non-empty `X-APIM-Subscription` (eagle-api's keyed `/machine` push) or an `X-Api-Key`
@@ -146,13 +146,25 @@ header. Paths under `/health` always pass, and Function admin endpoints and time
 
 Every request line (`evt: 'request'`) in `log` or `enforce` mode carries `edgeGate` when the request
 skipped Front Door. Its value is `no-gateway` (the request skipped APIM), `no-edge` (it came through
-APIM with no edge secret, subscription or key) or `bad-key` (an `X-Api-Key` that is not valid). The
-line already names the caller in `principal`, `keyId` and `client`.
+APIM with no edge secret, subscription or key), `bad-key` (an `X-Api-Key` that is not valid) or
+`key-lookup-failed` (the API key registry could not be read, so the key was not checked). The line
+already names the caller in `principal`, `keyId` and `client`. A failed lookup also writes the error
+`[demi-api] API key lookup failed`.
 
 In `log` mode only, the API also writes the warn `[demi-api] edge gate: request did not come through
 Front Door` (`evt: 'edge-gate'`, `path`, `reason`), and only when it did not verify the caller: an
 anonymous or refused request, or a route with no auth guard. A keyed or token caller that skips Front
-Door gets no warn, only the `edgeGate` property. `enforce` answers 403 and writes no warn.
+Door gets no warn, only the `edgeGate` property. `enforce` writes no warn. It answers 403 for every
+reason except `key-lookup-failed`. That reason is an outage, not a bad key, so `enforce` answers 503
+with `{"error":"Authentication is unavailable. Retry the request."}` and the caller can retry. In
+`log` mode the same request is served, and the warn carries `reason: 'key-lookup-failed'`.
+
+Keycloak sign-in fails the same way when the realm key set (JWKS) cannot be read: a fetch or network
+failure, an empty key set or the `jwks-rsa` rate limit. Strict and `passiveAuth` routes both answer
+503 with the same body, and the caller does not get the anonymous view. The API writes the error
+`[demi-api] JWKS signing key lookup failed`. A token whose `kid` is not in the key set is a bad
+token: strict routes answer 401 `Unauthorized. JWT verification failed.`, and `passiveAuth` routes
+serve the anonymous view.
 
 APIM Consumption keeps no gateway logs, so the request lines are the only count of direct traffic.
 Run this on `demi-logs-<env>`; every row should be a known caller:
