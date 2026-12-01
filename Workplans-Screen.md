@@ -23,15 +23,19 @@ The API leaves out the Track copies that a sheet work replaces. A sheet work lis
 
 ### Payload
 
-Each row of `GET /api/workplans` is one work. Two fields come from outside the work itself.
+Each row of `GET /api/workplans` is one work. Some fields come from outside the work itself.
 
 - `team` and `staff`: on a Track work, the work's team and its active staff, as the nightly Track sync stored them ([[Sync-Architecture]], "Track works"). Each staff entry holds `name`, `role`, `username` and `email`, and no phone number. A sheet work that replaces a Track work carries the team and staff of the first Track work in its `replaces`. A sheet work that replaces none has `team` null and `staff` empty. The staff are read from a stored side document, outside the visibility dials, so the route refuses callers above level 2 (staff).
 - `activityGroup`: one value per project, the same on every row of it. It is `active`, `completed` or `steady-state`, decided in that order:
   1. `active`: a shown work of the project is running, of any type, so an amendment counts.
   2. `completed`: no work is running and the project's EA decision is one of `Withdrawn`, `Application Withdrawn`, `Terminated`, `Assessment Terminated`, `Certificate Refused`, `Certificate Expired`, `Project Designated Non-Reviewable`, `Not Designated Reviewable` or `Regulatory Transfer`. Other decisions, such as `Certificate Not Required`, `Exemption Order` and `Pre-EA Act Approval`, do not end it. Case and surrounding spaces do not matter.
-  3. `steady-state`: everything else, including a project with no EA decision.
+  3. `active`: no work is running, the project has no decision yet, and a shown work is paused. No decision means the stored decision is missing or `In Progress`. A paused work is a Track work that Track marks inactive while its state is in progress or suspended, or a work in state `inactive`.
+  4. `steady-state`: everything else.
 
-  A project with an ending decision and a running work is `active`. The group follows what the caller may read: a caller who may not read the project's EA decision gets the group computed without it, so the project is `active` or `steady-state`, never `completed`. The decision itself is never in the payload. The list of names is `ENDED_DECISIONS` in `src/domain/workplans-activity.js`. The screens do not read `activityGroup`.
+  A project with an ending decision and a running work is `active`. A project with a certificate or any other decision is not moved by the paused rule. The group follows what the caller may read. A caller who may not read the project's EA decision gets the group computed without it, so the project is `active` or `steady-state`, never `completed`, and the paused rule does not apply. The decision itself is never in the payload. The list of names is `ENDED_DECISIONS` in `src/domain/workplans-activity.js`. The screens do not read `activityGroup`.
+- `projectEpd` and `projectLead`: one person per project, the same on every row of it. Each is `{name, username, email}`, or null when no shown work gives one. The screens do not read them.
+  - `projectEpd`: the Responsible EPD of the shown work with the latest start date that has one. A work with no start date comes last, and ties go by work id.
+  - `projectLead`: the Work Lead of the first shown work that has one. Ongoing works (running or paused, latest start first) come first, then upcoming works (start after today, nearest first), then works decided in the last 90 days (latest decision first). A project with none of these, as most `steady-state` projects, has null.
 
 ## Views
 
