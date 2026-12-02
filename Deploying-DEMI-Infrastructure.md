@@ -1,52 +1,81 @@
 # Deploying DEMI infrastructure
 
-This page covers deploying DEMI's Bicep by hand with `scripts/deploy-infra.sh`. Deploying the API, the frontend and the PDF title worker is [[Operating-DEMI-in-Azure]].
+This page covers deploying DEMI's Bicep (`azure/main.bicep`) with the `Infrastructure` workflow, `.github/workflows/infra.yaml`. Deploying the API, the frontend and the PDF title worker is [[Operating-DEMI-in-Azure]]. The workflow list is [[CI-Workflows]].
 
-## Deploy infrastructure
+## What triggers a run
 
-`scripts/deploy-infra.sh <env>` runs a what-if of the application layer. Flags go after `<env>`, in
-any order:
+| Trigger | Target | GitHub environment | What runs |
+|---|---|---|---|
+| Pull request that touches `azure/**` (not `azure/search/**`), the infra scripts or the workflow | test | `test-infra-plan` | What-if, written to the job summary. The identity cannot apply |
+| Push to `main` with the same paths | test | `test-infra` | What-if, then apply when the `test-infra` variable `INFRA_APPLY` is `true` |
+| Manual run on `main` | test | `test-infra` | What-if, then apply |
+| Manual run on a `v*` tag | prod | `prod-infra` | What-if, then apply |
 
-- `--live` deploys instead of what-if.
-- `--foundation` (with or without `--live`) includes the foundation layer too.
-- Prod additionally needs `CONFIRM_PROD=yes` exported before `--live` is honoured.
+A manual run on any other ref fails before it reads a secret. Fork and Dependabot pull requests are skipped, because they get no Azure token. A new run of a pull request cancels the one in progress; push and manual runs for one target queue.
 
-Two layers, two module lists:
+| Manual-run input | Default | Effect |
+|---|---|---|
+| `what-if-only` | `false` | Stops after the what-if |
+| `foundation` | `false` | Deploys the foundation layer too |
 
-- **Foundation** — deployed only with `--foundation`: `identity`, `key-vault`, `cosmos-nosql`,
-  `observability`, `audit-logs`, `foundry`, `ai-search`, `search-existing`, `apim`, `static-site`,
-  `document-storage`, `document-intake`, `cost-budget`.
-- **Application** — deployed on every run: `api-function-flex`, `devbox`, `secret-sync`,
-  `availability`, `pdf-title-worker`, `extraction-job`, and the cost-reader role assignment.
+## Layers
 
-**A change to any foundation module needs a `--foundation` run.** The script compares the commit of
-the newest successful `infra-fnd-*` deployment against the working tree. If a foundation module
-changed since then, or no such deployment exists, it refuses a `--live` application run and warns
-on a what-if.
+Two layers deploy from one template, `azure/main.bicep`.
 
-A change to `azure/main.bicep` or a `.bicepparam` file only warns.
+- **Foundation**: `identity`, `key-vault`, `cosmos-nosql`, `cosmos-alerts`, `observability`, `audit-logs`, `foundry`, `ai-search`, `search-existing`, `apim`, `static-site`, `document-storage`, `document-intake` and `cost-budget` (the general budget and the extraction budget).
+- **Application**: `api-function-flex`, `secret-sync`, `pdf-title-worker`, `extraction-job`, `secret-rotator`, `availability` and `devbox`, plus the Cost Management Reader role assignment for the DEMI identity.
 
-An application-mode what-if lists the foundation's resources under "ignore", not as deletions,
-because the application template does not manage them. A missing foundation resource fails the
-application run with `ResourceNotFound` on its `existing` lookup.
+A run deploys the foundation when the `foundation` input is on, when the resource group holds no successful `infra-fnd-*` deployment, or when a foundation file changed since the newest one. Foundation files are the modules above, `azure/main.bicep` and the `azure/main.*.bicepparam` files. The preflight compares the commit in that deployment's name with `HEAD`.
 
-**A new environment needs `--foundation --live` first**, then application runs after.
+An application-only what-if lists the foundation's resources as ignored, not as deletions. Each run names its ARM deployment `infra-fnd-<sha>-<hhmmss>` or `infra-app-<sha>-<hhmmss>`, with the short commit and the UTC start time.
 
-A `--live` run ends with `scripts/check-api-functions.sh <env>`, a read-only check that finds functions a setting turns on but `demi-api-fc-<env>` has not registered. A function registers only at an API code deploy, so a setting added by infra can leave it missing; the check names it and `deploy-infra.sh` exits 5. Re-run the API workflow (`azure-deploy-staging-api.yaml` for test; `gh workflow run azure-deploy-prod.yaml --ref <tag> -f version=<tag>` for prod, with `<tag>` the live tag; the prod environment accepts only `v*` tag refs), then run the check again.
+A foundation deployment takes about 4 to 6 minutes and an application deployment about 26 seconds to 1 minute (measured 2026-11-12, last 15 runs of each on test and prod). The slowest foundation run of those on test took about 21 minutes. The job stops at 60 minutes.
 
-Each run names its ARM deployment `infra-fnd-<sha>-<hhmmss>` with `--foundation` and `infra-app-<sha>-<hhmmss>` without. `<sha>` is the short HEAD commit, or `manual` when git cannot read it, and `<hhmmss>` is the UTC start time.
+A failed Foundry module blocks `deploy-api-function-flex`, because the module's endpoint output never resolves. Once the Foundry private endpoint is Approved, set `deployFoundryPrivateEndpoint=false` to skip re-creating it.
 
-A foundation deployment takes about 4 to 6 minutes and an application deployment about 26 seconds to 1 minute (measured 2026-11-12, last 15 runs of each on test and prod). Some foundation runs take longer: the slowest of those 15 on test took about 21 minutes.
+## Deploy to test
 
-A failed Foundry module blocks `deploy-api-function-flex`, because the module's endpoint output never
-resolves. Once the Foundry private endpoint is Approved, set `deployFoundryPrivateEndpoint=false` to
-skip re-creating it.
+1. Open a pull request that changes `azure/**`. Read the what-if in the job summary of the `What-if test` job.
+2. Merge it. The push to `main` runs the what-if again and applies when `INFRA_APPLY` is `true` on `test-infra`.
+3. When `INFRA_APPLY` is not `true`, run the workflow by hand on `main`: `gh workflow run infra.yaml --ref main`. Add `-f what-if-only=true` to stop after the what-if.
+4. Add `-f foundation=true` to deploy the foundation layer regardless of what changed.
 
-### Name the optional secrets
+## Deploy to prod
 
-`optionalSecretNames` in a param file lists the vault secrets the environment holds. The template
-cannot see the vault, so a name states that the secret exists. `deploy-infra.sh` reads the list as
-literal strings, so a name cannot contain `${environmentName}`.
+1. Tag the release ([[Release-Process]]) and confirm the same change applied on test.
+2. Run the what-if: `gh workflow run infra.yaml --ref <tag> -f what-if-only=true`. Read the job summary.
+3. Run the apply: `gh workflow run infra.yaml --ref <tag>`. The `prod-infra` environment accepts only `v*` tags.
+
+## What the preflight checks
+
+`scripts/infra-preflight.sh <test|prod>` runs before the what-if. It needs no devbox and no `oc`. It exits 3 and refuses the deploy when a check fails.
+
+| Check | Source | Result when it fails |
+|---|---|---|
+| Every secret name the app resolves is in `demi-kv-<env>` | Names from `requiredSecretNames` in `key-vault.bicep` and `optionalSecretNames` in the param file, listed through ARM | Refuses. Set the value with `az keyvault secret set` from the devbox, then rerun |
+| `extraction-job-api-key` is in the vault | Same list | The extraction job module is skipped; every other module deploys |
+| The `DEVBOX_SSH_PUBLIC_KEY` variable is an OpenSSH public key and equals the key of `demi-devbox-<env>` | Variable on the GitHub environment; live key from `az vm show` | Refuses, because ARM cannot change the key of an existing VM |
+
+After the apply, `scripts/infra-postdeploy.sh <test|prod>` checks `demi-api-fc-<env>`. `EAGLE_API_BASE` must be set, six credential settings must be Key Vault references, and the platform must report each reference as resolved. It exits 4 when one fails, after one stop and start of the app. It runs after a failed apply too, because a partial apply can reach the app settings.
+
+Then `scripts/check-api-functions.sh <env>` checks that each function an app setting turns on is registered. A function the deploy added registers only on the next API code deploy, so the check warns and names the workflow to rerun ([[CI-Deploy-Workflows]]). For test that is `azure-deploy-staging-api.yaml` on `main`. For prod it is `gh workflow run azure-deploy-prod.yaml --ref <tag> -f version=<tag>`, with `<tag>` the live tag, because the prod environment accepts only `v*` tag refs. After the rerun, check again with `scripts/check-api-functions.sh <env>`.
+
+The what-if summary lists resource paths and change types only. Property values can hold a setting, so none is printed.
+
+## Set up an environment
+
+`scripts/bootstrap-infra.sh [--dry-run] --env <test|prod> <resource-group>` creates the identities, custom roles and federated credentials the workflow signs in with. It runs once per environment, by hand, as someone who can create roles and role assignments there. Rerunning updates the roles in place.
+
+| Environment | Identities | GitHub environments |
+|---|---|---|
+| test | `eagle-demi-infra-plan-test` (what-if only), `eagle-demi-infra-test` | `test-infra-plan`, `test-infra` |
+| prod | `eagle-demi-infra-prod` | `prod-infra` |
+
+Each GitHub environment holds the secrets `AZURE_CLIENT_ID` and `AZURE_TENANT_ID`, and the variables `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP` and `DEVBOX_SSH_PUBLIC_KEY`. The script prints the command that reads each value. `test-infra` also holds `INFRA_APPLY`. A new environment needs a foundation run first; the preflight selects it when no `infra-fnd-*` deployment exists.
+
+## Name the optional secrets
+
+`optionalSecretNames` in a param file lists the vault secrets the environment holds. The template cannot see the vault, so a name states that the secret exists. The preflight reads the list as literal strings, so a name cannot contain `${environmentName}`.
 
 | Secret left unnamed | Effect |
 |---|---|
@@ -55,27 +84,25 @@ literal strings, so a name cannot contain `${environmentName}`.
 | `openshift-token-<env>`, plus `dev-openshift-token` on the nonprod vault, which also serves 6cdc9e-dev | No secret-sync app deploys (`syncNamespaces`) |
 | `extraction-job-api-key` | No extraction job module and no extraction budget |
 
-Before it deploys, `deploy-infra.sh` checks that `demi-kv-<env>` holds every required name and every
-name in `optionalSecretNames`. A missing name stops the run with exit 3, because an unresolved
-Key Vault reference reads as an empty credential.
+## Repoint audit rows
 
-`extraction-job-api-key` is the exception. When the vault lacks it, the script sets
-`DEPLOY_EXTRACTION_JOB` to `false`, skips only the job module and its budget, and deploys every
-other module. Set the secret from the devbox and re-run to deploy the job.
+`analyticsDcrEndpoint` and `analyticsDcrImmutableId` send privileged-action audit rows to `EagleAudit_CL` in `analytics-logs-<env>`; usage counters stay on DEMI's own rule. Existing `DemiAudit_CL` rows cannot move, because the Logs Ingestion API overwrites a `TimeGenerated` older than two days. They age out, and `analyticsWorkspaceCustomerId` lets `GET /admin/audit` read both.
 
-### Repoint audit rows
+## Run by hand
 
-`analyticsDcrEndpoint` and `analyticsDcrImmutableId` send privileged-action audit rows to
-`EagleAudit_CL` in `analytics-logs-<env>`; usage counters stay on DEMI's own rule. Existing
-`DemiAudit_CL` rows cannot move, because the Logs Ingestion API overwrites a `TimeGenerated` older
-than two days. They age out, and `analyticsWorkspaceCustomerId` lets `GET /admin/audit` read both.
+These deploys are not in the workflow.
+
+| What | How |
+|---|---|
+| Document backup | `azure/modules/document-backup.bicep` with `azure/document-backup.<env>.bicepparam`; it writes a delete lock ([[Document-Backup]]) |
+| `demi-search-prod` | `azure/ai-search.prod.bicepparam` ([[Azure-Environments]]) |
+| One Cosmos indexing policy | `scripts/apply-cosmos-index.sh`, below |
+| Search indexes, indexers, datasources | `scripts/demi-devbox.sh apply` ([[Operating-DEMI-Data-Plane]]) |
+
+An apply replaces the whole `appSettings` collection. A setting set by hand on the app is gone after the next apply, so add it to the Bicep parameters.
 
 ### Apply a Cosmos indexing policy alone
 
-`scripts/apply-cosmos-index.sh <test|prod> <container> [--live]` compares the indexing policy
-declared for the container in `azure/modules/cosmos-nosql.bicep` with the live one on
-`demi-cosmos-<env>`, and prints the diff. It is a dry run unless `--live` is given; prod `--live`
-also needs `CONFIRM_PROD=yes`. Use it for an index-only change instead of a `--foundation --live`
-run.
+`scripts/apply-cosmos-index.sh <test|prod> <container> [--live]` compares the indexing policy declared for the container in `azure/modules/cosmos-nosql.bicep` with the live one on `demi-cosmos-<env>`. It prints the diff and applies nothing unless `--live` is given. Prod `--live` also needs `CONFIRM_PROD=yes`, a fetch of `origin/main`, and `cosmos-nosql.bicep` identical to `origin/main`. Use it for an index-only change instead of a foundation run.
 
 Cosmos rebuilds the index in the background, so queries on an added path may scan until it finishes.

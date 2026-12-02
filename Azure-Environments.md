@@ -86,7 +86,7 @@ azure/
 ```
 
 `main.bicep` always wires `api-function-flex` when the Flex subnet id is set. Foundation modules
-need `deployFoundation`, which `scripts/deploy-infra.sh` sets with `--foundation` ([[Deploying-DEMI-Infrastructure]]).
+need `deployFoundation`, which the infra preflight sets and the `foundation` input forces ([[Deploying-DEMI-Infrastructure]]).
 Each of these deploys only when its flag is true:
 
 | Module | Gate |
@@ -99,7 +99,7 @@ Each of these deploys only when its flag is true:
 | `pdf-title-worker` | `deployPdfTitleWorker` and its API-key secret in `optionalSecretNames` |
 
 Prod deploys none of `ai-search`, `document-storage`, `document-intake`, `foundry` or `static-site`.
-`document-backup` deploys on its own from its two param files.
+`document-backup` deploys on its own from its two param files, by hand, outside `infra.yaml`.
 
 The frontend is not an App Service. The bundle is blobs in the `$web` container of a storage
 account, published through a shared **Azure Front Door Standard** profile, `eagle-edge-<env>`. Two
@@ -120,7 +120,7 @@ Bicep only.
 
 `main.prod.bicepparam` sets `deploySearch=false` with `existingSearchEndpoint` (module
 `search-existing.bicep`, pointing at the shared `demi-search-prod`) and `deployEnrichment=false`, which leaves prod without the `wildfires`, `mines` and `regulatoryRecords` containers.
-Deploying, including the prod `CONFIRM_PROD` guard, is in [[Operating-DEMI-in-Azure]].
+Deploying is in [[Deploying-DEMI-Infrastructure]].
 
 The Cosmos accounts keep the full-text and vector search preview capabilities enrolled but unused. Removing them needs its own decision, because native fuzzy full-text was a silent no-op.
 

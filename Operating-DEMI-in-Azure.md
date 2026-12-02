@@ -39,7 +39,7 @@ Traps:
 
 ## Deploy infrastructure
 
-Infrastructure is deployed by hand with `scripts/deploy-infra.sh`: layers, flags, optional secrets and index-only changes are on [[Deploying-DEMI-Infrastructure]].
+The `Infrastructure` workflow (`infra.yaml`) deploys the Bicep. Triggers, layers, the preflight, optional secrets and index-only changes are on [[Deploying-DEMI-Infrastructure]].
 
 ## Deploy the PDF title worker
 
@@ -70,7 +70,7 @@ object store. The mode is described in [[ADR-011-Public-Read-Surface]]. Five set
 | `DOWNLOAD_STREAM_MAX_CONCURRENT` | Function app setting, default `2` per instance | The direct pool: streams one instance serves at once for callers that are not anonymous requests through the edge. Past it these callers get the `302`. `0` means no limit. |
 | `DOWNLOAD_STREAM_EDGE_MAX_CONCURRENT` | Function app setting, default `6` per instance | The edge pool: whole-file streams for anonymous requests through the edge (`X-Edge-Secret`), including `/demi/api/documents/<id>/download?inline=1`. Past it the answer is `503` with `Retry-After: 5`. `0` means no limit. A closed range of 8 MiB or less from Front Door takes no slot from either pool. |
 | `enableHttpStream` | `api/index.js`, `app.setup({ enableHttpStream: true })` | The Functions host passes the response body through instead of buffering it. Ships with the API package. |
-| `buffer-response="false"` | APIM policy on `forward-request` (`apim.bicep`) | APIM passes the body through. Needs a `--foundation` run of `deploy-infra.sh` (see [[Deploying-DEMI-Infrastructure]]). |
+| `buffer-response="false"` | APIM policy on `forward-request` (`apim.bicep`) | APIM passes the body through. Needs an infra run with the `foundation` input on (see [[Deploying-DEMI-Infrastructure]]). |
 
 An anonymous request through the edge gets the bytes, a `404` or a `503`, never the `302`; a type not shown inline goes as an attachment. Setting `DOWNLOAD_STREAM_MAX_BYTES=0` on the Function app, without a deploy, restores the `302`. Cached copies then stay at the edge for up to 5 minutes.
 
@@ -78,8 +78,8 @@ A reload recovers a `503` with `Retry-After: 5`. A sustained one with the edge p
 
 A slow client holds a slot for the whole stream, so the pool size is the number of such clients one instance serves. A 119 MB PDF streamed whole through the Front Door edge to a client capped at about 373 KB/s took 328 seconds with no cut (measured 2026-11-12 on test). Front Door fetches the origin in ranges of 8 MiB or less, so no request into the Function runs long enough to hit the ~230 s platform limit.
 
-No Bicep parameter declares these settings, and `deploy-infra.sh` writes `appSettings` as a
-whole collection, so the next run removes a value set by hand. To keep one, add it to the Bicep
+No Bicep parameter declares these settings, and an infra apply writes `appSettings` as a
+whole collection, so the next apply removes a value set by hand. To keep one, add it to the Bicep
 parameters. Egress cost is in [[Azure-Environments]].
 
 ## Restart the API
@@ -242,7 +242,7 @@ A merge to `main` redeploys test and restarts the Flex app container. A detached
 container dies with the restart; a devbox job survives, because it runs on a separate VM. Resume a
 killed in-container job from its checkpoint.
 
-Infrastructure has no CI path: `scripts/deploy-infra.sh` is hand-run (see [[Deploying-DEMI-Infrastructure]]).
+`infra.yaml` deploys infrastructure; a merge to `main` that touches `azure/**` runs its what-if on test (see [[Deploying-DEMI-Infrastructure]]).
 
 ## See also
 

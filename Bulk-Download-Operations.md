@@ -7,7 +7,7 @@ How to turn the feature on in an environment and how to work the poison queues. 
 1. Set `bulkDownloadsQueue` in the environment's `.bicepparam` file (`azure/main.test.bicepparam` or `azure/main.prod.bicepparam`). Empty means the feature is off and no worker registers.
 2. Leave `bulkCleanupSchedule` empty to get the cleanup timer on its default schedule, `0 30 3 * * *`. Set it only to move that hour. The sweep deletes zip parts past `bulkZipRetentionDays`. The job row lives for `bulkJobTtlDays`, which is longer, so a poll answers `expired` rather than a 404 until Cosmos TTL removes the row.
 3. Optionally set `deployBulkDownloadPoisonAlert = true` in the same file to deploy the poison-queue alert.
-4. Run `scripts/deploy-infra.sh <env> --live` by hand; see [[Deploying-DEMI-Infrastructure]] for the what-if/live convention. Infrastructure has no CI path.
+4. Deploy the infrastructure with `infra.yaml`; see [[Deploying-DEMI-Infrastructure]] for the what-if and apply flow.
 5. Confirm the `BULK_DOWNLOADS_QUEUE` and `BULK_CLEANUP_SCHEDULE` app settings landed on `demi-api-fc-<env>`. Then confirm `POST /api/bulk-downloads` with two ids answers 202, not 503.
 
 ## Set `TRUSTED_PROXY_IPS` per environment
@@ -16,7 +16,7 @@ The anonymous bulk-download quota keys on caller IP (see [[Bulk-Download]] Acces
 
 1. Find the egress address (or pod network CIDR) of that proxy. It is the address APIM sees asserted as `X-Client-Ip` on every request that passes through the proxy.
 2. Set `trustedProxyIps` in the environment's `.bicepparam` file to that address. A comma-separated list accepts several. An entry with a `/` is read as a CIDR (`10.0.0.0/8` for an in-cluster router hop); anything else is an exact match.
-3. Run `scripts/deploy-infra.sh <env> --live` by hand.
+3. Deploy the infrastructure with `infra.yaml`.
 4. Confirm `TRUSTED_PROXY_IPS` landed in the `demi-api-fc-<env>` app settings.
 5. Through the proxy, start two anonymous bulk-download jobs. Both must count against the same quota bucket; the earlier one counts toward `BULK_MAX_PENDING`.
 

@@ -45,7 +45,7 @@
 - [PDF Titles](PDF-Titles) — public name written into stored PDFs, run, restore
 - [Secret Sync](Secret-Sync) — Key Vault, secret-sync Function app, required names
 - [Operating DEMI in Azure](Operating-DEMI-in-Azure) — deploy, verify
-  - [Deploying DEMI Infrastructure](Deploying-DEMI-Infrastructure) — `deploy-infra.sh`, layers, flags
+  - [Deploying DEMI Infrastructure](Deploying-DEMI-Infrastructure) — `infra.yaml`, layers, preflight
   - [Operating the DEMI Data Plane](Operating-DEMI-Data-Plane) — devbox access, probes, audit and cost reads
   - [Edge ban detector](Edge-Ban-Detector) — hourly timer, modes, kill switch, soak and promote
 - [CI Workflows](CI-Workflows) — every GitHub Actions workflow, trigger, identity, roles

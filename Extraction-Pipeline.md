@@ -72,7 +72,7 @@ A failed send logs `[extraction] enqueue failed` and raises no alert.
 
 ### Job resources
 
-`azure/modules/extraction-job.bicep` defines them, and `azure/main.bicep` deploys them when `deployExtractionJob` is true and the API flex subnet, the queue name, the extraction subnet and the image digest are set, and `extraction-job-api-key` is in `optionalSecretNames`. `scripts/deploy-infra.sh` sets `deployExtractionJob` false when the vault lacks that secret. Test sets them. Prod leaves `extractionQueue`, `extractSubnetId` and `extractionJobImage` empty in `azure/main.prod.bicepparam`, so prod has no job.
+`azure/modules/extraction-job.bicep` defines them, and `azure/main.bicep` deploys them when `deployExtractionJob` is true and the API flex subnet, the queue name, the extraction subnet and the image digest are set, and `extraction-job-api-key` is in `optionalSecretNames`. `scripts/infra-preflight.sh` skips the job module when the vault lacks that secret. Test sets them. Prod leaves `extractionQueue`, `extractSubnetId` and `extractionJobImage` empty in `azure/main.prod.bicepparam`, so prod has no job.
 
 | Resource | Value |
 |---|---|

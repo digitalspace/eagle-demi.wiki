@@ -73,7 +73,7 @@ The names `demi-kv-<env>` must hold for the API to start, from `requiredSecretNa
 | `admin-api-key` | break-glass sysadmin credential |
 | `track-client-secret` | Keycloak client secret of the Track service account |
 | `role-sync-client-secret` | Keycloak client secret the team sync grants roles with |
-| `docling-api-key` | required by the deploy (`requiredSecretNames`, and `deploy-infra.sh` exits 3 without it) and set as the API's `DOCLING_API_KEY`, but no code reads it or sends it anywhere. Never accepted inbound. The extraction job does not use it |
+| `docling-api-key` | required by the deploy (`requiredSecretNames`, and `scripts/infra-preflight.sh` exits 3 without it) and set as the API's `DOCLING_API_KEY`, but no code reads it or sends it anywhere. Never accepted inbound. The extraction job does not use it |
 | `minio-access-key` | object-store access key for the NRS store the corpus lives in |
 | `minio-secret-key` | object-store secret key paired with it |
 | `analytics-shared-header` | header APIM stamps on every analytics call |
@@ -87,7 +87,7 @@ Optional per environment, named in that environment's `optionalSecretNames` para
 | `edge-secret` | value eagle-edge's Front Door rule set stamps as `X-Edge-Secret` | where Front Door fronts the app |
 | `openshift-token-<env>` | ServiceAccount token the sync writes OpenShift Secrets with | every environment that syncs |
 | `dev-openshift-token` | the same, for `6cdc9e-dev` | `demi-kv-test` only |
-| `extraction-job-api-key` | registry key the Container Apps extraction job sends as `X-Api-Key`; principal `extraction-job`, `demi-service-write` | test, where the job runs. Absent, `deploy-infra.sh` skips the job and deploys the rest |
+| `extraction-job-api-key` | registry key the Container Apps extraction job sends as `X-Api-Key`; principal `extraction-job`, `demi-service-write` | test, where the job runs. Absent, `scripts/infra-preflight.sh` skips the job and the workflow deploys the rest |
 
 The secret sync does not map `apim-gateway-secret`, `edge-secret`, `analytics-shared-header` or
 `analytics-audit-header`. `demi-secret-rotator-<env>` owns those four; see the eagle-demi README,

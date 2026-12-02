@@ -64,7 +64,7 @@ A document row owes a re-stamp from the moment the change is durable. The flag i
 - The nightly reconcile counts flagged rows as `parentFieldsPending=N` on the line `demi-reconcile-drift-<env>` alerts on.
 - `backfill-chunk-parent-fields.js --pending --live` walks exactly those documents, re-stamps them and clears the flag.
 - An eagle-api push replaces the whole row and carries the flag across.
-- The `documents` container's indexing policy in `azure/modules/cosmos-nosql.bicep` includes `/parentFieldsPending/?`. CI never deploys infra; an index-only change can use `scripts/apply-cosmos-index.sh`, see [[Deploying-DEMI-Infrastructure]].
+- The `documents` container's indexing policy in `azure/modules/cosmos-nosql.bicep` includes `/parentFieldsPending/?`. An infra deploy applies it; an index-only change can use `scripts/apply-cosmos-index.sh`, see [[Deploying-DEMI-Infrastructure]].
 
 ### Clearing the flag
 

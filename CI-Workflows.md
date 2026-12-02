@@ -1,6 +1,6 @@
 # CI Workflows
 
-This page indexes every GitHub Actions workflow in `digitalspace/eagle-demi`. Deploy steps and identities are in [[CI-Deploy-Workflows]]. Hand deploys are [[Operating-DEMI-in-Azure]]; versions and rollback are [[Release-Process]].
+This page indexes every GitHub Actions workflow in `digitalspace/eagle-demi`. Deploy steps and identities are in [[CI-Deploy-Workflows]]. Hand deploys are [[Operating-DEMI-in-Azure]]; infrastructure deploys are [[Deploying-DEMI-Infrastructure]]; versions and rollback are [[Release-Process]].
 
 ## Workflows
 
@@ -13,6 +13,7 @@ This page indexes every GitHub Actions workflow in `digitalspace/eagle-demi`. De
 | Deploy DEMI secret sync to Azure staging | `azure-deploy-staging-secret-sync.yaml` | push to `main` under `src/secret-sync/**` (plus the shared logger and config paths), or `workflow_dispatch` | `deploy-azure-staging-secret-sync`, queues |
 | Deploy DEMI PDF title worker to Azure staging | `azure-deploy-staging-pdf-title.yaml` | push to `main` under `pdf-title/**` (not `pdf-title/test_*.py`), `scripts/package-pdf-title.sh` or the workflow file, or `workflow_dispatch` | `deploy-azure-staging-pdf-title`, queues |
 | Probe production search data | `prod-health.yaml` | every 6 hours (`17 */6 * * *` UTC), or `workflow_dispatch` | `prod-health`, queues |
+| Infrastructure | `infra.yaml` | `pull_request` → `main` and push to `main` under `azure/**` (not `azure/search/**`) and the infra scripts, or `workflow_dispatch` | `infra-pr-<PR number>` cancels in progress; `infra-<test or prod>` queues |
 | Tag and draft release | `draft-release.yaml` | push to `main`, or `workflow_dispatch` | `draft-release`, queues |
 | Extraction job image | `extraction-job-image.yaml` | push of a tag `extract-v*` | `extraction-job-image-<tag>`, queues |
 
@@ -65,9 +66,17 @@ Dependabot waits 7 days after a release (`cooldown`). Yarn refuses packages newe
 
 The repository has no CodeQL workflow file. GitHub's default CodeQL setup scans it (state `configured`, weekly schedule, queried with `gh api repos/digitalspace/eagle-demi/code-scanning/default-setup`). Findings go to the Security tab, not to the PR.
 
-## Infrastructure has no CI path
+## Infrastructure
 
-None of the four deploy identities holds a role at resource-group scope, so CI cannot run an ARM deployment. Bicep changes go through `scripts/deploy-infra.sh` by hand ([[Azure-Environments]], [[Deploying-DEMI-Infrastructure]]).
+`infra.yaml` deploys `azure/main.bicep`. Triggers, inputs, environments and steps are on [[Deploying-DEMI-Infrastructure]].
+
+| Identity | GitHub environment | Use |
+|---|---|---|
+| `eagle-demi-infra-plan-test` | `test-infra-plan` | Pull-request what-if on test; cannot apply |
+| `eagle-demi-infra-test` | `test-infra` | Apply on test |
+| `eagle-demi-infra-prod` | `prod-infra` | Apply on prod, from a `v*` tag only |
+
+`scripts/bootstrap-infra.sh` creates the identities and gives each a custom role on the resource group. The app-deploy identities in [[CI-Deploy-Workflows]] hold no role at that scope, so they cannot run an ARM deployment.
 
 ## Deploy timing
 
@@ -76,7 +85,7 @@ A staging API deploy takes about 3.5 minutes (measured 2026-09-05), of which abo
 ## Guards and the failures behind them
 
 - **Rewrite-then-assert in `scripts/point-env-js.sh`**: `sed` exits 0 on a no-op match, so each `env.js` rewrite is followed by a `grep` that fails the job. A staging bundle once shipped pointing at the dev Keycloak realm and looked healthy.
-- **Template runs never blank a credential**: `what-if` masks `@secure()` values, and an unset secret parameter once overwrote live app keys with an empty string. The Bicep now carries no credential parameters, and `scripts/deploy-infra.sh` requires `CONFIRM_PROD=yes` before an apply.
+- **Template runs never blank a credential**: `what-if` masks `@secure()` values, and an unset secret parameter once overwrote live app keys with an empty string. The Bicep carries no credential parameters, and `scripts/infra-preflight.sh` refuses a deploy when `demi-kv-<env>` lacks a secret name the app resolves.
 - **One symlink hop in `scripts/package-api.py`**: `walk()` follows one symlink per path, because an unbounded walk once built a 202 MB zip that hung the deploy. Its docstring records two broader rules that lost content.
 - **`scripts/wait-for-function.sh`**: after every `config-zip` it polls `az functionapp function list` every 20 seconds, up to 10 times. A Flex publish can succeed while the host registers no trigger, and every route then 404s or the queue never drains.
 - **`/health` smoke test**: a registered route does not prove it serves, so the staging API deploy calls `/health` after the wait.
@@ -91,5 +100,6 @@ A staging API deploy takes about 3.5 minutes (measured 2026-09-05), of which abo
 
 - [[CI-Deploy-Workflows]]: eagle-demi staging and production deploys
 - [[Operating-DEMI-in-Azure]]: deploy by hand, restart, verify
+- [[Deploying-DEMI-Infrastructure]]: the infrastructure workflow, preflight and bootstrap
 - [[Release-Process]]: how a version is cut, tagged and shipped
 - [[Azure-Environments]]: subscriptions, Bicep, cost

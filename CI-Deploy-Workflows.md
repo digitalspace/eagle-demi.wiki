@@ -1,6 +1,6 @@
 # CI Deploy Workflows (eagle-demi)
 
-The `eagle-demi` deploy workflows ship to Azure staging (API, frontend, secret sync, PDF title worker) and production. The workflow index, PR validation and repository settings are in [[CI-Workflows]]. Hand deploys are in [[Operating-DEMI-in-Azure]].
+The `eagle-demi` deploy workflows ship to Azure staging (API, frontend, secret sync, PDF title worker) and production. The workflow index, PR validation and repository settings are in [[CI-Workflows]]. Hand deploys are in [[Operating-DEMI-in-Azure]]. The infrastructure workflow, with its own identities, is [[Deploying-DEMI-Infrastructure]].
 
 ## Identities
 

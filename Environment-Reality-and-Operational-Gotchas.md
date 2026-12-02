@@ -71,7 +71,7 @@ No `ENABLE_ORYX_BUILD` or `WEBSITE_RUN_FROM_PACKAGE`: Flex takes its runtime fro
 `demi-api-fc-prod` carries the same names with prod values. Three differ by design: `CORS_ORIGIN` and
 `ENRICHMENT_SOURCES` are empty, and `SUMMARY_ENABLED` is `false`.
 
-`appSettings` is a whole-collection PUT, so a template run that omits a setting deletes it from the running app. Every credential setting is a Key Vault reference composed from a secret *name* (`@Microsoft.KeyVault(SecretUri=...)`). A template run cannot blank one. `scripts/deploy-infra.sh` checks that `demi-kv-<env>` holds every name the app will resolve; see [[Secret-Sync]].
+`appSettings` is a whole-collection PUT, so a template run that omits a setting deletes it from the running app. Every credential setting is a Key Vault reference composed from a secret *name* (`@Microsoft.KeyVault(SecretUri=...)`). A template run cannot blank one. `scripts/infra-preflight.sh` checks that `demi-kv-<env>` holds every name the app will resolve; see [[Secret-Sync]].
 
 ## Two ceilings accepted on purpose
 
