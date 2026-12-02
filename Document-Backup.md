@@ -1,12 +1,18 @@
 # Document backup
 
 An Azure Blob Storage archive holds a copy of every stored document original. It exists so a
-document can be put back if a job overwrites the original in the object store. This page covers the
-account, who can touch it, how to take a backup, and how to check one document. Reverting and the
-restore drill are in [[Document-Backup-Restore]].
+document can be put back if a job overwrites the original in the object store.
+
+A sweep in the API app keeps the archive current by copying each original it lacks. An operator run
+copies the whole bucket and proves the copy complete.
+
+This page covers the account, who can touch it, the sweep, how to take a backup, and how to check one
+document. Reverting and the restore drill are in [[Document-Backup-Restore]].
 
 Scripts are in `src/scripts/`: `backup-originals.js` (backup, drill) and `restore-originals.js`
-(revert). Infrastructure is `azure/modules/document-backup.bicep`, one param file per environment.
+(revert). The sweep is `src/jobs/backup-sweep.js`, and it reuses the copy code of `backup-originals.js`.
+
+Infrastructure is `azure/modules/document-backup.bicep`, one param file per environment.
 The PDF title job refuses to write a document unless `src/helpers/backup-check.js` finds a matching
 backup blob; the API's gate settings (`BACKUP_ACCOUNT`, `BACKUP_CONTAINER`) are on in test and prod.
 
@@ -41,10 +47,14 @@ bucket that is not a document store. Pass `--exclude-prefix DO_NOT_DELETE_restic
 | Identity | Access | When |
 |---|---|---|
 | `eagle-backup-writer-<env>` | Storage Blob Data Contributor on `originals`, `manifests` and `restore` | Only during a run. Removed after it |
+| `eagle-backup-sweep-<env>` | Storage Blob Data Contributor on `originals` only. A role-assignment condition denies blob delete | Always. Only the sweep timers in the API app use it |
 | `demi-identity-<env>` (API) | Storage Blob Data Reader on `originals` | Always. Reads blob properties for the title job's check. Archived content cannot be read |
 | Anyone doing a revert | Data Reader on `originals` and `manifests`, Data Contributor on `restore` | Granted by the owner per incident |
 
-No person holds standing access. Reads, writes and deletes go to the audit workspace
+No person holds standing access. The sweep identity is not a person: it is attached to the API app, and
+only the sweep code uses it.
+
+Reads, writes and deletes go to the audit workspace
 `demi-audit-<env>`. The activity-log alert `eagle-backup-changes-<env>` fires once for each
 finished (Succeeded or Failed) Administrative operation on the account whose name is in an
 allow-list, and sends it to the action group `demi-alerts-<env>`. The list covers:
@@ -65,6 +75,31 @@ still sends several mails, one per resource it writes. A subscription owner can 
 keys on or grant themselves a role; the alert reports it, nothing blocks it.
 
 Never change a blob's tier in place: that makes it readable to the API reader.
+
+## Sweep summary and alert
+
+Each sweep run logs one summary line in the API app's logs:
+
+```
+[backup-sweep] pass=recent rows=1 keys=1 deferred=0 copied=1 present=0 held=0 missingInSource=0 mismatch=0 failed=0
+```
+
+`pass` is `recent` or `full`. `rows` and `keys` count the Cosmos rows read and the distinct stored
+files they name. `deferred` counts files left for a later run because the run's time budget ended.
+The other counters are the same as in the `copy` summary of an operator run, plus `held` (see Known limits).
+
+The alert `demi-backup-sweep-<env>` fires when a summary line has `failed` above 0. It also fires when no
+summary line arrives for 3 hours while the sweep schedule is set. It sends mail through the action group
+`demi-alerts-<env>`.
+
+## Deploy the sweep
+
+1. Deploy `document-backup.bicep` by hand, as in step 1 of Run a backup. The param files set
+   `grantSweepWriter=true`, so this creates `eagle-backup-sweep-<env>` and its grant on `originals`.
+2. Deploy `main.bicep` with `backupSweepSchedule` and `backupSweepFullSchedule` set. It looks up the
+   identity by name, so the deploy fails if step 1 has not run.
+
+Setting `grantSweepWriter` back to `false` does not remove the grant.
 
 ## Run a backup
 
@@ -262,17 +297,27 @@ Defender for Storage is off on each backup account, as `document-backup.bicep` s
 
 ## Known limits
 
-- Documents added after a backup have no backup blob, and the title job refuses them. Rerun `copy`
-  then `verify`. The job lists a refused row again within 24 hours of the rerun, with no extra step
-  ([[PDF-Titles]]). A brief read failure on the archive account also answers `no-backup` and holds a
-  row back for 24 hours.
+- The sweep has two timers in the API app. A recent pass runs every 5 minutes over rows changed in
+  the last 2 hours. A full pass runs daily at 03:30 over every row and compares a name listing of
+  `originals`.
+- Until a pass copies it, a new document has no backup blob and the title job refuses it with
+  `no-backup`. The job offers that row again after 1 hour ([[PDF-Titles]]).
+- The sweep reads rows with system access, which never includes sealed documents. The sweep does not
+  back them up. The operator copy covers them, because it works from the bucket listing.
+- The sweep never copies a row whose title is `titled`, `needs-review` or in flight for its current
+  file, because the stored file may differ from the original. It counts the file as `held` and logs
+  an error. `held` should stay 0.
+- After retention ends (730 days prod, 30 days test), nothing but the copy code stops the sweep
+  identity from overwriting an archive blob. The copy sets `ifNoneMatch '*'`. A role-assignment
+  condition cannot block an overwrite, because no attribute says whether the blob exists.
 - If an object changes after its backup, the title job's check fails, and it tests size first. A
   changed size gives `size-mismatch`, and the row is refused and offered again after 24 hours
   ([[PDF-Titles]]). Only a same-size change gives `md5-mismatch`, which sets the row to
   `needs-review`; the backup blob cannot be overwritten.
 - Blobs in `originals` and `manifests` cannot be deleted until retention ends, including the backup
   of a document that must be destroyed. The policy stays unlocked for that reason.
-- Every devbox infrastructure deploy drops a hand-attached writer identity.
+- Every devbox infrastructure deploy drops a hand-attached writer identity, so no infrastructure
+  deploy may run during an operator run.
 
 Related: [[Azure-Environments]] (cost), [[Operating-DEMI-in-Azure]] (deploy),
 [[Bulk-Download-Operations]] (`demi-run`).

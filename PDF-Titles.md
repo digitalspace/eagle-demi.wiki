@@ -65,7 +65,7 @@ start `original-` (it could not read the original's structure) or `tail-` (the a
 the expected update).
 
 The work list (`GET /api/documents/pdf-title/pending`) leaves out documents that are not from Eagle,
-sealed, not public, not PDF, over the cap by `fileSize`, sharing an `s3Key`, leased, under review, or refused by the archive backup gate in the last 24 hours (see below).
+sealed, not public, not PDF, over the cap by `fileSize`, sharing an `s3Key`, leased, under review, or refused by the archive backup gate within the retry delay (1 hour for `no-backup`, 24 hours for other reasons; see below).
 
 ## Write sequence
 
@@ -130,7 +130,7 @@ reasons:
 | Reason | Meaning |
 |---|---|
 | `backup-unconfigured` | `BACKUP_ACCOUNT` or `BACKUP_CONTAINER` is empty. |
-| `no-backup` | No blob for the key. A titled document with no recorded original ETag also gives this. |
+| `no-backup` | No blob for the key. A titled document with no recorded original ETag also gives this. The work list retries after 1 hour. |
 | `size-mismatch` | The blob size differs from the object. |
 | `md5-mismatch` | The blob checksum differs from the object ETag. The row is also set to `needs-review`. |
 | `not-archive` | The blob is not in the Archive tier. |
@@ -143,12 +143,12 @@ empty) and `backupContainerName` (default `originals`) in `azure/main.bicep`. Wi
 every lease is refused with `backup-unconfigured`.
 
 A refusal other than `md5-mismatch` is recorded on the row as `pdfTitle.refused`, and so is a lease
-refused with `no-object` (the stored object is missing). The work list leaves the row out for 24
-hours (`REFUSAL_BACKOFF_MS`) and then offers it again, so a worker does not lease the same row every
-run. A later lease that passes the gate clears the field. An operator who fixes the archive (see
-[[Document-Backup]]) needs no extra step: the row is leased again within a day. `no-backup` also
-answers when the archive read fails for any reason, so a brief read error holds a row back for 24
-hours. An `md5-mismatch` is not retried: the row is set to `needs-review` and a person decides.
+refused with `no-object` (the stored object is missing). The work list leaves a `no-backup` row out for 1
+hour (`NO_BACKUP_BACKOFF_MS`) and every other refused row for 24 hours (`REFUSAL_BACKOFF_MS`). It then
+offers the row again, so a worker does not lease the same row every run. A later lease that passes the
+gate clears the field. An operator who fixes the archive (see [[Document-Backup]]) needs no extra
+step: the row is leased again within a day. `no-backup` also answers when the archive read fails for
+any reason, so a brief read error holds a row back for 1 hour. An `md5-mismatch` is not retried: the row is set to `needs-review` and a person decides.
 
 | Field | Meaning |
 |---|---|
