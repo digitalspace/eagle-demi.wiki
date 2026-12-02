@@ -244,7 +244,7 @@ container. A failed write is logged; the run still ends.
 A migration writes Mongo directly, so nothing is pushed. Each push carries the whole record, so changing any field leaves DEMI behind until it is pushed again.
 
 - A migration dated `20260923000000` or later that names a mirrored `_schemaName` carries a `DEMI:` header note naming `scripts/demi-repush.js` and each kind, or `DEMI: none` with a reason. `test/migrations/demi-mirror-note.test.js` enforces it.
-- eagle-api never pushes `List` (no write controller or route). Its rows (`kind: 'List'` in `lists`) come only from `seed-public-reads.js --only lists` ([[Public-Read-Backfill]]). A migration that renames List entries also re-pushes projects and documents, because their labels copy List names.
+- eagle-api never pushes `List` (no write controller or route). Its rows (`kind: 'List'` in `lists`) come only from `seed-public-reads.js --only lists`, which also removes List rows eagle-api does not serve ([[Public-Read-Backfill]]). A migration that renames List entries also re-pushes projects and documents, because their labels copy List names.
 - `Config` needs no note: eagle-api pushes it again on the next `GET /api/config`.
 
 Wire contract, request and response shapes and credential:

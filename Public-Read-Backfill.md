@@ -15,6 +15,7 @@ or the repo README's "Running anything against the database". It reads eagle-api
 ```bash
 npm run db:seed-public-reads                      # dry run: fetches, counts, writes nothing
 npm run db:seed-public-reads -- --live
+npm run db:seed-public-reads -- --only lists      # dry run of the List stage, prune included
 npm run db:seed-public-reads -- --live --only lists
 npm run db:seed-public-reads -- --live --since 2026-01-01
 npm run db:seed-public-reads -- --live --state ./repair.state.json
@@ -27,6 +28,32 @@ are not this script's: run `db:seed-nosql` first.
 The state file (`./seed-public-reads.state.json`, or `--state <path>`) records each finished stage,
 and a later run skips it. The `comments` stage also records each period whose comments all wrote.
 A stage that logged any error is not marked complete, so a rerun retries it in full.
+
+### Lists eagle-api does not serve
+
+After a List migration, run `--only lists` dry, read the output, then run it with `--live`.
+
+After it writes, the `lists` stage removes stored `List` rows whose `eagleId` is not in the fetch. It
+reads only the `List` partition, and only rows with an `eagleId` and `sourceSystem: 'eagle'`. Other
+rows count as `notEagle` and stay. A dry run lists the rows in `wouldRemove` and removes nothing.
+
+eagle-api's public search leaves out a List that is staff-only. Such a List shows up in `wouldRemove`
+too. Check the list and the `eagle` source in the summary before `--live`.
+
+The prune refuses, and reads nothing from Cosmos, when the fetch cannot show it saw every List: a row
+failed to mirror, eagle-api sent no total, or it sent no Lists. It also refuses when more rows are
+missing than the reconcile ceiling allows: 50, or 2% of the stored Lists.
+
+A row is `held`, not removed, while other data still names its id: a document's `typeId`,
+`milestoneId`, `projectPhaseId` or `documentAuthorTypeId`, a comment period's `milestone`, any field
+of a project or a work, or the phase and works catalogs. Repoint those references, then run the stage
+again.
+
+A live run that refuses, holds a row or fails a delete leaves `lists` unfinished, and the state file
+does not mark it complete. `scripts/reseed-test.sh public-reads` fails on each of these. Before each
+delete, the row is written whole, one JSON line per row, to the log named by `log` in the summary.
+The log can also hold a row whose delete failed. To restore a row, upsert its line into `lists`. Each
+removal is audited as `list.delete`. Full rules: `docs/public-read-backfill.md` in eagle-demi.
 
 `--only` overrides the state file. Naming a stage runs it even when it is marked done, which is how
 you ask for a repair. `--only comments` also ignores the per-period checkpoint and re-walks every
