@@ -13,7 +13,7 @@ This page indexes every GitHub Actions workflow in `digitalspace/eagle-demi`. De
 | Deploy DEMI secret sync to Azure staging | `azure-deploy-staging-secret-sync.yaml` | push to `main` under `src/secret-sync/**` (plus the shared logger and config paths), or `workflow_dispatch` | `deploy-azure-staging-secret-sync`, queues |
 | Deploy DEMI PDF title worker to Azure staging | `azure-deploy-staging-pdf-title.yaml` | push to `main` under `pdf-title/**` (not `pdf-title/test_*.py`), `scripts/package-pdf-title.sh` or the workflow file, or `workflow_dispatch` | `deploy-azure-staging-pdf-title`, queues |
 | Probe production search data | `prod-health.yaml` | every 6 hours (`17 */6 * * *` UTC), or `workflow_dispatch` | `prod-health`, queues |
-| Infrastructure | `infra.yaml` | `pull_request` → `main` and push to `main` under `azure/**` (not `azure/search/**`) and the infra scripts, or `workflow_dispatch` | `infra-pr-<PR number>` cancels in progress; `infra-<test or prod>` queues |
+| Infrastructure | `infra.yaml` | `pull_request` that touches the infra paths (any base branch), push to `main` under `azure/**` (not `azure/search/**`) and the infra scripts, or `workflow_dispatch` | `infra-pr-<PR number>` cancels in progress; `infra-<test or prod>` queues |
 | Tag and draft release | `draft-release.yaml` | push to `main`, or `workflow_dispatch` | `draft-release`, queues |
 | Extraction job image | `extraction-job-image.yaml` | push of a tag `extract-v*` | `extraction-job-image-<tag>`, queues |
 

@@ -22,8 +22,8 @@ A manual run on any other ref fails before it reads a secret. Fork and Dependabo
 
 Two layers deploy from one template, `azure/main.bicep`.
 
-- **Foundation**: `identity`, `key-vault`, `cosmos-nosql`, `cosmos-alerts`, `observability`, `audit-logs`, `foundry`, `ai-search`, `search-existing`, `apim`, `static-site`, `document-storage`, `document-intake` and `cost-budget` (the general budget and the extraction budget).
-- **Application**: `api-function-flex`, `secret-sync`, `pdf-title-worker`, `extraction-job`, `secret-rotator`, `availability` and `devbox`, plus the Cost Management Reader role assignment for the DEMI identity.
+- **Foundation**: `identity`, `key-vault`, `cosmos-nosql`, `cosmos-alerts`, `observability`, `audit-logs`, `foundry`, `ai-search`, `search-existing`, `apim`, `static-site`, `document-storage`, `document-intake`, `cost-budget`.
+- **Application**: `api-function-flex`, `secret-sync`, `pdf-title-worker`, `extraction-job`, `secret-rotator`, `availability`, `devbox` and the Cost Management Reader role assignment for the identity on the resource group.
 
 A run deploys the foundation when the `foundation` input is on, when the resource group holds no successful `infra-fnd-*` deployment, or when a foundation file changed since the newest one. Foundation files are the modules above, `azure/main.bicep` and the `azure/main.*.bicepparam` files. The preflight compares the commit in that deployment's name with `HEAD`.
 
@@ -56,7 +56,11 @@ A failed Foundry module blocks `deploy-api-function-flex`, because the module's 
 | `extraction-job-api-key` is in the vault | Same list | The extraction job module is skipped; every other module deploys |
 | The `DEVBOX_SSH_PUBLIC_KEY` variable is an OpenSSH public key and equals the key of `demi-devbox-<env>` | Variable on the GitHub environment; live key from `az vm show` | Refuses, because ARM cannot change the key of an existing VM |
 
-After the apply, `scripts/infra-postdeploy.sh <test|prod>` checks `demi-api-fc-<env>`. `EAGLE_API_BASE` must be set, six credential settings must be Key Vault references, and the platform must report each reference as resolved. It exits 4 when one fails, after one stop and start of the app. It runs after a failed apply too, because a partial apply can reach the app settings.
+After the apply, `scripts/infra-postdeploy.sh <test|prod>` checks `demi-api-fc-<env>`. `EAGLE_API_BASE` must be set, six credential settings must be Key Vault references, and the platform must report each reference as resolved. It also queries Application Insights for the boot log line `[config] Key Vault reference did not resolve` written since the apply started.
+
+A reference that is not `Resolved`, or that boot log line, stops and starts the app once and exits 4. A lost setting (`EAGLE_API_BASE` missing, or a credential setting that is not a Key Vault reference) exits 4 with no restart.
+
+The check runs after a failed apply too, because a partial apply can reach the app settings.
 
 Then `scripts/check-api-functions.sh <env>` checks that each function an app setting turns on is registered. A function the deploy added registers only on the next API code deploy, so the check warns and names the workflow to rerun ([[CI-Deploy-Workflows]]). For test that is `azure-deploy-staging-api.yaml` on `main`. For prod it is `gh workflow run azure-deploy-prod.yaml --ref <tag> -f version=<tag>`, with `<tag>` the live tag, because the prod environment accepts only `v*` tag refs. After the rerun, check again with `scripts/check-api-functions.sh <env>`.
 
