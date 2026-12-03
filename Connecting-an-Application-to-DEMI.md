@@ -7,7 +7,8 @@ This page shows how another EAO application gets a credential for DEMI and which
 | You are | Use |
 |---|---|
 | An application that can hold a Keycloak client (Track, Submit…) | **A Keycloak service account.** This is the standard |
-| A machine that genuinely cannot hold a Keycloak client (the extraction host) | A registry API key |
+| A machine that genuinely cannot hold a Keycloak client (the extraction job) | A registry API key |
+| The off-platform extraction host | Not a registry key: its `DEMI_ADMIN_KEY` setting holds a copy of the break-glass `ADMIN_API_KEY` ([[Extraction-Pipeline]]) |
 | ENGAGE, pushing engagements | An APIM subscription; see [Pushing engagements from ENGAGE](#pushing-engagements-from-engage) |
 | The PDF title worker | A registry key whose id is in `DEMI_PDF_TITLE_WORKER_PRINCIPALS` (no default), with `demi-service-write` and no project scope. See [[PDF-Titles]] |
 | A person | Your own IDIR login. Nothing on this page applies |
@@ -61,7 +62,7 @@ Use a registry key only for callers that cannot hold a Keycloak client.
 
    ```
    POST /api/admin/api-keys
-   { "name": "extraction-host", "roles": ["demi-service-read"] }
+   { "name": "report-reader", "roles": ["demi-service-read"] }
    ```
 
    A write-capable role also needs `"allowWrite": true` in the body, so a writer is never issued by accident.

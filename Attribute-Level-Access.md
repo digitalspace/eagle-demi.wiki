@@ -53,7 +53,7 @@ Three conditions keep the seal real:
 
 Release is the only exit for a DEMI seal. The body carries `caseNumber` and `decision`, the record lands at level 1 (`team`), and the audit row records the release.
 
-A level-0 row sealed by an Eagle push heals on that record's next Eagle push, taking that push's read minus `compliance` ([[Eagle-Mirror-Reference#mirrored-kinds]]). Pulling a record back from level 4 is `sysadmin`-only and audited, through the takedown runbook.
+A level-0 row sealed by an Eagle push heals on that record's next Eagle push, taking that push's read minus `compliance` ([[Eagle-Mirror-Reference#mirrored-kinds]]). Pulling a project back from level 4 is `sysadmin`-only. A document can also be pulled back by `staff` through `PUT /documents/:id/level` with a non-empty `reason`, not through the deprecated `PUT /documents/:id/published` alias. Both are audited as `record.takedown`; see the takedown runbook.
 
 ## Catalog
 

@@ -14,7 +14,7 @@ This page indexes every GitHub Actions workflow in `digitalspace/eagle-demi`. De
 | Deploy DEMI PDF title worker to Azure staging | `azure-deploy-staging-pdf-title.yaml` | push to `main` under `pdf-title/**` (not `pdf-title/test_*.py`), `scripts/package-pdf-title.sh` or the workflow file, or `workflow_dispatch` | `deploy-azure-staging-pdf-title`, queues |
 | Probe production search data | `prod-health.yaml` | every 6 hours (`17 */6 * * *` UTC), or `workflow_dispatch` | `prod-health`, queues |
 | Tag and draft release | `draft-release.yaml` | push to `main`, or `workflow_dispatch` | `draft-release`, queues |
-| CodeQL Advanced | `codeql.yml` | `pull_request` → `main`, weekly (`25 1 * * 0` UTC) | `codeql-<ref>`, cancels in progress |
+| Extraction job image | `extraction-job-image.yaml` | push of a tag `extract-v*` | `extraction-job-image-<tag>`, queues |
 
 Each deploy declares its own concurrency group, so a React-only change under `frontend/**` never republishes the Flex app, and the reverse. `draft-release.yaml` cuts the version: see [[Release-Process]].
 
@@ -22,7 +22,7 @@ Each deploy declares its own concurrency group, so a React-only change under `fr
 
 PR Validation runs on every pull request against `main`. It has four jobs and sets `permissions: contents: read`, so a Dependabot or fork PR gets the same token scope as a maintainer's.
 
-- **Test & Lint API**: `yarn lint`, `yarn test`, the extraction host check `python3 extraction-host/worker.py --selfcheck` (pins the `decide()` routing rule, touches no network, with `requests` pinned) and the `pdf-title` pytest suite. Node 24 matches the test Flex host runtime; Python is 3.11.
+- **Test & Lint API**: `yarn lint`, `yarn test`, the extraction host check `python3 extraction-host/worker.py --selfcheck` (pins the `decide()` routing rule, touches no network, with `requests` pinned), the `pdf-title` pytest suite and the extraction job tests `python3 -m pytest extraction-host/test_job.py extraction-host/test_ingest.py` (API, queue and pool are faked, so docling is not installed). Node 24 matches the test Flex host runtime; Python is 3.11.
 - **Test & Build Frontend**: `yarn --cwd frontend lint`, `test` and `build`, then a browser smoke test. Node 24, 15-minute timeout.
 - **Search Schema Change**: acts only when the diff touches `azure/search/**` or the selected fields of a `*_SELECT` constant in `src/search/ai-search.js`. It probes the test API with the branch's index definitions (`scripts/search-schema-probe.sh`). The PR description must carry `Search-Schema: applied test`, which says the author ran `scripts/demi-devbox.sh apply --env test`.
 
@@ -61,9 +61,9 @@ A PR merges only when every updated dependency is a patch, or a minor from versi
 
 Dependabot waits 7 days after a release (`cooldown`). Yarn refuses packages newer than a week (`npmMinimalAgeGate` in `.yarnrc.yml`).
 
-## CodeQL Advanced
+## CodeQL
 
-CodeQL runs three language matrices (`actions`, `javascript-typescript`, `python`), each with `build-mode: none` and the `security-extended` query suite. It runs on every pull request to `main` and weekly, with no `push:` trigger. Findings go to the repository's Security tab, not to the PR.
+The repository has no CodeQL workflow file. GitHub's default CodeQL setup scans it (state `configured`, weekly schedule, queried with `gh api repos/digitalspace/eagle-demi/code-scanning/default-setup`). Findings go to the Security tab, not to the PR.
 
 ## Infrastructure has no CI path
 

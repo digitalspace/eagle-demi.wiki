@@ -83,6 +83,7 @@ carries `id` (DEMI/Track), `trackProjectId`, `legacyEagleId` and `_id` (Eagle), 
 | `apim:eagle-api` | eagle-api → DEMI | APIM subscription `eagle-api` | `demi-service-write`, no project scope; the Eagle mirror |
 | `apim:engage` | ENGAGE → DEMI | APIM subscription `engage` | `demi-service-write`, no project scope; the ENGAGE ingest only |
 | `apim:track` | Track → DEMI | APIM subscription `track` | `demi-service-write`, no project scope; the Track push only ([[Sync-Architecture]] under "Track push") |
+| `extraction-job` | extraction job → DEMI | registry key, `X-Api-Key`, from vault secret `extraction-job-api-key` | `demi-service-write`; posts markdown to `POST /api/documents/:id/chunks` ([[Extraction-Pipeline]]) |
 | `demi-sync-out` | DEMI → eagle-api | Keycloak client in realm `eao-epic`, client credentials | Realm role `staff` in eagle-api; secret in Key Vault as `eagle-sync-out-client-secret` |
 
 Each DEMI route family admits only its own principal. Registry rows and the ingest contract:
@@ -106,7 +107,7 @@ The key cache holds the full record, digest included, so the secret is checked o
 
 The break-glass `ADMIN_API_KEY` has no `compliance` role. It mints the first registry key and gets in when the registry is down. It is checked before the registry, so a value shaped like a registry key does not miss in Cosmos and return 401.
 
-`DOCLING_API_KEY` is never an inbound credential. It is the secret DEMI sends to the extraction host, and accepting it would turn a logged header or a compromised host into full admin.
+`DOCLING_API_KEY` is never an inbound credential. The deploy requires it (`requiredSecretNames` in `azure/modules/key-vault.bicep`), but no code reads it or sends it anywhere. Accepting it would turn a logged header or a compromised host into full admin. The extraction job does not use it: it presents its own registry key, vault secret `extraction-job-api-key`, as principal `extraction-job` with `demi-service-write`.
 
 Token verification does not check roles. A role check there would make `passiveAuth` treat a valid Keycloak user holding only `project:` roles as anonymous, so the caller would never reach the scoped tier. `middleware/auth.js` decides route access.
 

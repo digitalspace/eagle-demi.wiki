@@ -26,7 +26,7 @@ redeploy `azure/main.bicepparam` when a sandbox is needed.
 
 The `demi-search-test` `chunks` index holds a second readable copy of the text (`content` is
 `retrievable: true, stored: true`), but that restore path has never been exercised. Re-extraction
-means sending the whole PDF corpus back through the off-platform GPU box, and a known set of
+means sending the whole PDF corpus back through the extraction job, and a known set of
 documents already 404s in the object store. Treat any destructive operation on `chunks` as one-way.
 
 The retired eagle-search service is recorded on

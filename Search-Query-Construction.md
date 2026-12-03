@@ -73,7 +73,17 @@ The excluded query must match leg one's byte for byte, or pages overlap and drop
 
 ## Deletes
 
-The `_ts` high-water mark cannot see deletes and no data source declares a deletion detection policy. A hard-deleted row stays searchable until the app deletes it from the index with `aiSearch.deleteFromIndex`: `deleteDocument` and the seed's `--reconcile` for a document, and `deleteChunksForDocument` for its chunk text. A re-ingest removes the document's surplus chunk ids from the index with `deleteChunksByIds` before it deletes them from Cosmos. `purge-extraction.js` clears a document's chunks from the index first, then from Cosmos. `npm run db:purge-index-only-chunks` is the hand-run sweep for index rows that have no Cosmos chunk: a dry run unless `--live --max-delete N`, and it never writes to Cosmos. No path deletes a project from the index. Deleting from the index is a write, so the app identity needs Search Index Data Contributor, not Reader.
+The `_ts` high-water mark cannot see deletes and no data source declares a deletion detection policy. A hard-deleted row stays searchable until the app deletes it from the index with `aiSearch.deleteFromIndex`.
+
+That call runs for a document only on a sysadmin purge (`DELETE /documents/:id?purge=true`, handled by `deleteDocument`) and in the seed's `--reconcile`. The sysadmin purge goes through `purgeDocument`, and `deleteChunksForDocument` removes the chunk text in the same step. `--reconcile` does the same for a surplus document the feed no longer lists. A moved document's old row is removed with `repos.documents.deleteById` instead, because its chunks and index entry now belong to its new row.
+
+A plain `DELETE /documents/:id` removes nothing from the index. It flags the row `isDeleted` and caps its `read[]` at staff, and document lists leave flagged rows out (`NOT_DELETED_DOCUMENT`).
+
+A re-ingest removes the document's surplus chunk ids from the index with `deleteChunksByIds` before it deletes them from Cosmos. `purge-extraction.js` clears a document's chunks from the index first, then from Cosmos.
+
+`npm run db:purge-index-only-chunks` is the hand-run sweep for index rows that have no Cosmos chunk. It is a dry run unless `--live --max-delete N`, and it never writes to Cosmos.
+
+No path deletes a project from the index. Deleting from the index is a write, so the app identity needs Search Index Data Contributor, not Reader.
 
 `DELETE /projects/:id` keeps the row and removes nothing from the index. The visibility cascade caps the index row's `read[]` at staff, which takes the project out of public lists and search. The seed's `--reconcile` retires a project that Eagle deleted or dropped from its list the same way: it flags the row `isDeleted` and caps its `read[]` at staff.
 

@@ -32,9 +32,13 @@ Order follows `orderby`, always ending in `id` so pages do not overlap:
 
 | Request | Order |
 |---|---|
-| `sort` named | that key's index column (below), then `id` |
+| `sort` named | that key's index column (below), that key's tie-break if it has one, then `id` |
 | `q`, no `sort` | relevance (`search.score() desc`), then `id` |
-| no `q`, no `sort` | `datePosted desc`, then `id` |
+| no `q`, no `sort` | `datePosted desc`, `createdAt desc`, then `id` |
+
+Documents posted on one day share a `datePosted` (the day's midnight). A `datePosted` sort breaks that tie on `createdAt`, the upload time, in the sort's own direction, then `id`.
+
+Eagle rows hold no `createdAt`. Among rows of one day they come after the uploads descending and before them ascending, and they keep `id` order among themselves.
 
 Sort keys take a `-` prefix for descending: `datePosted`, `displayName` (column `displayNameSort`), `sortOrder`, `type`, `milestone`, `projectPhase`, `documentAuthorType`, `isPublished`, `legislation`, `isFeatured`, `documentAuthor` (column `documentAuthorSort`). Most rows hold `sortOrder` 0, so a `sortOrder` sort breaks ties by `datePosted desc`, then `displayNameSort asc`, then `id`. Any other key is a 400.
 

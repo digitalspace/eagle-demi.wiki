@@ -189,13 +189,14 @@ Only `src/controllers/` and `src/http/` import a controller. The same test check
 
 | Action | What it does |
 |---|---|
-| Unpublish (`PUT /documents/:id/published`) | `isPublished: false`, `read[]` loses `public`, the document's AI Search ACL is rewritten, and its chunks are patched to the same ACL. This is the hide mechanism |
-| Hard delete (`DELETE /documents/:id`) | Removes the Cosmos item, its chunks, and both the document and chunk entries in the search index |
-| The stored blob | Never deleted by any request path. The delete response says so explicitly |
+| Unpublish (`PUT /documents/:id/level`; `PUT /documents/:id/published` is a deprecated alias) | `isPublished: false`, `read[]` loses `public`, the document's AI Search ACL is rewritten, and its chunks are patched to the same ACL. This is the hide mechanism |
+| Delete (`DELETE /documents/:id`) | Flags the row `isDeleted`, narrows `read[]` to staff (level 2) and rewrites the document's AI Search ACL and its chunks' ACL. The row, chunks and stored file stay, and document sync-out narrows Eagle's copy. A row held in Eagle answers 409, because eagle-api owns that delete |
+| Hard delete (`DELETE /documents/:id?purge=true`) | Sysadmin only, else 403. Removes the Cosmos item, its chunks, and both the document and chunk entries in the search index. It is the incident door in `docs/takedown-runbook.md`. The seed's `--reconcile` uses the same helper (`src/helpers/purge.js`) for a document that left the feed, but a document that moved to a new row loses only its old row, through `repos.documents.deleteById` |
+| The stored blob | Never deleted by any request path. The purge response says so explicitly (`storedFileRetained`) |
 
-Index entries are removed directly, because the change feed emits no deletes in latest-version mode,
-so no soft-delete marker exists. They go before the record, so a retried delete finds everything again.
-With search configured, an incomplete search cleanup keeps the record and `DELETE /api/documents/:id` answers 503 with `Retry-After`. A retry finishes it.
+A purge removes index entries directly, because the change feed emits no deletes in latest-version mode,
+so no soft-delete marker exists. They go before the record, so a retried purge finds everything again.
+With search configured, an incomplete search cleanup keeps the record and `DELETE /api/documents/:id?purge=true` answers 503 with `Retry-After`. A retry finishes it.
 
 ## Object storage
 

@@ -17,7 +17,7 @@ Two layers, two module lists:
   `observability`, `audit-logs`, `foundry`, `ai-search`, `search-existing`, `apim`, `static-site`,
   `document-storage`, `document-intake`, `cost-budget`.
 - **Application** — deployed on every run: `api-function-flex`, `devbox`, `secret-sync`,
-  `availability`, `pdf-title-worker`, and the cost-reader role assignment.
+  `availability`, `pdf-title-worker`, `extraction-job`, and the cost-reader role assignment.
 
 **A change to any foundation module needs a `--foundation` run.** The script compares the commit of
 the newest successful `infra-fnd-*` deployment against the working tree. If a foundation module
@@ -31,6 +31,8 @@ because the application template does not manage them. A missing foundation reso
 application run with `ResourceNotFound` on its `existing` lookup.
 
 **A new environment needs `--foundation --live` first**, then application runs after.
+
+A `--live` run ends with `scripts/check-api-functions.sh <env>`, a read-only check that finds functions a setting turns on but `demi-api-fc-<env>` has not registered. A function registers only at an API code deploy, so a setting added by infra can leave it missing; the check names it and `deploy-infra.sh` exits 5. Re-run the API workflow (`azure-deploy-staging-api.yaml` for test; `gh workflow run azure-deploy-prod.yaml --ref <tag> -f version=<tag>` for prod, with `<tag>` the live tag; the prod environment accepts only `v*` tag refs), then run the check again.
 
 Each run names its ARM deployment `infra-fnd-<sha>-<hhmmss>` with `--foundation` and `infra-app-<sha>-<hhmmss>` without. `<sha>` is the short HEAD commit, or `manual` when git cannot read it, and `<hhmmss>` is the UTC start time.
 
@@ -51,6 +53,15 @@ literal strings, so a name cannot contain `${environmentName}`.
 | `notify-api-key` | No eagle-notify push |
 | `access-gate-password` | `POST /api/gate` answers 404 while the `public` config document has `ACCESS_GATE` false, as in prod, and 503 when it is true. The flag is set apart from the secret on purpose |
 | `openshift-token-<env>`, plus `dev-openshift-token` on the nonprod vault, which also serves 6cdc9e-dev | No secret-sync app deploys (`syncNamespaces`) |
+| `extraction-job-api-key` | No extraction job module and no extraction budget |
+
+Before it deploys, `deploy-infra.sh` checks that `demi-kv-<env>` holds every required name and every
+name in `optionalSecretNames`. A missing name stops the run with exit 3, because an unresolved
+Key Vault reference reads as an empty credential.
+
+`extraction-job-api-key` is the exception. When the vault lacks it, the script sets
+`DEPLOY_EXTRACTION_JOB` to `false`, skips only the job module and its budget, and deploys every
+other module. Set the secret from the devbox and re-run to deploy the job.
 
 ### Repoint audit rows
 

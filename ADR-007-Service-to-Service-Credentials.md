@@ -4,6 +4,10 @@
 
 Accepted 2026-08-06. Supersedes the single-`ADMIN_API_KEY` model.
 
+Amended 2026-12-02: the extraction host named under decision 2 is no longer the only extraction caller. The
+Azure Container Apps extraction job is a second one. It holds its own registry key (principal
+`extraction-job`, `demi-service-write`), not a Keycloak client. The decision is unchanged.
+
 ## Context
 
 DEMI was built as one service with one consumer. It is becoming a shared EAO service: eagle-admin

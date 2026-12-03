@@ -115,7 +115,7 @@ Each image move is guarded by the image's etag; a changed image is skipped.
 
 After the child rows cascade, `cascadeProjectVisibility` reads the project again; if its visibility moved, the cascade runs once more with the stored values, with no third pass.
 
-`setLevel` judges the old level from the row its write replaced, so a retried write still runs its cascade. A non-sysadmin pull-back from level 4 gets a 403.
+`setLevel` judges the old level from the row its write replaced, so a retried write still runs its cascade. A non-sysadmin pull-back of a project from level 4 gets a 403. For a document, `staff` may pull it back with a non-empty `reason` (400 without one); other non-sysadmin callers get a 403.
 
 A failed cascade marks the project with `cascadePendingAt` (`markCascadePending`). The marker is rewritten with a fresh etag when the row moved.
 
