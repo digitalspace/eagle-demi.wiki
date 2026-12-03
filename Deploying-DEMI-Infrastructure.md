@@ -58,6 +58,10 @@ Prod needs the one-time set-up in "Set up an environment" below. Without it a pr
 | `extraction-job-api-key` is in the vault | Same list | The extraction job module is skipped; every other module deploys |
 | The `DEVBOX_SSH_PUBLIC_KEY` variable is an OpenSSH public key and equals the key of `demi-devbox-<env>` | Variable on the GitHub environment; live key from `az vm show` | Refuses, because ARM cannot change the key of an existing VM |
 
+When `deployDevbox` is on, the preflight also outputs `devbox_exists`, which says whether `demi-devbox-<env>` exists. It is an output, not a check, so it never refuses the deploy. The what-if and apply steps receive it as `DEVBOX_EXISTS`, and the param files read it as `devboxExists`.
+
+When the VM exists, the template deploys it without its OS disk type; the type is set only when the VM is created. Azure reports the type as null while a VM start or stop is in flight, and refuses a write that carries it as a disk type change.
+
 After the apply, `scripts/infra-postdeploy.sh <test|prod>` checks `demi-api-fc-<env>`. `EAGLE_API_BASE` must be set, six credential settings must be Key Vault references, and the platform must report each reference as resolved. It also queries Application Insights for the boot log line `[config] Key Vault reference did not resolve` written since the apply started.
 
 A reference that is not `Resolved`, or that boot log line, stops and starts the app once and exits 4. A lost setting (`EAGLE_API_BASE` missing, or a credential setting that is not a Key Vault reference) exits 4 with no restart.
