@@ -242,7 +242,7 @@ A merge to `main` redeploys test and restarts the Flex app container. A detached
 container dies with the restart; a devbox job survives, because it runs on a separate VM. Resume a
 killed in-container job from its checkpoint.
 
-`infra.yaml` deploys infrastructure; a merge to `main` that touches `azure/**` runs its what-if on test (see [[Deploying-DEMI-Infrastructure]]).
+`infra.yaml` deploys infrastructure; a merge to `main` that touches `azure/**` runs its what-if on test, then applies when `INFRA_APPLY` is `true` on `test-infra` (see [[Deploying-DEMI-Infrastructure]]).
 
 ## See also
 

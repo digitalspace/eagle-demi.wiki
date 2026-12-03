@@ -74,7 +74,7 @@ The repository has no CodeQL workflow file. GitHub's default CodeQL setup scans 
 |---|---|---|
 | `eagle-demi-infra-plan-test` | `test-infra-plan` | Pull-request what-if on test; cannot apply |
 | `eagle-demi-infra-test` | `test-infra` | Apply on test |
-| `eagle-demi-infra-prod` | `prod-infra` | Apply on prod, from a `v*` tag only |
+| `eagle-demi-infra-prod` | `prod-infra` | Apply on prod, from a `v*` tag only; exists after `bootstrap-infra.sh --env prod` and the GitHub environment set-up |
 
 `scripts/bootstrap-infra.sh` creates the identities and gives each a custom role on the resource group. The app-deploy identities in [[CI-Deploy-Workflows]] hold no role at that scope, so they cannot run an ARM deployment.
 

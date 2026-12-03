@@ -9,7 +9,7 @@ This page covers deploying DEMI's Bicep (`azure/main.bicep`) with the `Infrastru
 | Pull request that touches `azure/**` (not `azure/search/**`), the infra scripts or the workflow | test | `test-infra-plan` | What-if, written to the job summary. The identity cannot apply |
 | Push to `main` with the same paths | test | `test-infra` | What-if and app settings check, then apply when the `test-infra` variable `INFRA_APPLY` is `true` |
 | Manual run on `main` | test | `test-infra` | What-if and app settings check, then apply |
-| Manual run on a `v*` tag | prod | `prod-infra` | What-if and app settings check, then apply |
+| Manual run on a `v*` tag | prod | `prod-infra` (needs the prod set-up below) | What-if and app settings check, then apply |
 
 A manual run on any other ref fails before it reads a secret. Fork and Dependabot pull requests are skipped, because they get no Azure token. A new run of a pull request cancels the one in progress; push and manual runs for one target queue.
 
@@ -42,9 +42,11 @@ A failed Foundry module blocks `deploy-api-function-flex`, because the module's 
 
 ## Deploy to prod
 
+Prod needs the one-time set-up in "Set up an environment" below. Without it a prod run fails at `Check az version and target`, because `AZURE_RESOURCE_GROUP` is empty.
+
 1. Tag the release ([[Release-Process]]) and confirm the same change applied on test.
 2. Run the what-if: `gh workflow run infra.yaml --ref <tag> -f what-if-only=true`. Read the job summary.
-3. Run the apply: `gh workflow run infra.yaml --ref <tag>`. The `prod-infra` environment accepts only `v*` tags.
+3. Run the apply: `gh workflow run infra.yaml --ref <tag>`. The guard job accepts only `v*` tags for prod; the set-up gives `prod-infra` the same tag policy.
 
 ## What the preflight checks
 

@@ -276,7 +276,7 @@ Infra goes before the code that reads it. Test first, then prod.
    - `privateEndpoint` (10.46.52.144/28, same vnet) has 3 free IPs and is the test intake subnet.
    - The prod subnet has 5 free IPs.
 2. Set `deployDocumentIntake = true` for the environment.
-3. Run the infra pass. Test: `gh workflow run infra.yaml --ref main -f foundation=true`. Prod: a manual run on the release tag, `gh workflow run infra.yaml --ref <tag> -f foundation=true`; it uses the `prod-infra` environment. The apply sets `INTAKE_STORAGE_ACCOUNT` on `demi-api-fc-<env>` and the run ends with `scripts/check-api-functions.sh <env>`.
+3. Run the infra pass. Test: `gh workflow run infra.yaml --ref main -f foundation=true`. Prod: a manual run on the release tag, `gh workflow run infra.yaml --ref <tag> -f foundation=true`; it uses the `prod-infra` environment, which needs the prod set-up in [[Deploying-DEMI-Infrastructure]]. The apply sets `INTAKE_STORAGE_ACCOUNT` on `demi-api-fc-<env>` and the run ends with `scripts/check-api-functions.sh <env>`.
 4. If the check warns that `intakeScanSweep` is not registered, re-run the API code deploy, then the check, because the function registers only at a code deploy. Test uses `azure-deploy-staging-api.yaml` on `main`. Prod uses `gh workflow run azure-deploy-prod.yaml --ref <tag> -f version=<tag>` with `<tag>` the live tag, because the prod environment accepts only `v*` tag refs.
 5. Apply the documents datasource:
    `scripts/demi-devbox.sh apply --env <env> --datasources demi-documents-ds --yes`. On prod, set
