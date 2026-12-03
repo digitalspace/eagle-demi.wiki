@@ -9,7 +9,7 @@ This page covers deploying DEMI's Bicep (`azure/main.bicep`) with the `Infrastru
 | Pull request that touches `azure/**` (not `azure/search/**`), the infra scripts or the workflow | test | `test-infra-plan` | What-if, written to the job summary. The identity cannot apply |
 | Push to `main` with the same paths | test | `test-infra` | What-if and app settings check, then apply when the `test-infra` variable `INFRA_APPLY` is `true` |
 | Manual run on `main` | test | `test-infra` | What-if and app settings check, then apply |
-| Manual run on a `v*` tag | prod | `prod-infra` (needs the prod set-up below) | What-if and app settings check, then apply |
+| Manual run on a `v*` tag | prod | `prod-infra` | What-if and app settings check, then apply |
 
 A manual run on any other ref fails before it reads a secret. Fork and Dependabot pull requests are skipped, because they get no Azure token. A new run of a pull request cancels the one in progress; push and manual runs for one target queue.
 
@@ -42,7 +42,7 @@ A failed Foundry module blocks `deploy-api-function-flex`, because the module's 
 
 ## Deploy to prod
 
-Prod needs the one-time set-up in "Set up an environment" below. Without it a prod run fails at `Check az version and target`, because `AZURE_RESOURCE_GROUP` is empty.
+The prod identity and the `prod-infra` environment come from "Set up an environment" below. An environment's first apply needs the document backup module deployed first; see "Run by hand" below.
 
 1. Tag the release ([[Release-Process]]) and confirm the same change applied on test.
 2. Run the what-if: `gh workflow run infra.yaml --ref <tag> -f what-if-only=true`. Read the job summary.
@@ -91,7 +91,7 @@ The check does not run on pull requests, because the identity that runs the what
 | test | `eagle-demi-infra-plan-test` (what-if only), `eagle-demi-infra-test` | `test-infra-plan`, `test-infra` |
 | prod | `eagle-demi-infra-prod` | `prod-infra` |
 
-Each GitHub environment holds the secrets `AZURE_CLIENT_ID` and `AZURE_TENANT_ID`, and the variables `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP` and `DEVBOX_SSH_PUBLIC_KEY`. The script prints the command that reads each value. `test-infra` also holds `INFRA_APPLY`. A new environment needs a foundation run first; the preflight selects it when no `infra-fnd-*` deployment exists.
+Each GitHub environment holds the secrets `AZURE_CLIENT_ID` and `AZURE_TENANT_ID`, and the variables `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP` and `DEVBOX_SSH_PUBLIC_KEY`. The script prints the command that reads each value. `test-infra` also holds `INFRA_APPLY`. A run against an environment without this set-up fails at `Check az version and target`, because `AZURE_RESOURCE_GROUP` is empty. A new environment needs a foundation run first; the preflight selects it when no `infra-fnd-*` deployment exists.
 
 ## Name the optional secrets
 
@@ -118,6 +118,8 @@ These deploys are not in the workflow.
 | `demi-search-prod` | `azure/ai-search.prod.bicepparam` ([[Azure-Environments]]) |
 | One Cosmos indexing policy | `scripts/apply-cosmos-index.sh`, below |
 | Search indexes, indexers, datasources | `scripts/demi-devbox.sh apply` ([[Operating-DEMI-Data-Plane]]) |
+
+Deploy the document backup module before the first infrastructure apply on an environment. When the param file sets `backupSweepSchedule`, `azure/main.bicep` reads the identity `eagle-backup-sweep-<env>` as an existing resource, and the module creates that identity. Without it the apply fails.
 
 A setting set by hand on a function app is deleted by the next apply. A push or manual run fails first, as in [What the app settings check does](#what-the-app-settings-check-does).
 
