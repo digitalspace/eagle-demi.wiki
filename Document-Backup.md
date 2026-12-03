@@ -187,13 +187,27 @@ value. Define `ACCT` as the account name and `WRITER_CLIENT_ID` as the writer id
    means gaps, named in the log with the `runId`. Without `--live` nothing reaches
    `manifests`.
 
-   Exit 1 is expected once the title job has run. A titled document's object differs from its
-   original blob, so `verify` reports both `size-mismatch` and `md5-mismatch` for its key, plus the
-   keyless `count` and `bytes` gaps.
+   Exit 1 is expected once the title job has run. A titled document's bucket object differs from its
+   backup blob, so `verify` reports `size-mismatch` and `md5-mismatch` for its key. It also reports
+   the keyless `bytes` gap when the titled files change the byte total.
 
-   Reconcile all the gaps against the titled set, the rows with `pdfTitle.status` `titled`
-   ([[PDF-Titles]]). Every gap key must belong to a titled document. A key the titled set does not
-   explain means stop and ask the owner.
+   The keyless `count` gap appears only when the bucket and `originals` hold different numbers of
+   objects.
+
+   The log prints only the first 20 gap keys. The full list is `gapKeys` in
+   `<env>/<runId>/summary.json` in `manifests`, one `key: reason` string per keyed gap. The API
+   identity has no role on `manifests`, so read the file as the writer, before step 7.
+
+   Reconcile every gap key against its Cosmos row ([[PDF-Titles]]). A title explains the key only
+   when `pdfTitle.status` is `titled` and `pdfTitle.sourceKey` equals `s3Key`. Then the backup blob's
+   size equals `pdfTitle.originalLength` and the bucket object's size equals `pdfTitle.titledLength`.
+
+   `export-rows` writes only `id`, `s3Key`, `fileSize` and `read`, so `rows.jsonl` has no `pdfTitle`;
+   read `id`, `s3Key` and `pdfTitle` from Cosmos.
+
+   A gap key on a row that is not `titled` has no explanation: the title job expects the stored file
+   to equal the original, so the sizes should match. Stop and ask the owner. When every gap key is
+   titled, the `bytes` gap equals the sum of (bucket size minus blob size) over those keys.
 
 6. Start the restore drill if one is wanted ([[Document-Backup-Restore]]). It needs the writer
    identity, so start it before step 7. Reading its result needs it up to 15 hours later.
