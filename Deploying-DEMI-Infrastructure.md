@@ -7,9 +7,9 @@ This page covers deploying DEMI's Bicep (`azure/main.bicep`) with the `Infrastru
 | Trigger | Target | GitHub environment | What runs |
 |---|---|---|---|
 | Pull request that touches `azure/**` (not `azure/search/**`), the infra scripts or the workflow | test | `test-infra-plan` | What-if, written to the job summary. The identity cannot apply |
-| Push to `main` with the same paths | test | `test-infra` | What-if, then apply when the `test-infra` variable `INFRA_APPLY` is `true` |
-| Manual run on `main` | test | `test-infra` | What-if, then apply |
-| Manual run on a `v*` tag | prod | `prod-infra` | What-if, then apply |
+| Push to `main` with the same paths | test | `test-infra` | What-if and app settings check, then apply when the `test-infra` variable `INFRA_APPLY` is `true` |
+| Manual run on `main` | test | `test-infra` | What-if and app settings check, then apply |
+| Manual run on a `v*` tag | prod | `prod-infra` | What-if and app settings check, then apply |
 
 A manual run on any other ref fails before it reads a secret. Fork and Dependabot pull requests are skipped, because they get no Azure token. A new run of a pull request cancels the one in progress; push and manual runs for one target queue.
 
@@ -64,7 +64,17 @@ The check runs after a failed apply too, because a partial apply can reach the a
 
 Then `scripts/check-api-functions.sh <env>` checks that each function an app setting turns on is registered. A function the deploy added registers only on the next API code deploy, so the check warns and names the workflow to rerun ([[CI-Deploy-Workflows]]). For test that is `azure-deploy-staging-api.yaml` on `main`. For prod it is `gh workflow run azure-deploy-prod.yaml --ref <tag> -f version=<tag>`, with `<tag>` the live tag, because the prod environment accepts only `v*` tag refs. After the rerun, check again with `scripts/check-api-functions.sh <env>`.
 
-The what-if summary lists resource paths and change types only. Property values can hold a setting, so none is printed.
+The what-if summary lists resource paths and change types only. Property values can hold a setting, so none is printed. What-if does not show app settings. It does not evaluate a resource whose name or condition depends on another resource in the same deployment; the summary lists that resource as Unsupported, with its id and the reason.
+
+## What the app settings check does
+
+An apply writes each function app's app settings as a whole collection, so it deletes any setting the Bicep module does not name. What-if never shows app settings, so a setting added by hand would go without a trace.
+
+On a push to `main` and on a manual run, a step after the what-if compares the setting names that are live on `demi-api-fc-<env>`, `demi-pdf-title-<env>`, `demi-secret-rotator-<env>` and `demi-secret-sync-<env>` with the names their modules declare. The step is `scripts/infra-appsettings-check.sh <env>`. It prints names only, never values. When a live name is missing from the modules, the run fails before the apply.
+
+To clear a failure, add the setting to the module's `appSettings` block, or remove it from the app.
+
+The check does not run on pull requests, because the identity that runs the what-if cannot list app settings.
 
 ## Set up an environment
 
@@ -103,7 +113,7 @@ These deploys are not in the workflow.
 | One Cosmos indexing policy | `scripts/apply-cosmos-index.sh`, below |
 | Search indexes, indexers, datasources | `scripts/demi-devbox.sh apply` ([[Operating-DEMI-Data-Plane]]) |
 
-An apply replaces the whole `appSettings` collection. A setting set by hand on the app is gone after the next apply, so add it to the Bicep parameters.
+A setting set by hand on a function app is deleted by the next apply. A push or manual run fails first, as in [What the app settings check does](#what-the-app-settings-check-does).
 
 ### Apply a Cosmos indexing policy alone
 
