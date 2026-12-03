@@ -47,7 +47,9 @@ The first value of `apim-gateway-secret` is set through the ARM control plane, w
 
 - The analytics app strips one leading `/analytics`, so it sees the same route from either path.
 - `X-Analytics-Audit` is deleted on the anonymous API and stamped only on the machine API, so `/audit` needs both the key and that header.
-- The read routes set no CORS policy, so no browser origin reaches them. No screen shows the audit log, site analytics or uptime.
+- The six bearer operations (`query`, `query-schema`, dashboards list, read, save and delete) carry a CORS policy in `azure/modules/apim.bicep`. It allows the origins in the `analyticsBrowserOrigins` parameter, and the headers `Authorization` and `Content-Type`. An empty list creates no policy.
+- Test lists the eagle-centre test Front Door origin and `http://localhost:4200`. Prod sets no list, so prod has no CORS policy on these routes and no browser origin reaches them. A preflight from a listed origin gets that origin back in `Access-Control-Allow-Origin`; one from any other origin gets no such header.
+- `POST /events` keeps its own policy, which allows any origin.
 - Requests forwarded to the analytics backend have DEMI's `X-Gateway-Secret` removed. The secret proves nothing there and would land in its request logs.
 
 ## Front Door edge secret
