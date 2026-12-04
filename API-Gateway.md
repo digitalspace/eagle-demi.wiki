@@ -36,6 +36,16 @@ The first value of `apim-gateway-secret` is set through the ARM control plane, w
 - eagle-api's push into DEMI (`api/helpers/demiPush.js`) calls `demi-machine` with the `eagle-api` subscription key in `Ocp-Apim-Subscription-Key` (env `DEMI_APIM_KEY`). `DEMI_API_BASE` is `https://demi-apim-<env>.azure-api.net/machine` (eagle-api `helm/eagle-api/values-*.yaml`), so the 300 calls per 60 s limit covers every push.
 - The extraction job and the off-platform extraction host do not use the gateway. Each posts chunks straight to the Function App host, the job with its registry key (`extraction-job-api-key`) and the host with a copy of the break-glass `ADMIN_API_KEY` in its `DEMI_ADMIN_KEY` setting, because APIM Consumption caps a request at 30 s and NDJSON ingest can run longer.
 
+## CORS on `/eao-analytics`
+
+Other EPIC apps post usage events from the browser to `POST /api/eao-analytics` on `demi-api`. The `centreIngestOrigins` parameter in `azure/modules/apim.bicep` lists the origins allowed to do so.
+
+- A non-empty list adds two explicit operations on `/eao-analytics`, `OPTIONS` and `POST`, each with a CORS policy. The policy allows the listed origins, the methods `POST` and `OPTIONS`, and the headers `Authorization` and `Content-Type`. It sends no credentials.
+- Every other `demi-api` path keeps no CORS policy.
+- Test lists `https://test.submit.eao.gov.bc.ca`, `https://eao-test.apps.gold.devops.gov.bc.ca`, `https://epictrack-web-c8b80a-test.apps.gold.devops.gov.bc.ca`, `https://epic-engage-web-test.apps.gold.devops.gov.bc.ca` and `https://test.engage.eao.gov.bc.ca`.
+- Prod sets an empty list, so prod has neither operation nor CORS on that path.
+- A preflight from a listed origin gets that origin back in `Access-Control-Allow-Origin`. A preflight from any other origin gets status 200 without that header, and the browser blocks the call.
+
 ## Analytics routes
 
 `demi-apim-<env>` also fronts eagle-analytics, with the same keyless and keyed split as DEMI.
