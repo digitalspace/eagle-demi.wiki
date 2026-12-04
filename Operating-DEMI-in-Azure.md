@@ -204,7 +204,9 @@ AppTraces
 
 `download-refused` is a `503`. Its `reason` is `slot` (pool full), `stat` (the store stat failed, or
 no ETag or date) or `open` (the store read failed or sent no bytes in 10 seconds). A credentialed
-caller's piece past byte 0 shows `cap` or `off`.
+caller's piece past byte 0 shows `cap` or `off`. Before a `stat` refusal, a stat that timed out or
+reset is tried once more and logs a `stream stat retry` line, found with
+`AppTraces | where Message contains "stream stat retry"`.
 
 `download-whole` is a stream outside Front Door's pieces: a request that bypassed the range fetching,
 or an anonymous `/demi/api` request. The `302` log lines say `over the stream cap` or `streams open`
