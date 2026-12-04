@@ -40,7 +40,7 @@ test-only. `eagle-public` reaches DEMI through `demi-apim-prod`.
 
 | Resource | Name | Note |
 |---|---|---|
-| Database | `demi-cosmos-prod` | Cosmos DB for NoSQL, serverless, keyless (`disableLocalAuth`), `publicNetworkAccess: Disabled`. Database `demi`; containers `projects`, `documents`, `chunks`, `apikeys`, `boundaries`, `config` — no `wildfires`, `mines`, `regulatoryRecords`, `userdata` or `appLogins` (test only) |
+| Database | `demi-cosmos-prod` | Cosmos DB for NoSQL, serverless, keyless (`disableLocalAuth`), `publicNetworkAccess: Disabled`. Database `demi`; containers `projects`, `documents`, `chunks`, `apikeys`, `boundaries`, `config` — no `wildfires`, `mines`, `regulatoryRecords`, `userdata`, `appLogins`, `accessRequests` or `serviceInventory` (test only) |
 | API | `demi-api-fc-prod` | Flex Consumption (FC1), `kind: functionapp,linux`, functions `api`, `apiRoot`, `reconcileEagle`. VNet-integrated via `snet-demi-func-fc1-prod`. `ENVIRONMENT=prod`, Keycloak `https://loginproxy.gov.bc.ca/auth` realm `eao-epic` client `eagle-admin-console`. Timer `reconcileEagle` runs on `RECONCILE_SCHEDULE` (`0 0 10 * * *`), prod only |
 | API gateway | `demi-apim-prod` | API Management Consumption, gateway `https://demi-apim-prod.azure-api.net`, fronts `demi-api-fc-prod`; see [[API-Gateway]] |
 | Key Vault | `demi-kv-prod` | Source of truth for the API's secrets; see [[Secret-Sync]]. Purge protection cannot be turned off, so a deleted vault keeps its name for the 90-day retention window |
@@ -134,11 +134,24 @@ The centre routes serve eagle-centre, the staff launchpad. Each setting is a Bic
 | `DEMI_CENTRE_CLIENTS` | `centreClients` | `eagle-admin-console,eagle-agent-test` | empty |
 | `DEMI_CENTRE_AUDIENCES` | `centreAudiences` | `epic-centre` | empty |
 | `DEMI_CENTRE_LOCAL_USERS` | `centreLocalUsers` | two Keycloak user ids | empty |
+| `DEMI_CENTRE_KC_READ_CLIENT_ID` | `centreKcReadClientId` | empty | empty |
+| `DEMI_CENTRE_KC_READ_CLIENT_SECRET` | `centreKcReadClientId` | empty, because the id is empty | empty |
+| `DEMI_CENTRE_KC_MANAGE_CLIENT_ID` | `centreKcManageClientId` | empty | empty |
+| `DEMI_CENTRE_KC_MANAGE_CLIENT_SECRET` | `centreKcManageClientId` | empty, because the id is empty | empty |
+| `DEMI_CENTRE_MAIL` | `centreMail` | empty (off) | empty (off) |
+| `DEMI_CENTRE_DST_EMAIL` | `centreDstEmail` | empty | empty |
+| `DEMI_CENTRE_WEB_URL` | `centreWebUrl` | the eagle-centre test host on Front Door | empty |
+| `DEMI_CENTRE_SUBMIT_API_URL` | `centreSubmitApiUrl` | empty | empty |
+| `CENTRE_SSL_CHECK_SCHEDULE` | `centreSslCheckSchedule` | `0 0 13 * * *` | empty |
+| `CENTRE_SSL_RECIPIENTS` | `centreSslRecipients` | empty | empty |
+
+A client secret setting is a Key Vault reference (`centre-kc-read-secret`, `centre-kc-manage-secret`) only when its client id is set. With the id empty the secret setting is empty. An empty client id turns that Keycloak client off.
+`DEMI_CENTRE_MAIL` is `true` or empty. An empty `DEMI_CENTRE_DST_EMAIL` skips the access-request mail to the team, an empty `DEMI_CENTRE_SUBMIT_API_URL` skips the Submit API calls, an empty `CENTRE_SSL_CHECK_SCHEDULE` registers no timer, and an empty `CENTRE_SSL_RECIPIENTS` sends no certificate notices.
 
 Prod has the centre off. With `centreEnabled` false the app setting is written empty, not `false`, and the
 API mounts no centre route, so each centre path answers 404.
 
-`deployCentreData` (`true` in test, `false` in prod) declares the Cosmos `appLogins` container in
+`deployCentreData` (`true` in test, `false` in prod) declares the Cosmos `appLogins`, `accessRequests` and `serviceInventory` containers in
 `cosmos-nosql.bicep`.
 
 The Cosmos accounts keep the full-text and vector search preview capabilities enrolled but unused. Removing them needs its own decision, because native fuzzy full-text was a silent no-op.
