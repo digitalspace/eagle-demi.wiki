@@ -82,7 +82,7 @@ the field meanings.
 | `config` | `/id` | Runtime config documents |
 | `userdata` | `/userId` | One partition per user; every read and write of a user's own data is single-partition. See [[User-Data]] |
 | `appLogins` | `/userId` | Last login per user and staff app for eagle-centre. `userId` is the caller's Keycloak token `sub`, `id` is the app name, so a repeat login overwrites its row. Declared only when `deployCentreData` is true (test). See [[Identity-Model]] § Centre users |
-| `accessRequests` | `/appName` | Centre access requests, one partition per staff app. A pending row has id `pending:<sub>`, so an app holds at most one pending request per user. Declared only when `deployCentreData` is true (test) |
+| `accessRequests` | `/appName` | Centre access requests, one partition per staff app. A pending row has id `pending:<app>:<sub>`, so an app holds at most one pending request per user. Declared only when `deployCentreData` is true (test) |
 | `serviceInventory` | `/kind` | Centre service inventory, told apart by `kind`: `url`, `cert`, `notice` and `lease`. A notice id is deterministic, so a 409 on create means the notice was already sent. Declared only when `deployCentreData` is true (test) |
 | `users` | `/id` | Eagle user mirror. The partition key is also the scope field, so a project-scoped key reads no user |
 | `groups` | `/projectId` | Eagle project contact groups. Indexes `projectId` |
