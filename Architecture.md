@@ -81,6 +81,7 @@ the field meanings.
 | `apikeys` | `/id` | Service-credential store, see [[ADR-007-Service-to-Service-Credentials]] |
 | `config` | `/id` | Runtime config documents |
 | `userdata` | `/userId` | One partition per user; every read and write of a user's own data is single-partition. See [[User-Data]] |
+| `appLogins` | `/userId` | Last login per user and staff app for eagle-centre. `userId` is the caller's Keycloak token `sub`, `id` is the app name, so a repeat login overwrites its row. Declared only when `deployCentreData` is true (test). See [[Identity-Model]] § Centre users |
 | `users` | `/id` | Eagle user mirror. The partition key is also the scope field, so a project-scoped key reads no user |
 | `groups` | `/projectId` | Eagle project contact groups. Indexes `projectId` |
 | `inspections` | `/inspection` | Eagle inspections, elements and items, told apart by `kind`. One inspection and everything under it is one partition. Indexes `kind`, `projectId`, `element` |

@@ -147,6 +147,41 @@ twin both carry that id. The twin answers only when it is the one row (`pickByEa
 
 A re-seed keeps native rows whole ([[Architecture]]).
 
+## Centre users
+
+eagle-centre staff are identified by the Keycloak token `sub`, the user id. It is in every token and
+is unique per user. `preferred_username` is not a key: client `eagle-admin-console` maps the user's
+first name into it, so two staff with the same first name carry the same value.
+
+- `appLogins` rows are stored under `userId` = `sub` ([[Architecture]]).
+- `DEMI_CENTRE_LOCAL_USERS` lists Keycloak user ids (`sub` values, lower-cased), not usernames.
+- A token with no `sub` is refused with 403.
+
+The centre routes exist only when `DEMI_CENTRE_ENABLED` is `true`; otherwise each answers 404. Prod
+has it off: the setting is empty. Settings per environment: [[Azure-Environments]] § eagle-centre settings.
+
+| Route | Admits |
+|---|---|
+| `POST /api/eao-analytics` | A token from a client in `DEMI_CENTRE_CLIENTS`, with audience `demi-api` or one in `DEMI_CENTRE_AUDIENCES`, and an IDIR login. 503 while `DEMI_CENTRE_CLIENTS` is empty |
+| `GET /api/eao-analytics` | `sysadmin`: every user's last login per app |
+| `GET /api/centre/applications` | A client in `DEMI_ALLOWED_CLIENTS` and an IDIR login; no realm role |
+| `GET /api/centre/me` | The same as `/api/centre/applications` |
+
+A login counts as IDIR when the token has an issuer and one of these holds: `loginSource` or
+`identity_provider` is `idir`, an `idir_user_guid` claim is present, `preferred_username` ends in
+`@idir`, or its `sub` is in `DEMI_CENTRE_LOCAL_USERS`. API keys have no issuer and are never IDIR.
+`DEMI_CENTRE_LOCAL_USERS` exists so realm-local test users pass as IDIR; the API refuses to start with it set outside `dev`, `local` and `test`.
+
+`POST /api/eao-analytics` takes `app_name`, a name from `src/centre/catalog.js` (400 if unknown), and
+`user_auth_guid`, which must equal the caller's `sub` or `preferred_username` (403 if not). The row is
+stored under `sub` whichever was sent, one row per user and app, and the answer is 201 with
+`userId`, `appName` and `lastLoginTime`.
+
+`GET /api/centre/applications` lists the active apps in the catalog with the caller's own
+`lastAccessed`; `access` is always `unknown`. `GET /api/centre/me` returns `username` (lower-cased
+`preferred_username`, for display only), `name`, `email` and `capabilities`: `ops` for `sysadmin`,
+`staff` or `demi-admin`, and `eagle-admin` for `sysadmin`.
+
 ## Where the master id comes from
 
 Track sends each project change to DEMI, and DEMI polls Track's `GET /api/v1/projects` every five minutes,

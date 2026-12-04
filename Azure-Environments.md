@@ -40,7 +40,7 @@ test-only. `eagle-public` reaches DEMI through `demi-apim-prod`.
 
 | Resource | Name | Note |
 |---|---|---|
-| Database | `demi-cosmos-prod` | Cosmos DB for NoSQL, serverless, keyless (`disableLocalAuth`), `publicNetworkAccess: Disabled`. Database `demi`; containers `projects`, `documents`, `chunks`, `apikeys`, `boundaries`, `config` — no `wildfires`, `mines`, `regulatoryRecords` or `userdata` (test only) |
+| Database | `demi-cosmos-prod` | Cosmos DB for NoSQL, serverless, keyless (`disableLocalAuth`), `publicNetworkAccess: Disabled`. Database `demi`; containers `projects`, `documents`, `chunks`, `apikeys`, `boundaries`, `config` — no `wildfires`, `mines`, `regulatoryRecords`, `userdata` or `appLogins` (test only) |
 | API | `demi-api-fc-prod` | Flex Consumption (FC1), `kind: functionapp,linux`, functions `api`, `apiRoot`, `reconcileEagle`. VNet-integrated via `snet-demi-func-fc1-prod`. `ENVIRONMENT=prod`, Keycloak `https://loginproxy.gov.bc.ca/auth` realm `eao-epic` client `eagle-admin-console`. Timer `reconcileEagle` runs on `RECONCILE_SCHEDULE` (`0 0 10 * * *`), prod only |
 | API gateway | `demi-apim-prod` | API Management Consumption, gateway `https://demi-apim-prod.azure-api.net`, fronts `demi-api-fc-prod`; see [[API-Gateway]] |
 | Key Vault | `demi-kv-prod` | Source of truth for the API's secrets; see [[Secret-Sync]]. Purge protection cannot be turned off, so a deleted vault keeps its name for the 90-day retention window |
@@ -121,6 +121,24 @@ Bicep only.
 `main.prod.bicepparam` sets `deploySearch=false` with `existingSearchEndpoint` (module
 `search-existing.bicep`, pointing at the shared `demi-search-prod`) and `deployEnrichment=false`, which leaves prod without the `wildfires`, `mines` and `regulatoryRecords` containers.
 Deploying is in [[Deploying-DEMI-Infrastructure]].
+
+### eagle-centre settings
+
+The centre routes serve eagle-centre, the staff launchpad. Each setting is a Bicep parameter in
+`azure/main.bicep`, passed to `api-function-flex.bicep` as an app setting. Who is admitted and how: [[Identity-Model]] § Centre users.
+
+| App setting | Bicep parameter | Test | Prod |
+|---|---|---|---|
+| `DEMI_CENTRE_ENABLED` | `centreEnabled` | `true` | empty (off) |
+| `DEMI_CENTRE_CLIENTS` | `centreClients` | `eagle-admin-console,eagle-agent-test` | empty |
+| `DEMI_CENTRE_AUDIENCES` | `centreAudiences` | `epic-centre` | empty |
+| `DEMI_CENTRE_LOCAL_USERS` | `centreLocalUsers` | two Keycloak user ids | empty |
+
+Prod has the centre off. With `centreEnabled` false the app setting is written empty, not `false`, and the
+API mounts no centre route, so each centre path answers 404.
+
+`deployCentreData` (`true` in test, `false` in prod) declares the Cosmos `appLogins` container in
+`cosmos-nosql.bicep`.
 
 The Cosmos accounts keep the full-text and vector search preview capabilities enrolled but unused. Removing them needs its own decision, because native fuzzy full-text was a silent no-op.
 
