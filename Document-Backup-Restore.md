@@ -3,8 +3,8 @@
 How to put documents back from the Azure archive backup, and how to run the restore drill. The
 account, access rules and backup run are in [[Document-Backup]].
 
-The object store honours the `Content-MD5` header the tool relies on: a wrong value returns 400
-`InvalidDigest`. The tool does not send `If-Match`, because the NRS store answers 412 to it on
+The stores honour the `Content-MD5` header the tool relies on: NRS answers a wrong value with 400
+`InvalidDigest`, and Azure Blob refuses bytes that miss the header. The tool does not send `If-Match`, because the NRS store answers 412 to it on
 objects stored years ago, even when the ETag matches. Each write is verified afterwards by reading the
 object back.
 
@@ -31,8 +31,9 @@ Before starting:
   client id of `eagle-backup-writer-<env>`, during a `grantWriter=true` window, from a VM that has
   both identities attached. Take the object-store settings from the backup env file (see "Run a
   backup" in [[Document-Backup]]).
-- The tool needs `STORAGE_BACKEND=minio` and an empty `MINIO_KEY_PREFIX`, because blob names are the
-  stored `s3Key`. It refuses to run otherwise.
+- Blob names are the stored `s3Key`, so the tool refuses `STORAGE_BACKEND=minio` with a non-empty
+  `MINIO_KEY_PREFIX`. With `STORAGE_BACKEND=azure` it runs and writes to the documents container. The
+  store sync then copies the restored bytes to NRS.
 
 Choose the documents with exactly one of `--id <docId>`, `--ids <file>` (one id per line),
 `--project <projectId>` or `--all-changed` (every document, keeping rows that need work). A row is

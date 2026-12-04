@@ -82,6 +82,87 @@ No Bicep parameter declares these settings, and an infra apply writes `appSettin
 whole collection, so the next apply removes a value set by hand. To keep one, add it to the Bicep
 parameters. Egress cost is in [[Azure-Environments]].
 
+### Store sync and the flip to Azure
+
+DEMI keeps two full copies of the documents: NRS and the Azure documents account ([[Architecture]], "The documents account"). `STORAGE_BACKEND` picks the one DEMI reads and writes. Two timers copy between them in both directions, whichever backend is set, so NRS stays whole for eagle-api and rollback stays possible.
+
+| Timer | Setting | Param | Schedule in the param files | Covers |
+|---|---|---|---|---|
+| `storeSync` | `STORE_SYNC_SCHEDULE` | `storeSyncSchedule` | every 5 minutes | Rows whose `_ts` moved in the last 2 hours. Each row's `s3Key`, plus `pdf-title-backup/<s3Key>` when the row has a `pdfTitle`. A 4-minute budget |
+| `storeSyncFull` | `STORE_SYNC_FULL_SCHEDULE` | `storeSyncFullSchedule` | daily, 02:30 | Every key listed on NRS, in the documents container and in the sync records. A 25-minute budget |
+
+`api/index.js` registers a timer only when its setting is set. The prefixes `zips/` and `DO_NOT_DELETE_restic_backup/` are never synced. A key left over when the budget ends counts as `deferred`, and the next pass retries it.
+
+Which way a key copies is not decided by clocks. Each key has a zero-byte record in the container `sync-state-<env>`, and a pass compares each side with it.
+
+The metadata holds `azuremd5` and `nrsetag`, the checksum and ETag when the key last synced. It also holds `origin`, the side that first held the key (`nrs` or `demi`). The record has its own container because a write on a document blob would add a version and change its ETag.
+
+| State | Action (counter) |
+|---|---|
+| Both sides match the record | None (`present`) |
+| NRS changed since the record | NRS to Azure (`toAzure`) |
+| Azure changed, or there is no record and the primary is `azure` | Azure to NRS (`toNrs`) |
+| Both changed | No write (`conflict`) |
+| On Azure only, no record | Azure to NRS (`toNrs`) |
+| On NRS only, no record, or `origin=nrs` | NRS to Azure (`toAzure`) |
+| In Azure only, record present, key not a backup | eagle-api deleted it on NRS. Nothing is copied back and Azure keeps the bytes (`nrsDeleted`) |
+| In Azure only, record present, key under `pdf-title-backup/` | The Azure backup is deleted with the record (`azureRemoved`) |
+| On NRS only, record present, key a backup or `origin=demi` | The NRS object is deleted with the record (`nrsRemoved`) |
+| On both sides, no record, primary is `minio` | NRS wins: the record is written when the bytes match, otherwise NRS is copied to Azure |
+
+Four more rules apply:
+
+- A conflict is never resolved by the sync. It can happen when DEMI writes one key on both stores before a pass runs, so drain PDF titles before a flip.
+- A key whose row holds a PDF title `lease` or `inFlight` is skipped (`held`), because the bytes may be about to change.
+- A copy to Azure also queues extraction for the key's rows that are not extracted yet.
+- A key with no Content-MD5 on Azure is read once to compute it (`noMd5`).
+
+A restore of an original (`restore-originals` or a title copy-back) rewrites the key on the primary store only. The next pass sends the restored bytes to the other side.
+
+Sync-out to eagle-api first checks that the object is in NRS, because eagle-api answers `/document/stored` with 400 for a key it cannot find. A key only in Azure is copied to NRS first. When that copy fails, the sync-out message retries and nothing is posted.
+
+**Read the pass summary.** Each pass logs one line:
+
+```
+[store-sync] pass=full rows=<n> keys=<n> nrsObjects=<n> nrsBytes=<n> azureObjects=<n> azureBytes=<n> present=<n> toAzure=0 toNrs=0 nrsDeleted=0 nrsRemoved=0 azureRemoved=0 conflict=0 held=0 noMd5=0 deferred=0 failed=0
+```
+
+`pass` is `recent` or `full`. `rows` and `keys` count the Cosmos rows read and the keys synced. The rest are the counters named in the table, plus `held`, `noMd5` and `deferred` above. The line always ends in `failed`, because the alert reads it.
+
+The alert `demi-store-sync-<env>` fires when no `pass=full` summary line arrives in 26 hours. It also fires when a line in the last 2 hours has `failed` or `conflict` above 0. It mails through the action group `demi-alerts-<env>`.
+
+The alert deploys only when the param `deployStoreSyncAlert` is `true`. Turn that on after the timers are deployed, because with no timer the missing full-pass line fires the alert every hour.
+
+#### Bulk load into the documents account
+
+The first fill of the documents account uses `backup-originals.js copy`, run on the devbox, with the settings and steps of "Run a backup" in [[Document-Backup]]. Give it the documents account and container, tier Hot and the record container. The identity needs Storage Blob Data Contributor on both containers.
+
+```
+node src/scripts/backup-originals.js copy --bucket <bucket> --account <documents account> --container documents-<env> --tier Hot --sync-state sync-state-<env> --bucket-list bucket.jsonl --rows rows.jsonl --exclude-prefix DO_NOT_DELETE_restic_backup/ --exclude-prefix zips/
+```
+
+Run it without `--live` first and compare `planned` with the bucket list minus the excluded prefixes. A live run writes one record per copied key with `origin=nrs`, and its summary line ends in `failed=0` when the copy is whole. Rerun to resume.
+
+#### Flip to Azure
+
+The param files set `storageBackend = 'minio'` until the flip. Do the flip as an infra apply ([[Deploying-DEMI-Infrastructure]]), never by an app-setting edit alone, because the next apply resets a hand-set value.
+
+1. Wait for two daily full passes in a row where the second ends `toAzure=0 toNrs=0 conflict=0 noMd5=0 deferred=0 failed=0`. Object and byte counts must match once the excluded prefixes and the `nrsDeleted` keys are taken out.
+2. Drain PDF titles: no row has a `pdfTitle` with `lease` or `inFlight`. A lease open at the flip carries an NRS ETag and fails its check.
+3. Run one more full pass.
+4. Set `storageBackend = 'azure'` in the environment's param file and apply infra.
+5. Watch Front Door 503s for the first hours. Bulk zip links issued before the flip stop working, so users ask again. The public `ETag` header changes once, so caches revalidate once.
+
+After the flip the timers keep NRS level by copying DEMI's writes to it.
+
+#### Roll back to NRS
+
+1. Run a full pass and then a second one. The second must end `toNrs=0 deferred=0 failed=0`. This puts DEMI's recent writes and every `pdf-title-backup/` key on NRS, so a restore after the rollback finds its backup.
+2. Set `storageBackend = 'minio'` and apply infra. In an emergency, edit the `STORAGE_BACKEND` app setting, then stop and start the app. The next infra deploy overwrites that value unless the param matches.
+3. After the rollback, the next full pass copies to Azure only the keys written during the rollback.
+
+To run a full pass at once, start the `storeSyncFull` function by hand instead of waiting for 02:30.
+
 ## Restart the API
 
 1. `az functionapp restart` does not recycle the Node worker. Use `stop`, then `start`.

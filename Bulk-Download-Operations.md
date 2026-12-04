@@ -64,6 +64,8 @@ A requeued job holds no quota slot. The `slotReleasedAt` on its row stops the re
 
 The test bucket (`zdspnb`, no key prefix) lacks objects for rows copied from prod, so their download 404s and a bulk-download part fails. The gap is not backfilled by default, because `zdspnb` is eagle-api TEST's own bucket. Every missing `s3Key` exists in the prod bucket `ozwdez` under the identical key, so `src/scripts/backfill-objects.js` can copy them across once someone decides to fill the gap.
 
+The script writes NRS only. On `STORAGE_BACKEND=azure` the next full store sync pass copies the filled keys into the documents account ([[Operating-DEMI-in-Azure]]).
+
 The script needs the MinIO settings, which are not in the devbox's app settings. Put them in `/home/demi/.minio-env` and source it into the run:
 
 - `MINIO_HOST`, `MINIO_PORT`, `MINIO_USE_SSL`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`

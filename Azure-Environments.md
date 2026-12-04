@@ -98,7 +98,8 @@ Each of these deploys only when its flag is true:
 | `secret-sync` | `deploySecretSync`, `false` in prod |
 | `pdf-title-worker` | `deployPdfTitleWorker` and its API-key secret in `optionalSecretNames` |
 
-Prod deploys none of `ai-search`, `document-storage`, `document-intake`, `foundry` or `static-site`.
+Prod deploys none of `ai-search`, `document-intake`, `foundry` or `static-site`.
+Both environments deploy `document-storage`, which creates the documents account `demidocs<env>…`. Its settings are in [[Architecture]], "The documents account".
 `document-backup` deploys on its own from its two param files, by hand, outside `infra.yaml`.
 
 The frontend is not an App Service. The bundle is blobs in the `$web` container of a storage
@@ -216,18 +217,21 @@ including `VirtualMachines`, `AppServices`, `StorageAccounts`, `KeyVaults`, `Cos
 `Containers`. Platform or security policy sets these tiers, so ask the platform team before changing
 any plan other than the storage override below.
 
-Defender for Storage is off on all 13 storage accounts in `c4b0a8-test-rg` through a per-account
+Defender for Storage is off on 13 storage accounts in `c4b0a8-test-rg` through a per-account
 override (measured 2026-10-14). An account that inherits the subscription plan costs about 0.63 CAD a
-day. Every storage module in `azure/modules/` declares the override
-(`Microsoft.Security/defenderForStorageSettings`, `isEnabled: false`), so deploying a module sets it
-on that module's account.
+day. Every storage module in `azure/modules/` except `document-intake` and `document-storage`
+declares the override (`Microsoft.Security/defenderForStorageSettings`, `isEnabled: false`), so
+deploying one of those modules sets it on that module's account.
 
 The 5 accounts in `rg-demi-prod` inherit the plan (measured 2026-10-14). Defender goes off on an
 account when its module is next deployed: the foundation deploy covers `demifc…` and `demipt…`, and
 the document-backup deploy covers `eaglebak…`. `demistg…` stays on until set by hand. The eagle-edge prod accounts carry the override.
 
-The intake account `demiin<env>…` is the only account meant to keep Defender on; its cost is in
-[[Document-Intake]] and the decision in [[ADR-015-Malware-Scanning-on-Intake]].
+The intake account `demiin<env>…` and the documents account `demidocs<env>…` keep Defender on, with
+malware scanning on upload. On the documents account only the `sync-state-<env>` container is
+excluded. The scan cap is `documentCapGBPerMonth`, set to 10000 GB in both environments.
+
+The intake cost is in [[Document-Intake]] and the decision in [[ADR-015-Malware-Scanning-on-Intake]]. The documents account pays the same Defender prices, 0.15 USD per GB scanned. Every blob written to it is scanned once, so the bulk load of the stored corpus is a one-time charge.
 
 **The Virtual Network line is per private endpoint.** Test carries four and prod two, all
 load-bearing. AI Search Basic is the only controllable line, and dropping it loses fuzzy search: see

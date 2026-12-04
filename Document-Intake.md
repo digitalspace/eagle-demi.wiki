@@ -66,7 +66,7 @@ regard to case. Only the exact value `No threats found` is clean. Other values m
 
 | Tag value | Row `scanStatus` | `scanRejectReason` | File |
 |---|---|---|---|
-| `No threats found` | `clean` | none | Streamed to the NRS object store at `<projectId>/<id without hyphens>.<ext>`, then deleted from `incoming`. The row takes a `read` list (see Release). |
+| `No threats found` | `clean` | none | Streamed to the primary store (`STORAGE_BACKEND`: NRS or the documents account) at `<projectId>/<id without hyphens>.<ext>`, then deleted from `incoming`. The row takes a `read` list (see Release). |
 | Starts with `Malicious` | `rejected` | `malicious` | Copied to `quarantine`. |
 | Starts with `Not scanned` | `rejected` | `not-scanned` | Copied to `quarantine`. |
 | Starts with `Scan failed` or `Error` | `rejected` | `scan-error` | Copied to `quarantine`. |
@@ -285,7 +285,7 @@ Infra goes before the code that reads it. Test first, then prod.
 6. Prove the pipeline with an EICAR test file built at run time, never committed. Upload it and a
    clean file through `POST /intake/uploads` and watch `GET /intake/uploads/:id`. The EICAR file
    must be tagged `Malicious`, sit in `quarantine`, and its row must be `rejected`. The clean file
-   must reach the object store with its row `clean` and no blob left in `incoming`.
+   must reach the primary store with its row `clean` and no blob left in `incoming`.
 
 Defender for Storage writes the keys `Malware Scanning scan result` and
 `Malware Scanning scan time UTC`, with a capital S in `Scanning`. Microsoft's documentation spells

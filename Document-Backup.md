@@ -3,8 +3,9 @@
 An Azure Blob Storage archive holds a copy of every stored document original. It exists so a
 document can be put back if a job overwrites the original in the object store.
 
-A sweep in the API app keeps the archive current by copying each original it lacks. An operator run
-copies the whole bucket and proves the copy complete.
+A sweep in the API app keeps the archive current by copying each original it lacks. The sweep reads
+whichever store is primary: NRS for `STORAGE_BACKEND=minio`, the documents account for `azure`. An operator run
+copies the whole NRS bucket and proves the copy complete.
 
 This page covers the account, who can touch it, the sweep, how to take a backup, and how to check one
 document. Reverting and the restore drill are in [[Document-Backup-Restore]].
@@ -16,7 +17,7 @@ Infrastructure is `azure/modules/document-backup.bicep`, one param file per envi
 The PDF title job refuses to write a document unless `src/helpers/backup-check.js` finds a matching
 backup blob; the API's gate settings (`BACKUP_ACCOUNT`, `BACKUP_CONTAINER`) are on in test and prod.
 
-`src/scripts/copy-blobs-to-azure.js` is a separate one-way copy from the object store into an Azure document container, not into the backup account. It reads the source with `MINIO_*` and writes with `AZURE_STORAGE_ACCOUNT`, `AZURE_STORAGE_CONTAINER` and a signed-in identity, ignoring `STORAGE_BACKEND`. A full set is about 200 GB and does not finish in one pass, so rerun to resume.
+The `copy` mode also loads the documents account, which is not the backup account. See "Bulk load into the documents account" in [[Operating-DEMI-in-Azure]].
 
 ## What is backed up and where
 
@@ -38,6 +39,8 @@ not be. Extend the policy before it expires if the originals are still needed.
 
 Each backup blob carries metadata keys `sourcebucket`, `sourceetag`, `md5`, `sha256`, `size`,
 `documentids` (cut short; the manifest has the full list) and `copiedat`.
+`sourcebucket` names the NRS bucket while `STORAGE_BACKEND=minio`, and the documents container
+(`documents-<env>`) when it is `azure`.
 
 Left out: every key under `DO_NOT_DELETE_restic_backup/`, a separate backup repository in the
 bucket that is not a document store. Pass `--exclude-prefix DO_NOT_DELETE_restic_backup/` to `copy` and `verify`.
@@ -316,6 +319,8 @@ Defender for Storage is off on each backup account, as `document-backup.bicep` s
   `originals`.
 - Until a pass copies it, a new document has no backup blob and the title job refuses it with
   `no-backup`. The job offers that row again after 1 hour ([[PDF-Titles]]).
+- The sweep refuses to run on `minio` with a non-empty `MINIO_KEY_PREFIX`, because blob names are
+  the stored `s3Key`. `azure` has no prefix.
 - The sweep reads rows with system access, which never includes sealed documents. The sweep does not
   back them up. The operator copy covers them, because it works from the bucket listing.
 - The sweep never copies a row whose title is `titled`, `needs-review` or in flight for its current

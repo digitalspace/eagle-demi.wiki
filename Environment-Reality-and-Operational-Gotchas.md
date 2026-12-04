@@ -19,7 +19,7 @@ system wins. Deploying and verifying it is [[Operating-DEMI-in-Azure]]; probing 
 | Summariser | `demi-foundry-test` — Azure AI Foundry in canadaeast, deployment `gpt-4.1-mini`, behind a private endpoint. Test only; there is no Foundry account in prod |
 | Dev access | VM `demi-devbox-test`, deallocated when idle: the only route to the private Cosmos and Search data planes from a laptop ([[Operating-DEMI-Data-Plane]] § Reach the data plane) |
 | Private endpoints | `pe-cosmos-nosql-test`, `pe-demi-search-test`, `pe-demi-foundry-test`, `pe-demi-cosmos-prod-copy`. All load-bearing |
-| Object store | `nrs.objectstore.gov.bc.ca`, S3 API via the MinIO client. Test reads bucket `zdspnb` with no key prefix; prod reads bucket `ozwdez` with no prefix. Bucket `asnpnn/ozwdez/` holds a copy of prod used only as a backfill source, not read by the app. There is no MinIO in OpenShift — this is the shared BC Gov store |
+| Object store | Two copies of the documents. NRS is `nrs.objectstore.gov.bc.ca`, an S3 API via the MinIO client: test bucket `zdspnb` and prod bucket `ozwdez`, both with no key prefix. Bucket `asnpnn/ozwdez/` holds a copy of prod used only as a backfill source, not read by the app. There is no MinIO in OpenShift — NRS is the shared BC Gov store. The other copy is the Azure documents account `demidocs<env>…`, container `documents-<env>`. `STORAGE_BACKEND` picks the one DEMI reads and writes; a timer sync keeps the other level ([[Operating-DEMI-in-Azure]]) |
 
 The API is Flex Consumption, so `az functionapp` is the right command family in both environments;
 no app here takes `az webapp`. Flex has no Kudu/SCM site and no SSH, so dev access to Cosmos and
@@ -55,7 +55,9 @@ On test, `snet-servers` (the devbox) and `snet-demi-func-fc1-test` carry it, the
 | `COSMOS_NOSQL_DATABASE` | `demi`. The only database-name setting the code reads; it defaults to `demi` and `COSMOS_DATABASE` is ignored |
 | `AZURE_CLIENT_ID` | the client id of `demi-identity-test`, which selects the identity |
 | `SEARCH_ENDPOINT`, `SEARCH_INDEX` | `https://demi-search-test.search.windows.net`, **`chunks`**. `SEARCH_INDEX_PROJECTS` / `SEARCH_INDEX_DOCUMENTS` are **`projects`** / **`documents`** |
-| `STORAGE_BACKEND` | `minio`, set explicitly rather than left to the default in `src/config.js` |
+| `STORAGE_BACKEND` | `minio` or `azure`, set explicitly from the `storageBackend` param rather than left to the default in `src/config.js`. `minio` reads NRS; `azure` reads the documents account. The flip is a separate infra apply ([[Operating-DEMI-in-Azure]]) |
+| `AZURE_STORAGE_ACCOUNT`, `AZURE_STORAGE_CONTAINER` | the documents account and its `documents-<env>` container. Set whenever `deployDocumentStorage` is true, whichever backend is primary |
+| `STORE_SYNC_STATE_CONTAINER`, `STORE_SYNC_SCHEDULE`, `STORE_SYNC_FULL_SCHEDULE` | the `sync-state-<env>` container and the two sync timers' schedules. An empty schedule registers no timer |
 | `MINIO_*` | seven settings: host, bucket name, key prefix, port and SSL are plain values; `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY` are Key Vault references, resolved from `demi-kv-test` — see [[Secret-Sync]] |
 | `WEBSITE_VNET_ROUTE_ALL` | `1`. Inert on Flex, which routes all outbound traffic through its integrated subnet; kept because a wrong guess would be a total outage |
 | `WEBSITE_DNS_SERVER` | `10.53.244.4`, the hub resolver. Without it a VNet-integrated app resolves private-endpoint names to public addresses and every call is rejected |

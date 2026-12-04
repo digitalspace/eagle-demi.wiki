@@ -71,6 +71,8 @@ sealed, not public, not PDF, over the cap by `fileSize`, sharing an `s3Key`, lea
 
 The worker holds no storage credential. It asks the API for permission one document at a time.
 
+The sequence runs on both backends. Only the PUT headers and the checksum source differ.
+
 Record writes are guarded by the row's `_etag`, so two workers on one document lose with 412. Every step acts on the key the lease recorded.
 
 1. Lease. `POST /api/documents/:id/pdf-title/lease` checks eligibility and the size cap. It then
@@ -84,15 +86,17 @@ Record writes are guarded by the row's `_etag`, so two workers on one document l
 4. Commit. `POST /api/documents/:id/pdf-title/commit` sends the new length and hashes. The API
    re-checks that the stored object is unchanged, hashes the backup itself, and on first titling
    records the original length and sha256 once. It returns an upload link for exactly the leased
-   key, valid 120 seconds, with the headers to send (`Content-Type`, `Content-MD5`).
-5. The worker sends one PUT with `Content-Type` and `Content-MD5`. The MD5 is signed into the link,
-   so the store refuses any other bytes. The PUT carries no `If-Match`, because the NRS store
-   answers 412 to it on objects stored years ago, even when the ETag matches.
+   key, valid 120 seconds, with the headers to send: `Content-Type`, `Content-MD5` and any header
+   the store needs, which on Azure Blob is `x-ms-blob-type: BlockBlob`.
+5. The worker sends one PUT with exactly those headers. NRS signs the MD5 into the link and refuses
+   other bytes; Azure does not sign it, and the store checks the `Content-MD5` header the PUT
+   sends. The PUT carries no `If-Match`, because NRS answers 412 to it
+   on objects stored years ago, even when the ETag matches.
 6. Report. `PUT /api/documents/:id/pdf-title` ends the lease.
    - Until the upload link has expired, the API answers 409 `put-window-open`. The window runs 30
      seconds past expiry, for the NRS store's clock running behind the API's. That skew has not
      been measured.
-   - After that the API reads the store and checks the written object: size, ETag, content type,
+   - Then the API reads the store and checks the written object: size, Content-MD5 or ETag, content type,
      whole-file sha256, sha256 of the original prefix, and the appended tail.
    - Only an object that passes every check is recorded `titled`. The unchanged original releases
      the lease. Anything else is copied back from the backup and set to `needs-review`.
@@ -132,7 +136,7 @@ reasons:
 | `backup-unconfigured` | `BACKUP_ACCOUNT` or `BACKUP_CONTAINER` is empty. |
 | `no-backup` | No blob for the key. A titled document with no recorded original ETag also gives this. The work list retries after 1 hour. |
 | `size-mismatch` | The blob size differs from the object. |
-| `md5-mismatch` | The blob checksum differs from the object ETag. The row is also set to `needs-review`. |
+| `md5-mismatch` | The blob checksum differs from the object's Content-MD5, or from its single-part ETag on NRS. The row is also set to `needs-review`. |
 | `not-archive` | The blob is not in the Archive tier. |
 
 The gate checks the live object on first titling, and the recorded original on later titlings.

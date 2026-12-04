@@ -15,7 +15,7 @@ cascades, is [[Sync-Architecture]]. Which resources exist in which subscription 
 | API | `demi-api-fc-test` and `demi-api-fc-prod`, both Node 24. Azure Functions Flex Consumption, behind API Management (`demi-apim-<env>`). See [[Environment-Reality-and-Operational-Gotchas]] and [[API-Gateway]] |
 | Database | `demi-cosmos-test`, `demi-cosmos-prod`. Cosmos DB for NoSQL, serverless. Keyless (`disableLocalAuth: true`), reachable only through a private endpoint |
 | Search | `demi-search-test`, `demi-search-prod`. Azure AI Search Basic, lexical BM25. See [[Search-and-Retrieval]] |
-| Object store | `nrs.objectstore.gov.bc.ca`, S3 API through the MinIO client. `STORAGE_BACKEND=minio` |
+| Object store | `STORAGE_BACKEND` picks the primary store. `minio` is `nrs.objectstore.gov.bc.ca`, an S3 API read through the MinIO client. `azure` is the documents account `demidocs<env>…`. A timer sync keeps each a full copy of the other ([[Operating-DEMI-in-Azure]]) |
 | Identity | Keycloak for users; Entra managed identity for app-to-Azure |
 | Frontend | React demo app on a Storage static website behind Azure Front Door; test only (`deployStaticSite = false` in prod) |
 
@@ -201,27 +201,45 @@ With search configured, an incomplete search cleanup keeps the record and `DELET
 
 ## Object storage
 
-`src/storage/` is the single entry point. It exposes two operations, all the application does with
-stored files:
-
-```
-getDownloadUrl(key, opts)       -> short-lived URL   (download endpoint, 5-minute default expiry)
-putFile(key, filePath, ctype)   -> stored key        (upload)
-```
+`src/storage/` is the single entry point for stored files. Callers read through `getDownloadUrl`,
+`getObjectStream` and `readRange`, write through `putFile`, `putObjectStream` and `getUploadUrl`
+(with the headers from `uploadHeaders`), and manage keys with `statObject`, `copyObject` and
+`removeObject`.
 
 No bucket, container or client escapes the module. An explicit `STORAGE_BACKEND` (`minio` | `azure`)
 picks the backend; an unknown value throws at load and the choice is never inferred from credentials.
 The MinIO backend owns the environment key prefix, so no caller can forget it.
 
-The Azure Blob backend and `azure/modules/document-storage.bicep` are not deployed
-(`deployDocumentStorage = false`).
-
 | | MinIO | Azure Blob |
 |---|---|---|
 | Auth | access key + secret | Entra managed identity, no keys (`allowSharedKeyAccess: false`) |
-| Environment isolation | one bucket, nested key prefix | one container per environment |
+| Environment isolation | one bucket, nested key prefix | one container per environment, `documents-<env>` |
 | Download URL | presigned GET | user delegation SAS, `sp=r`, https-only |
-| Container creation | on demand | never — comes from Bicep |
+| Upload URL | presigned PUT, Content-MD5 signed into the link | SAS PUT. The PUT must send `x-ms-blob-type: BlockBlob`, and the store checks the Content-MD5 it receives |
+| Checksum | the ETag, for a single-part upload only | `Content-MD5` on the blob. The ETag is opaque |
+| Container creation | on demand | never; it comes from Bicep |
+
+`statObject` returns `contentMd5` on both backends. Code that compares two copies of an object uses
+size and `contentMd5`, and falls back to the ETag only when either side has none.
+
+The blob name is the document's `s3Key`, with no prefix, so a key means the same object in both stores.
+
+### The documents account
+
+`azure/modules/document-storage.bicep` deploys the account `demidocs<env>…` with two containers,
+`documents-<env>` and `sync-state-<env>`. Both environments set `deployDocumentStorage = true`.
+
+| Setting | Value |
+|---|---|
+| Redundancy and tier | ZRS (`Standard_ZRS`), Hot |
+| Versioning | On. Previous versions of a document blob are kept, and no lifecycle rule deletes them |
+| Soft delete | 30 days for blobs and containers |
+| Access | Shared keys off, anonymous access off. The API identity holds Data Contributor on both containers and Delegator on the account |
+| Network | Public network access on, so browsers, the extraction host and the PDF title worker can follow a SAS link. The private endpoint stays for the Function app |
+| Defender for Storage | On, with malware scanning on upload and the scan result written as a blob index tag. The `sync-state-<env>` container is excluded. The monthly scan cap is `documentCapGBPerMonth` |
+
+The sync records in `sync-state-<env>` live in their own container because a metadata write on a
+document blob would add a version and change its ETag.
 
 Three Azure Blob traps:
 
@@ -232,8 +250,8 @@ Three Azure Blob traps:
 - The delegation key is cached for 30 minutes (it is valid up to 7 days). Uncached, every download
   adds a round trip; cached too long, it produces SAS URLs that fail authentication.
 
-`src/scripts/copy-blobs-to-azure.js` copies MinIO objects across. It is dry run by default and
-resumable, and a test greps the source to keep it from importing the MinIO write operation.
+[[Operating-DEMI-in-Azure]] ("Store sync and the flip to Azure") owns the sync and the steps to move
+the primary store.
 
 ## Map boundary layers
 
