@@ -231,7 +231,7 @@ The intake account `demiin<env>…` and the documents account `demidocs<env>…`
 malware scanning on upload. On the documents account only the `sync-state-<env>` container is
 excluded. The scan cap is `documentCapGBPerMonth`, set to 10000 GB in both environments.
 
-The intake cost is in [[Document-Intake]] and the decision in [[ADR-015-Malware-Scanning-on-Intake]]. The documents account pays the same Defender prices, 0.15 USD per GB scanned. Every blob written to it is scanned once, so the bulk load of the stored corpus is a one-time charge.
+The intake cost is in [[Document-Intake]] and the decision in [[ADR-015-Malware-Scanning-on-Intake]]. Canada Central list prices (measured 2026-12-04, no discount): the Defender for Storage plan is 14.02 CAD per account per month, and scanning is 0.2147 CAD per GB. The bulk load of the stored corpus is a one-time charge, because each blob is scanned once.
 
 **The Virtual Network line is per private endpoint.** Test carries four and prod two, all
 load-bearing. AI Search Basic is the only controllable line, and dropping it loses fuzzy search: see

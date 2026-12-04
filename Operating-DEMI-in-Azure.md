@@ -89,9 +89,11 @@ DEMI keeps two full copies of the documents: NRS and the Azure documents account
 | Timer | Setting | Param | Schedule in the param files | Covers |
 |---|---|---|---|---|
 | `storeSync` | `STORE_SYNC_SCHEDULE` | `storeSyncSchedule` | every 5 minutes | Rows whose `_ts` moved in the last 2 hours. Each row's `s3Key`, plus `pdf-title-backup/<s3Key>` when the row has a `pdfTitle`. A 4-minute budget |
-| `storeSyncFull` | `STORE_SYNC_FULL_SCHEDULE` | `storeSyncFullSchedule` | daily, 02:30 | Every key listed on NRS, in the documents container and in the sync records. A 25-minute budget |
+| `storeSyncFull` | `STORE_SYNC_FULL_SCHEDULE` | `storeSyncFullSchedule` | daily, 02:30 UTC | Every key listed on NRS, in the documents container and in the sync records. A 25-minute budget |
 
-`api/index.js` registers a timer only when its setting is set. The prefixes `zips/` and `DO_NOT_DELETE_restic_backup/` are never synced. A key left over when the budget ends counts as `deferred`, and the next pass retries it.
+`api/index.js` registers a timer only when its setting is set. The schedule is UTC, because no `WEBSITE_TIME_ZONE` is set.
+
+The prefixes `zips/` and `DO_NOT_DELETE_restic_backup/` are never synced. A key left over when the budget ends counts as `deferred`, and the next pass retries it.
 
 Which way a key copies is not decided by clocks. Each key has a zero-byte record in the container `sync-state-<env>`, and a pass compares each side with it.
 
@@ -135,7 +137,9 @@ The alert deploys only when the param `deployStoreSyncAlert` is `true`. Turn tha
 
 #### Bulk load into the documents account
 
-The first fill of the documents account uses `backup-originals.js copy`, run on the devbox, with the settings and steps of "Run a backup" in [[Document-Backup]]. Give it the documents account and container, tier Hot and the record container. The identity needs Storage Blob Data Contributor on both containers.
+The first fill of the documents account uses `backup-originals.js copy`, run on the devbox, with the settings and steps of "Run a backup" in [[Document-Backup]].
+
+Give it the documents account and container, tier Hot and the record container. Run it as the devbox's own identity, the API identity, not the backup writer. That identity already holds Storage Blob Data Contributor on `documents-<env>` and `sync-state-<env>`, so no extra grant is needed.
 
 ```
 node src/scripts/backup-originals.js copy --bucket <bucket> --account <documents account> --container documents-<env> --tier Hot --sync-state sync-state-<env> --bucket-list bucket.jsonl --rows rows.jsonl --exclude-prefix DO_NOT_DELETE_restic_backup/ --exclude-prefix zips/
@@ -149,7 +153,7 @@ The param files set `storageBackend = 'minio'` until the flip. Do the flip as an
 
 1. Wait for two daily full passes in a row where the second ends `toAzure=0 toNrs=0 conflict=0 noMd5=0 deferred=0 failed=0`. Object and byte counts must match once the excluded prefixes and the `nrsDeleted` keys are taken out.
 2. Drain PDF titles: no row has a `pdfTitle` with `lease` or `inFlight`. A lease open at the flip carries an NRS ETag and fails its check.
-3. Run one more full pass.
+3. Wait for one more daily full pass after the drain. It must end `toAzure=0 toNrs=0 conflict=0 held=0 deferred=0 failed=0`.
 4. Set `storageBackend = 'azure'` in the environment's param file and apply infra.
 5. Watch Front Door 503s for the first hours. Bulk zip links issued before the flip stop working, so users ask again. The public `ETag` header changes once, so caches revalidate once.
 
@@ -157,11 +161,9 @@ After the flip the timers keep NRS level by copying DEMI's writes to it.
 
 #### Roll back to NRS
 
-1. Run a full pass and then a second one. The second must end `toNrs=0 deferred=0 failed=0`. This puts DEMI's recent writes and every `pdf-title-backup/` key on NRS, so a restore after the rollback finds its backup.
+1. Wait for two daily full passes. The second must end `toNrs=0 deferred=0 failed=0`. This puts DEMI's recent writes and every `pdf-title-backup/` key on NRS, so a restore after the rollback finds its backup.
 2. Set `storageBackend = 'minio'` and apply infra. In an emergency, edit the `STORAGE_BACKEND` app setting, then stop and start the app. The next infra deploy overwrites that value unless the param matches.
 3. After the rollback, the next full pass copies to Azure only the keys written during the rollback.
-
-To run a full pass at once, start the `storeSyncFull` function by hand instead of waiting for 02:30.
 
 ## Restart the API
 
