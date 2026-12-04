@@ -173,7 +173,17 @@ value. Define `ACCT` as the account name and `WRITER_CLIENT_ID` as the writer id
    Cosmos keys with no object in the bucket; they go to `--missing-out`. Rerun to resume, because
    existing names are skipped.
 
-   Flags: `--concurrency N` (default 8), `--limit N`.
+   Flags: `--concurrency N` (default 8), `--limit N`, `--tier <Hot|Cool|Cold|Archive>` (default
+   `Archive`), `--sync-state <container>`.
+
+   `--tier` sets the access tier of each blob `copy` writes. A value outside the list stops the run.
+
+   `--sync-state` names the container that holds the store sync records. For each copied blob,
+   `copy` writes a record there and no metadata on the blob. With `--live`, the run stops if that
+   container does not exist.
+
+   `verify` reports a blob outside Archive as `not-archive`. It reports a blob without metadata as
+   `no-sha256` and `content-md5`. Leave both flags off for a run that `verify` must pass.
 
    Each object is hashed while read. The blob is committed only if its MD5 equals the source ETag,
    the size matches and no blob of that name exists. An ETag with a `-N` suffix (multipart upload) is
