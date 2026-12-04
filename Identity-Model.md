@@ -167,9 +167,14 @@ has it off: the setting is empty. Settings per environment: [[Azure-Environments
 | `GET /api/centre/applications` | A client in `DEMI_ALLOWED_CLIENTS` and an IDIR login; no realm role |
 | `GET /api/centre/me` | The same as `/api/centre/applications` |
 
-A login counts as IDIR when the token has an issuer and one of these holds: `loginSource` or
-`identity_provider` is `idir`, an `idir_user_guid` claim is present, `preferred_username` ends in
-`@idir`, or its `sub` is in `DEMI_CENTRE_LOCAL_USERS`. API keys have no issuer and are never IDIR.
+A login counts as IDIR when the token has an issuer and one of these holds:
+
+- `loginSource` is `idir`, in any case.
+- `identity_provider` is `idir`, in any case.
+- An `idir_user_guid` claim is present.
+- Its `sub` is in `DEMI_CENTRE_LOCAL_USERS`.
+
+`preferred_username` is never checked, because the user can set it. API keys have no issuer and are never IDIR.
 `DEMI_CENTRE_LOCAL_USERS` exists so realm-local test users pass as IDIR; the API refuses to start with it set outside `dev`, `local` and `test`.
 
 `POST /api/eao-analytics` takes `app_name`, a name from `src/centre/catalog.js` (400 if unknown), and
