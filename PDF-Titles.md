@@ -71,7 +71,7 @@ sealed, not public, not PDF, over the cap by `fileSize`, sharing an `s3Key`, lea
 
 The worker holds no storage credential. It asks the API for permission one document at a time.
 
-The sequence runs on both backends. Only the PUT headers and the checksum source differ.
+The sequence runs on both backends. Only the PUT headers, the checksum source and the test for an unchanged original differ.
 
 Record writes are guarded by the row's `_etag`, so two workers on one document lose with 412. Every step acts on the key the lease recorded.
 
@@ -80,7 +80,8 @@ Record writes are guarded by the row's `_etag`, so two workers on one document l
    possible; a second worker gets 412 `lease-race` or 409 `lease-held`.
 2. Per-document backup. The API copies the stored object to `pdf-title-backup/<key>` and returns a
    300-second download link for the copy. A backup that already exists is replaced only if it equals
-   the live object; otherwise the row goes to `needs-review` with `orphan-backup-differs`.
+   the live object; otherwise the row goes to `needs-review` with `orphan-backup-differs`. On Azure,
+   equal also needs the API's own hash of the live object and the backup to agree.
 3. The worker reads the backup, builds the original plus one update, and checks it with pypdf and
    qpdf (prefix unchanged, same page count, title reads back).
 4. Commit. `POST /api/documents/:id/pdf-title/commit` sends the new length and hashes. The API
@@ -99,7 +100,9 @@ Record writes are guarded by the row's `_etag`, so two workers on one document l
    - Then the API reads the store and checks the written object: size, Content-MD5 or ETag, content type,
      whole-file sha256, sha256 of the original prefix, and the appended tail.
    - Only an object that passes every check is recorded `titled`. The unchanged original releases
-     the lease. Anything else is copied back from the backup and set to `needs-review`.
+     the lease. On Azure a matching Content-MD5 is not enough, because a writer can set it to any
+     value. The ETag must still be the one recorded at lease, or the API hashes the live object and
+     the backup and they agree. Anything else is copied back from the backup and set to `needs-review`.
 7. The per-document backup is deleted, by version, only when the outcome is final, so after the
    PUT window closes. A row in `needs-review` keeps its backup.
 

@@ -54,10 +54,18 @@ mode also takes `--max N`, `--concurrency N` (default 8), `--container` and `--r
 
    | Decision | Meaning |
    |---|---|
-   | `restore` | The bucket object differs from the backup, by size, MD5 or ETag |
+   | `restore` | The bucket object differs from the backup, by size, MD5 or ETag. On Azure it also restores an object whose bytes do not hash to the backup |
    | `record-only` | The object already matches but a record still says titled. A rerun finishes a run that stopped after the write |
    | `unchanged` | Nothing to do |
    | `refused` | The row is not touched. Reasons include `no-backup`, `backup-not-verified:<status>`, `missing-in-bucket`, a lease or in-flight title, and `record-original-differs` |
+
+   On Azure a writer can set an object's Content-MD5, so a match on it proves nothing. When size
+   and Content-MD5 match but the ETag is not the one recorded at backup, `plan` reads the object
+   and hashes it against the manifest. Other bytes give `restore` with reason `bytes-differ`. A
+   failed read gives `restore` with reason `bytes-unread: <error>`.
+
+   The manifest holds NRS ETags, which never match on Azure. A plan with `--all-changed` on Azure
+   therefore reads every object that otherwise matches its backup. NRS objects are not read.
 
 2. Rehydrate, because archived blobs cannot be read. This copies each `restore` row into the
    `restore` container at Cool tier, standard priority. Run it without `--live` first, then with it:
