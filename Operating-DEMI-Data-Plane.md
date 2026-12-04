@@ -149,6 +149,20 @@ The result is an estimate. It uses the recorded file size, not the bytes sent. A
 recorded size adds nothing to `Bytes`. `clientIp_s` follows `X-Forwarded-For` when the caller sends
 one; `socketIp_s` is the address Front Door accepted the connection from.
 
+## Import the centre inventory
+
+`src/scripts/import-centre-inventory.js` loads EPIC.centre's application URLs, certificates and sent notices into `serviceInventory`. It writes to Cosmos, so run it where the data plane is reachable, as in "Reach the data plane" above.
+
+```
+node src/scripts/import-centre-inventory.js --dir <dir> [--apply]
+```
+
+- `<dir>` holds `application_urls.csv`, `ssl_certificates.csv` and `ssl_notifications.csv`, each from a psql `\copy (select * from <table>) to '<table>.csv' csv header`. A missing column stops the run.
+- Without `--apply` it is a dry run: it prints `mode=dry-run` and, per table, `written=` and `skipped=` counts with a `reason=` line for each skip cause. `--apply` writes.
+- Rows already stored are skipped, so a rerun writes nothing new. A certificate is written only when a URL uses its origin.
+- A notice stores its recipient as the SHA-256 of the trimmed, lower-cased address. The address itself is not stored.
+- A URL id is `url:<EPIC.centre id>`. Of two active URLs for one app and environment, the first created is kept. Inactive URLs stay inactive.
+
 ## Flip prod search between backends
 
 Which backend eagle-public calls in prod is one field in eagle-api's Mongo `Config`, with its own
