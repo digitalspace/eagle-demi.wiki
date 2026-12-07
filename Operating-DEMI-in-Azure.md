@@ -173,19 +173,21 @@ The schedule is `CENTRE_SSL_CHECK_SCHEDULE` (param `centreSslCheckSchedule`), in
 
 Two runs never overlap. A run takes the lease `ssl-run`, a row in the `serviceInventory` container, for 30 minutes and releases it at the end. A run that finds a live lease checks nothing and logs `lease=skipped`.
 
-**Read the run summary.** Every run logs one line, also when it skips:
+**Read the run summary.** A run that gets as far as the lease check logs one line, also when it skips:
 
 ```
 [demi-api] centre ssl run checked=<n> failed=<n> due=<n> sent=<n> mailFailed=<n> lease=<taken|skipped>
 ```
 
-- `checked`: certificates read.
-- `failed`: certificates whose check ended in an error, plus results that could not be saved.
+- `checked`: certificates attempted, failed ones included.
+- `failed`: part of `checked`, not an addition to it: certificates whose check ended in an error, plus results that could not be saved.
 - `due`: notices due across all certificates, before any recipient is looked at.
 - `sent`: recipients whose mail eagle-notify accepted.
 - `mailFailed`: recipients whose mail failed.
 
 A recipient with nothing new to send counts in neither `sent` nor `mailFailed`.
+
+When the lease cannot be taken because the read or write fails, no summary line is written. An error in the run itself is logged after the summary. In both cases `api/index.js` logs `[centre-ssl-run] run failed` with the error text, so search for that line when the summary is missing.
 
 Mail is off until all of these are set:
 
@@ -195,9 +197,9 @@ Mail is off until all of these are set:
 
 Each recipient gets one mail with all their pending notices. Only the answer 202 from eagle-notify counts as sent, and a sent notice is recorded so the next run does not send it again.
 
-Each mail result is logged as `[demi-api] centre mail <sent|off|failed> template=centre-ssl-renewal status=<code>`. `status=0` means eagle-notify gave no answer.
+Each mail result is logged as `[demi-api] centre mail <sent|off|failed> template=centre-ssl-renewal status=<code>`. `status=0` is logged for every `off` result and for any error before or during the call: a missing `NOTIFY_API_BASE` or read client, a failed Keycloak token request, or no answer from eagle-notify. The error text attached to the line tells these apart.
 
-Which notices are due comes from `CENTRE_SSL_NOTICE_DAYS` (default `60,30,14,7,1`, days before expiry) and `CENTRE_SSL_FAILING_NOTICE_HOURS` (default 24, how long a check must fail before a notice).
+Which notices are due comes from `CENTRE_SSL_NOTICE_DAYS` (default `60,30,14,7,1`, days before expiry) and `CENTRE_SSL_FAILING_NOTICE_HOURS` (default 24, how long a check must fail before a notice). Hosts under `CENTRE_SSL_PLATFORM_DOMAINS` (default `devops.gov.bc.ca`, the host itself or any subdomain) never get a notice, so `due=0` for such a host is expected.
 
 In the param files, test sets the schedule to `0 0 13 * * *`, daily at 13:00 UTC, and sets no recipients. Prod sets neither, so it has no timer. Neither file sets `centreMail`.
 
