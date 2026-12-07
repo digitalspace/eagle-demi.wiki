@@ -46,7 +46,7 @@ test-only. `eagle-public` reaches DEMI through `demi-apim-prod`.
 | Key Vault | `demi-kv-prod` | Source of truth for the API's secrets; see [[Secret-Sync]]. Purge protection cannot be turned off, so a deleted vault keeps its name for the 90-day retention window |
 | Search | `demi-search-prod` | AI Search Basic, one replica, one partition, keyless, `publicNetworkAccess: Disabled` |
 | Identity | `demi-identity-prod` | UAMI; holds Search Index Data Contributor on `demi-search-prod`, Log Analytics Reader on `demi-audit-prod` and `demi-logs-prod`, Cost Management Reader on `rg-demi-prod`, and its client id is the API's `AZURE_CLIENT_ID`. Same grants on `demi-identity-test`, scoped to `c4b0a8-test-rg` |
-| Private endpoints | `pe-cosmos-nosql-prod`, `pe-demi-search-prod`, `pe-demi-kv-prod` | All in `c4b0a8-prod-cond-ext-pe-subnet` |
+| Private endpoints | `eagle-backup-pe-prod`, `pe-cosmos-nosql-prod`, `pe-demi-kv-prod`, `pe-demi-search-prod` | All in `c4b0a8-prod-cond-ext-pe-subnet` |
 | Logging | `demi-logs-prod`, `demi-insights-prod`, `demi-audit-prod`, `demi-audit-dcr-prod` | Log Analytics, App Insights, audit workspace and its data collection rule |
 | Alerts / budget | `demi-alerts-prod`, `demi-budget-prod`, `evgt-demi-kv-prod` | Action group and monthly budget. Alerts `demi-reconcile-drift-prod`, `demi-cosmos-ru-prod`, `demi-chunk-ingest-failures-prod` and webtest `demi-search-availability-prod` fire into the group. The Event Grid system topic on `demi-kv-prod` raises a Sev2 alert into the same group 30 days before a secret expires (`SecretNearExpiry`) |
 | Storage | `demistgproduvtikwlcqtpga` | The Flex app's own storage account. No `$web` |
