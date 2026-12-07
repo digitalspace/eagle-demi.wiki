@@ -165,6 +165,42 @@ After the flip the timers keep NRS level by copying DEMI's writes to it.
 2. Set `storageBackend = 'minio'` and apply infra. In an emergency, edit the `STORAGE_BACKEND` app setting, then stop and start the app. The next infra deploy overwrites that value unless the param matches.
 3. After the rollback, the next full pass copies to Azure only the keys written during the rollback.
 
+## Check centre certificates
+
+The timer `centreSslRun` checks the certificates in the eagle-centre service inventory ([[Centre-Access-Model]] § Centre service inventory). One run reads the certificate of every host an active URL uses, 8 hosts at a time. It stores each result and sets `lastChecked` to the check time, then mails the notices that are due.
+
+The schedule is `CENTRE_SSL_CHECK_SCHEDULE` (param `centreSslCheckSchedule`), in UTC. `api/index.js` registers the timer only when it is set, so an empty value means no timer. Both settings are in the table in [[Azure-Environments]] § eagle-centre settings. As with the store-sync timers, an infra apply changes the setting and the timer appears after the next API deploy or restart.
+
+Two runs never overlap. A run takes the lease `ssl-run`, a row in the `serviceInventory` container, for 30 minutes and releases it at the end. A run that finds a live lease checks nothing and logs `lease=skipped`.
+
+**Read the run summary.** Every run logs one line, also when it skips:
+
+```
+[demi-api] centre ssl run checked=<n> failed=<n> due=<n> sent=<n> mailFailed=<n> lease=<taken|skipped>
+```
+
+- `checked`: certificates read.
+- `failed`: certificates whose check ended in an error, plus results that could not be saved.
+- `due`: notices due across all certificates, before any recipient is looked at.
+- `sent`: recipients whose mail eagle-notify accepted.
+- `mailFailed`: recipients whose mail failed.
+
+A recipient with nothing new to send counts in neither `sent` nor `mailFailed`.
+
+Mail is off until all of these are set:
+
+- `CENTRE_SSL_RECIPIENTS` (param `centreSslRecipients`): comma-separated addresses. Empty means no mail, and `due` is still counted.
+- `DEMI_CENTRE_MAIL` set to `true` (param `centreMail`). Any other value logs `centre mail off` and sends nothing.
+- `NOTIFY_API_BASE` (param `notifyApiBase`) and the centre read client, `DEMI_CENTRE_KC_READ_CLIENT_ID` with its secret (param `centreKcReadClientId`). Without them the send fails.
+
+Each recipient gets one mail with all their pending notices. Only the answer 202 from eagle-notify counts as sent, and a sent notice is recorded so the next run does not send it again.
+
+Each mail result is logged as `[demi-api] centre mail <sent|off|failed> template=centre-ssl-renewal status=<code>`. `status=0` means eagle-notify gave no answer.
+
+Which notices are due comes from `CENTRE_SSL_NOTICE_DAYS` (default `60,30,14,7,1`, days before expiry) and `CENTRE_SSL_FAILING_NOTICE_HOURS` (default 24, how long a check must fail before a notice).
+
+In the param files, test sets the schedule to `0 0 13 * * *`, daily at 13:00 UTC, and sets no recipients. Prod sets neither, so it has no timer. Neither file sets `centreMail`.
+
 ## Restart the API
 
 1. `az functionapp restart` does not recycle the Node worker. Use `stop`, then `start`.

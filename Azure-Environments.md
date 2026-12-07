@@ -149,7 +149,7 @@ A client secret setting is a Key Vault reference (`centre-kc-read-secret`, `cent
 
 - `DEMI_CENTRE_MAIL` is `true` or empty.
 - An empty `DEMI_CENTRE_DST_EMAIL` skips the access-request mail to the team.
-- No code reads `DEMI_CENTRE_SUBMIT_API_URL`, `CENTRE_SSL_CHECK_SCHEDULE` or `CENTRE_SSL_RECIPIENTS`. The deploy sets them, and they change nothing.
+- No code reads `DEMI_CENTRE_SUBMIT_API_URL`. The deploy sets it, and it changes nothing.
 
 Prod has the centre off. With `centreEnabled` false the app setting is written empty, not `false`, and the
 API mounts no centre route, so each centre path answers 404.
