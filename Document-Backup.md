@@ -183,7 +183,8 @@ value. Define `ACCT` as the account name and `WRITER_CLIENT_ID` as the writer id
    container does not exist.
 
    `verify` reports a blob outside Archive as `not-archive`. It reports a blob without metadata as
-   `no-sha256` and `content-md5`. Leave both flags off for a run that `verify` must pass.
+   `no-sha256`, `content-md5` and `md5-mismatch`. Leave both flags off for a run that `verify` must
+   pass.
 
    Each object is hashed while read. The blob is committed only if its MD5 equals the source ETag,
    the size matches and no blob of that name exists. An ETag with a `-N` suffix (multipart upload) is
