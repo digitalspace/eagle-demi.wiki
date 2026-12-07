@@ -91,7 +91,7 @@ DEMI keeps two full copies of the documents: NRS and the Azure documents account
 | `storeSync` | `STORE_SYNC_SCHEDULE` | `storeSyncSchedule` | every 5 minutes | Rows whose `_ts` moved in the last 2 hours. Each row's `s3Key`, plus `pdf-title-backup/<s3Key>` when the row has a `pdfTitle`. A 4-minute budget |
 | `storeSyncFull` | `STORE_SYNC_FULL_SCHEDULE` | `storeSyncFullSchedule` | daily, 02:30 UTC | Every key listed on NRS, in the documents container and in the sync records. A 25-minute budget |
 
-`api/index.js` registers a timer only when its setting is set. The schedule is UTC, because no `WEBSITE_TIME_ZONE` is set.
+`api/index.js` registers a timer only when its setting is set. The schedule is UTC, because no `WEBSITE_TIME_ZONE` is set. Both param files set both schedules, and the Bicep writes them as app settings. An infra apply only changes settings, so the timers appear after the next API deploy or restart. `STORAGE_BACKEND` is `minio` in test and prod.
 
 The prefixes `zips/` and `DO_NOT_DELETE_restic_backup/` are never synced. A key left over when the budget ends counts as `deferred`, and the next pass retries it.
 
@@ -133,7 +133,7 @@ Sync-out to eagle-api first checks that the object is in NRS, because eagle-api 
 
 The alert `demi-store-sync-<env>` fires when no `pass=full` summary line arrives in 26 hours. It also fires when a line in the last 2 hours has `failed` or `conflict` above 0. It mails through the action group `demi-alerts-<env>`.
 
-The alert deploys only when the param `deployStoreSyncAlert` is `true`. Turn that on after the timers are deployed, because with no timer the missing full-pass line fires the alert every hour.
+The alert deploys only when the param `deployStoreSyncAlert` is `true`. Turn it on per environment, after that environment logs its first `pass=full` line, because with no timer the missing full-pass line fires the alert every hour. It defaults to `false`, and neither param file sets it.
 
 #### Bulk load into the documents account
 

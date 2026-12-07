@@ -32,7 +32,7 @@ Other rules:
 - Every subnet needs an NSG (`Deny-Subnet-Without-Nsg`). The portal cannot create both at once, so
   use CLI or IaC. In Terraform use `azapi_resource` rather than `azurerm_subnet` — the latter cannot
   attach an NSG at creation, so policy rejects it.
-- Subnets need private endpoint network policies enabled.
+- Private endpoint network policies on a subnet may be `Disabled`. `snet-demi-pe-test` was created with them `Disabled` and Azure Policy accepted it.
 - Service endpoints are denied. Private endpoints are the sanctioned path.
 - All subnets are private, with no default outbound internet. Egress is centrally routed through
   vWAN and the firewall.
@@ -59,7 +59,7 @@ with private DNS zone" to No: a `DeployIfNotExists` policy attaches a zone group
 
 The A-record appears about ten minutes after the private endpoint. Before that, the name resolves to the service's public address, which policy has disabled. The connection times out in a way that reads like a missing DNS zone, so wait before you open a ticket; routing settles separately, in under a minute.
 
-DEMI's Key Vault, Cosmos account and AI Search service therefore declare no DNS zone group of their own. The central DNS subscription is not readable from ours, and a second zone group would compete with the policy's.
+DEMI's Key Vault, Cosmos account, AI Search service and documents account therefore declare no DNS zone group of their own. For a blob endpoint the policy is `dine-private-dns-azure-storage-blob`; it adds the zone group some time after the endpoint exists, and until then the name does not resolve to the private address. The central DNS subscription is not readable from ours, and a second zone group would compete with the policy's.
 
 Linking your own private DNS zone to the VNet does not work. Every query goes to the central Private
 DNS Resolver, which never consults it. There is no self-service DNS fix. A genuinely missing zone

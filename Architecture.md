@@ -238,6 +238,7 @@ The blob name is the document's `s3Key`, with no prefix, so a key means the same
 | Soft delete | 30 days for blobs and containers |
 | Access | Shared keys off, anonymous access off. The API identity holds Data Contributor on both containers and Delegator on the account |
 | Network | Public network access on, so browsers, the extraction host and the PDF title worker can follow a SAS link. The private endpoint stays for the Function app |
+| Private endpoint | `demi-docs-pe-<env>`. It sits in the subnet `documentPrivateEndpointSubnetId` names, or in `privateEndpointSubnetId` when that param is empty. Test sets it to `snet-demi-pe-test`; prod leaves it empty. The landing-zone policy adds the DNS zone group, not the Bicep ([[BC-Gov-Azure-Landing-Zone]]). The subnet is made by hand ([[Deploying-DEMI-Infrastructure]]) |
 | Defender for Storage | On, with malware scanning on upload and the scan result written as a blob index tag. The `sync-state-<env>` container is excluded. The monthly scan cap is `documentCapGBPerMonth` |
 
 The sync records in `sync-state-<env>` live in their own container because a metadata write on a

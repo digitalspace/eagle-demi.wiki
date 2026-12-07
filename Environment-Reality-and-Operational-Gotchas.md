@@ -34,7 +34,7 @@ The resource group has no VNet, and must not get one: the landing zone owns it. 
   virtualNetworks/c4b0a8-<env>-vwan-spoke/subnets/c4b0a8-<env>-cond-ext-pe-subnet
 ```
 
-Pass one as `privateEndpointSubnetId`; the Flex app takes its own delegated subnet, `snet-demi-func-fc1-<env>`, as `apiFlexSubnetId`. Nothing here references the spoke's sibling subnet `snet-app-service`, and `main.bicep` does not build networking.
+Pass one as `privateEndpointSubnetId`. The intake and documents accounts can take their own subnet through `intakePrivateEndpointSubnetId` and `documentPrivateEndpointSubnetId` ([[Deploying-DEMI-Infrastructure]], "Add a private endpoint subnet"). The Flex app takes its own delegated subnet, `snet-demi-func-fc1-<env>`, as `apiFlexSubnetId`. Nothing here references the spoke's sibling subnet `snet-app-service`, and `main.bicep` does not build networking.
 
 Azure Policy attaches private DNS: each endpoint carries a zone group named `deployedByPolicy` whose zone lives in another subscription. A hand-made zone would compete with the platform's and fail on `virtualNetworkLinks`, so create the endpoint only ([[BC-Gov-Azure-Landing-Zone]]).
 

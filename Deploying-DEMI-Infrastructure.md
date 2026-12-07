@@ -93,6 +93,20 @@ The check does not run on pull requests, because the identity that runs the what
 
 Each GitHub environment holds the secrets `AZURE_CLIENT_ID` and `AZURE_TENANT_ID`, and the variables `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP` and `DEVBOX_SSH_PUBLIC_KEY`. The script prints the command that reads each value. `test-infra` also holds `INFRA_APPLY`. A run against an environment without this set-up fails at `Check az version and target`, because `AZURE_RESOURCE_GROUP` is empty. A new environment needs a foundation run first; the preflight selects it when no `infra-fnd-*` deployment exists.
 
+## Add a private endpoint subnet
+
+The landing zone's endpoint subnet can run out of addresses, and its VNet cannot be extended. A param then points one account's endpoint at a subnet of its own: `intakePrivateEndpointSubnetId` for the intake account, `documentPrivateEndpointSubnetId` for the documents account. Empty means the endpoint uses `privateEndpointSubnetId`. Test sets both. Prod sets neither, so its endpoints use the shared subnet.
+
+On test the documents endpoint is `demi-docs-pe-test`, in `snet-demi-pe-test`: 10.46.52.0/28 in `c4b0a8-test-vwan-spoke`, the last free block in that VNet. It has the network security group `snet-demi-pe-test-nsg`, private endpoint network policies `Disabled`, no route table and no delegation.
+
+The pipeline does not create the subnet or its NSG. The identity `eagle-demi-infra-<env>` cannot write subnets, and policy requires the NSG to be set when the subnet is created ([[BC-Gov-Azure-Landing-Zone]]). To add one:
+
+1. Someone with rights on the networking group creates the subnet with its NSG in one call.
+2. Put the subnet id in the param file.
+3. From a checkout that has the param, the same person runs `scripts/bootstrap-infra.sh --env <env> <resource group>`. `--dry-run` prints what it would write. The script reads every `*SubnetId` param in `azure/main.<env>.bicepparam` and grants `eagle-demi-infra-<env>` the custom role `eagle-demi-subnet-join-<env>` on each of those subnets. The role holds `Microsoft.Network/virtualNetworks/subnets/join/action`, which an endpoint needs to join a subnet.
+
+The endpoint's DNS zone group is not in the Bicep. A landing-zone policy adds it after the endpoint exists.
+
 ## Name the optional secrets
 
 `optionalSecretNames` in a param file lists the vault secrets the environment holds. The template cannot see the vault, so a name states that the secret exists. The preflight reads the list as literal strings, so a name cannot contain `${environmentName}`.

@@ -269,7 +269,9 @@ intake resource when the module is on.
 Infra goes before the code that reads it. Test first, then prod.
 
 1. Pick a private endpoint subnet with free IPs. Set `intakePrivateEndpointSubnetId` in the
-   environment's bicepparam, or get the landing-zone subnet enlarged. Subnet state
+   environment's bicepparam, or get the landing-zone subnet enlarged. The documents account
+   endpoint follows the same pattern with `documentPrivateEndpointSubnetId`; test puts it in
+   `snet-demi-pe-test`. Subnet state
    (measured 2026-10-14):
    - `c4b0a8-test-cond-ext-pe-subnet` (10.46.52.32/28, test default) is full: 7 endpoints hold all 11
      usable IPs.
