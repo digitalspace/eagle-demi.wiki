@@ -59,6 +59,7 @@ Three developer briefs are the requirements source and stay frozen: [[Developer-
 | [[Extraction-Pipeline]] | How a PDF becomes searchable chunks |
 | [[Extraction-Quality]] | Corpus coverage, word-joining, tiling, and what the quality metrics miss |
 | [[Identity-Model]] | Which id means what, across Track, Eagle and DEMI |
+| [[Centre-Access-Model]] | eagle-centre users: routes, access levels from Keycloak groups, access requests, refusals, service inventory |
 | [[Sync-Architecture]] | How records get into DEMI, and what happens on delete |
 | [[Eagle-Mirror-Reference]] | Mirrored kinds, refusal codes, parked retry, drift classes, stored report, migration re-push rule |
 | [[ENGAGE-Rows-Reference]] | ENGAGE-owned comment periods: field ownership, join rules, tombstones, `reconcile-engage` report, sync-out settings |

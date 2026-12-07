@@ -126,7 +126,7 @@ Deploying is in [[Deploying-DEMI-Infrastructure]].
 ### eagle-centre settings
 
 The centre routes serve eagle-centre, the staff launchpad. Each setting is a Bicep parameter in
-`azure/main.bicep`, passed to `api-function-flex.bicep` as an app setting. Who is admitted and how: [[Identity-Model]] § Centre users.
+`azure/main.bicep`, passed to `api-function-flex.bicep` as an app setting. Who is admitted and how: [[Centre-Access-Model]] § Centre users.
 
 | App setting | Bicep parameter | Test | Prod |
 |---|---|---|---|

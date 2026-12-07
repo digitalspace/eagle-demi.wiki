@@ -21,6 +21,7 @@
 - [Extraction Pipeline](Extraction-Pipeline)
 - [Extraction Quality](Extraction-Quality) — coverage, word-joining, tiling
 - [Identity Model](Identity-Model) — which id means what
+- [Centre Access Model](Centre-Access-Model) — eagle-centre users, routes, access levels, service inventory
 - [Attribute-Level Access](Attribute-Level-Access) — field-visibility levels, catalog
   - [Access Checks and Credentials](Access-Checks-and-Credentials) — simulate, `/api/me`, grants
 - [Sync Architecture](Sync-Architecture) — how records get in

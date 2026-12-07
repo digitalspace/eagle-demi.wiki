@@ -81,9 +81,9 @@ the field meanings.
 | `apikeys` | `/id` | Service-credential store, see [[ADR-007-Service-to-Service-Credentials]] |
 | `config` | `/id` | Runtime config documents |
 | `userdata` | `/userId` | One partition per user; every read and write of a user's own data is single-partition. See [[User-Data]] |
-| `appLogins` | `/userId` | Last login per user and staff app for eagle-centre. `userId` is the caller's Keycloak token `sub`, `id` is the app name, so a repeat login overwrites its row. Declared only when `deployCentreData` is true (test). See [[Identity-Model]] § Centre users |
-| `accessRequests` | `/appName` | Centre access requests, one partition per staff app. A pending row has id `pending:<app>:<sub>`, so an app holds at most one pending request per user. Declared only when `deployCentreData` is true (test) |
-| `serviceInventory` | `/kind` | Centre service inventory, told apart by `kind`: `url`, `cert`, `slot`, `notice` and `lease`. A `slot` row holds an app and environment while an active URL uses it. A notice id is deterministic, so a 409 on create means the notice was already sent. Declared only when `deployCentreData` is true (test) |
+| `appLogins` | `/userId` | Last login per user and staff app for eagle-centre. `userId` is the caller's Keycloak token `sub`, `id` is the app name, so a repeat login overwrites its row. Declared only when `deployCentreData` is true (test). See [[Centre-Access-Model]] § Centre users |
+| `accessRequests` | `/appName` | Centre access requests, one partition per staff app. A pending row has id `pending:<app>:<sub>`, so an app holds at most one pending request per user. Declared only when `deployCentreData` is true (test). See [[Centre-Access-Model]] § Access requests |
+| `serviceInventory` | `/kind` | Centre service inventory, told apart by `kind`: `url`, `cert`, `slot`, `notice` and `lease`. A `slot` row holds an app and environment while an active URL uses it. A notice id is deterministic, so a 409 on create means the notice was already sent. Declared only when `deployCentreData` is true (test). See [[Centre-Access-Model]] § Centre service inventory |
 | `users` | `/id` | Eagle user mirror. The partition key is also the scope field, so a project-scoped key reads no user |
 | `groups` | `/projectId` | Eagle project contact groups. Indexes `projectId` |
 | `inspections` | `/inspection` | Eagle inspections, elements and items, told apart by `kind`. One inspection and everything under it is one partition. Indexes `kind`, `projectId`, `element` |
@@ -99,29 +99,7 @@ Cosmos NoSQL caps an item at 2 MB. Boundaries reach 1.58 MB (Peace River Regiona
 
 ## Centre service inventory
 
-`/api/centre/application-urls` and `/api/centre/ssl-certificates` serve the `serviceInventory` container to eagle-centre. Every route needs a session token ([[Identity-Model]] § Routes) and one capability, read from the caller's `epic-centre` client roles. The routes are mounted only when `DEMI_CENTRE_ENABLED` is `true`.
-
-Every route also answers 403 without its capability, 502 when Keycloak cannot be read and 503 when the read client is unset.
-
-| Method and path | Capability | Audit action | Notable statuses |
-|---|---|---|---|
-| `GET /api/centre/application-urls` | `ssl-view` | none | none |
-| `POST /api/centre/application-urls` | `ssl-edit` | `centre.url.create` | 201; 400 bad field; 409 the app already has an active URL for that environment |
-| `PUT /api/centre/application-urls/:id` | `ssl-edit` | `centre.url.update` | 400 bad `url`; 404 no active URL; 409 row changed by another write |
-| `DELETE /api/centre/application-urls/:id` | `ssl-edit` | `centre.url.delete` | 204; 404 no active URL; 409 row changed |
-| `GET /api/centre/ssl-certificates` | `ssl-view` | none | none |
-| `PATCH /api/centre/ssl-certificates/:id` | `ssl-edit` | `centre.cert.renewal` | 400 bad renewal field; 404 no certificate in use; 409 row changed |
-| `POST /api/centre/ssl-certificates/:id/check` | `ssl-edit` | `centre.cert.check` | 404 no certificate in use; 409 row changed; 429 with `Retry-After: 60` |
-
-- A `DELETE` deactivates the URL and keeps the row for history. A `PUT` changes only `url`.
-- `PATCH` takes `ticketReference` (up to 50 characters), `renewalComments` (up to 2,000) and `renewalStatus` (`NONE`, `TICKET_CREATED`, `ORDERED` or `PLANNED`).
-- A check opens a TLS connection and stores the result. A failed handshake is a 200 with `checkError` set. Each caller gets 10 checks a minute per Function instance.
-
-A certificate id is `cert:<host>:<port>`, with the host in lower case and port 443 when the URL names none. Put the id in a path with the colons URL-encoded.
-
-An https URL row carries that id as `certificateId`, so URLs on one origin share one certificate row. An http URL has `certificateId` null. A certificate is listed, and its routes answer, only while an active URL uses it.
-
-[[Operating-DEMI-Data-Plane]] § Import the centre inventory loads the rows from EPIC.centre.
+The centre routes that serve the `serviceInventory` container, their capabilities and statuses: [[Centre-Access-Model]] § Centre service inventory.
 
 ## Authorization
 
