@@ -30,7 +30,7 @@ The session routes admit a token from a client in `DEMI_ALLOWED_CLIENTS` with an
 
 `POST /api/eao-analytics` takes `app_name`, a name from `src/centre/catalog.js`, and `user_auth_guid`, which must equal the caller's `sub` or `preferred_username`. The row is stored under `sub` whichever was sent, one row per user and app. `username` in `/api/centre/me` is the lower-cased `preferred_username`, for display only.
 
-The launchpad saves are keyed on `sub` in the `launchpad` row of `userdata`. An order lists active app names, each once. An app holds at most 3 bookmarks, each with a label and an http or https `url`.
+The launchpad saves are keyed on `sub` in the `launchpad` row of `userdata` ([[User-Data]] § Storage). An order lists active app names, each once. An app holds at most 3 bookmarks, each with a label and an http or https `url`.
 
 ### IDIR check
 
@@ -95,6 +95,7 @@ When `DEMI_CENTRE_MAIL` is `true`, a new request mails the requester, `DEMI_CENT
 | 404 | `:app` is not an active app | none | `PUT /api/centre/launchpad/bookmarks/:app` |
 | 500 | Store or code failure | none | Every centre route |
 | 502 | Keycloak could not be read | none | `/api/centre/applications`, `/api/centre/me`, `/api/centre/request-catalog` |
+| 503 | Keycloak signing keys, the API key registry or the APIM subscription lookup could not be read | none | Every guarded route |
 | 503 | `DEMI_CENTRE_CLIENTS` is empty | none | `POST /api/eao-analytics` |
 | 503 | Read client is off | none | `/api/centre/request-catalog`, `POST /api/centre/applications/:app/access-requests` |
 

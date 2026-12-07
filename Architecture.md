@@ -83,7 +83,7 @@ the field meanings.
 | `userdata` | `/userId` | One partition per user; every read and write of a user's own data is single-partition. See [[User-Data]] |
 | `appLogins` | `/userId` | Last login per user and staff app for eagle-centre. `userId` is the caller's Keycloak token `sub`, `id` is the app name, so a repeat login overwrites its row. Declared only when `deployCentreData` is true (test). See [[Centre-Access-Model]] § Centre users |
 | `accessRequests` | `/appName` | Centre access requests, one partition per staff app. A pending row has id `pending:<app>:<sub>`, so an app holds at most one pending request per user. Declared only when `deployCentreData` is true (test). See [[Centre-Access-Model]] § Access requests |
-| `serviceInventory` | `/kind` | Centre service inventory, told apart by `kind`: `url`, `cert`, `slot`, `notice` and `lease`. A `slot` row holds an app and environment while an active URL uses it. A notice id is deterministic, so a 409 on create means the notice was already sent. Declared only when `deployCentreData` is true (test). See [[Centre-Access-Model]] § Centre service inventory |
+| `serviceInventory` | `/kind` | Centre service inventory, told apart by `kind`: `url`, `cert`, `slot` and `notice`. A `slot` row holds an app and environment while an active URL uses it. A notice id is deterministic, so a 409 on create means the notice was already sent. Declared only when `deployCentreData` is true (test). See [[Centre-Access-Model]] § Centre service inventory |
 | `users` | `/id` | Eagle user mirror. The partition key is also the scope field, so a project-scoped key reads no user |
 | `groups` | `/projectId` | Eagle project contact groups. Indexes `projectId` |
 | `inspections` | `/inspection` | Eagle inspections, elements and items, told apart by `kind`. One inspection and everything under it is one partition. Indexes `kind`, `projectId`, `element` |
@@ -96,10 +96,6 @@ indexed or every ACL read is a full scan, and `/name` must be indexed or `ORDER 
 
 Cosmos NoSQL caps an item at 2 MB. Boundaries reach 1.58 MB (Peace River Regional District; 9 exceed
 1 MB); everything else is under 6 KB. [[Seeding]] fills the containers.
-
-## Centre service inventory
-
-The centre routes that serve the `serviceInventory` container, their capabilities and statuses: [[Centre-Access-Model]] § Centre service inventory.
 
 ## Authorization
 

@@ -146,7 +146,10 @@ The centre routes serve eagle-centre, the staff launchpad. Each setting is a Bic
 | `CENTRE_SSL_RECIPIENTS` | `centreSslRecipients` | empty | empty |
 
 A client secret setting is a Key Vault reference (`centre-kc-read-secret`, `centre-kc-manage-secret`) only when its client id is set. With the id empty the secret setting is empty. An empty client id turns that Keycloak client off.
-`DEMI_CENTRE_MAIL` is `true` or empty. An empty `DEMI_CENTRE_DST_EMAIL` skips the access-request mail to the team, an empty `DEMI_CENTRE_SUBMIT_API_URL` skips the Submit API calls, an empty `CENTRE_SSL_CHECK_SCHEDULE` registers no timer, and an empty `CENTRE_SSL_RECIPIENTS` sends no certificate notices.
+
+- `DEMI_CENTRE_MAIL` is `true` or empty.
+- An empty `DEMI_CENTRE_DST_EMAIL` skips the access-request mail to the team.
+- No code reads `DEMI_CENTRE_SUBMIT_API_URL`, `CENTRE_SSL_CHECK_SCHEDULE` or `CENTRE_SSL_RECIPIENTS`. The deploy sets them, and they change nothing.
 
 Prod has the centre off. With `centreEnabled` false the app setting is written empty, not `false`, and the
 API mounts no centre route, so each centre path answers 404.

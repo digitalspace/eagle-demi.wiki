@@ -6,9 +6,11 @@ Routes are in `src/http/routes.js`, the controller in `src/controllers/nosql/use
 
 ## Storage
 
-The Cosmos NoSQL container `userdata` in database `demi` has partition key `/userId`. Every read and write is therefore single-partition. `userId` is the caller's Keycloak `preferred_username`, lowercased, so casing differences never split one user's rows across two owners.
+The Cosmos NoSQL container `userdata` in database `demi` has partition key `/userId`. Every read and write is therefore single-partition. `userId` is the caller's Keycloak `preferred_username`, lowercased, except in the `launchpad` row, so casing differences never split one user's rows across two owners.
 
 Item `id` is `<type>:<key>`: `lasso:<slug>` for a saved map area, `query:<slug>` for a saved search query, the single row `prefs` for preferences, and the single row `workplans-view` for the Workplans view state. The `type` field repeats the discriminator so `GET /me/data` groups in one query. Polygon vertices (`ring`) are excluded from the indexing policy, because they are stored and never filtered on.
+
+The single row `launchpad` holds an eagle-centre user's launchpad order and bookmarks. Its `id` and `type` are `launchpad`, and its `userId` is the Keycloak token `sub`, not `preferred_username`. The routes that write it are in [[Centre-Access-Model]] § Routes.
 
 `azure/modules/cosmos-nosql.bicep` declares the container, and the account-scoped Cosmos DB Data Contributor role covers it. The container table is in [[Architecture]].
 
