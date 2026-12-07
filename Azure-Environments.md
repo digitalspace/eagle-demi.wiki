@@ -99,7 +99,7 @@ Each of these deploys only when its flag is true:
 | `pdf-title-worker` | `deployPdfTitleWorker` and its API-key secret in `optionalSecretNames` |
 
 Prod deploys none of `ai-search`, `document-intake`, `foundry` or `static-site`.
-Both environments deploy `document-storage`, which creates the documents account `demidocs<env>…`. Its settings are in [[Architecture]], "The documents account".
+Both param files turn on `document-storage`, which creates the documents account `demidocs<env>…`. The account exists on test. Prod gets it at its next infrastructure apply. Its settings are in [[Architecture]], "The documents account".
 `document-backup` deploys on its own from its two param files, by hand, outside `infra.yaml`.
 
 The frontend is not an App Service. The bundle is blobs in the `$web` container of a storage
@@ -249,7 +249,7 @@ excluded. The scan cap is `documentCapGBPerMonth`, set to 10000 GB in both envir
 
 The intake cost is in [[Document-Intake]] and the decision in [[ADR-015-Malware-Scanning-on-Intake]]. Canada Central list prices (measured 2026-12-04, no discount): the Defender for Storage plan is 14.02 CAD per account per month, and scanning is 0.2147 CAD per GB. The bulk load of the stored corpus is a one-time charge, because each blob is scanned once.
 
-**The Virtual Network line is per private endpoint.** Test carries four and prod two, all
+**The Virtual Network line is per private endpoint.** Test carries eight and prod four, all
 load-bearing. AI Search Basic is the only controllable line, and dropping it loses fuzzy search: see
 [[ADR-005-Cosmos-Full-Text-Search-Ruled-Out]].
 

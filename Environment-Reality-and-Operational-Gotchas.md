@@ -18,7 +18,7 @@ system wins. Deploying and verifying it is [[Operating-DEMI-in-Azure]]; probing 
 | Search | `demi-search-test` — Azure AI Search **Basic**, one replica, one partition, keyless, `publicNetworkAccess: Disabled` |
 | Summariser | `demi-foundry-test` — Azure AI Foundry in canadaeast, deployment `gpt-4.1-mini`, behind a private endpoint. Test only; there is no Foundry account in prod |
 | Dev access | VM `demi-devbox-test`, deallocated when idle: the only route to the private Cosmos and Search data planes from a laptop ([[Operating-DEMI-Data-Plane]] § Reach the data plane) |
-| Private endpoints | `pe-cosmos-nosql-test`, `pe-demi-search-test`, `pe-demi-foundry-test`, `pe-demi-cosmos-prod-copy`. All load-bearing |
+| Private endpoints | `demi-docs-pe-test`, `demi-intake-pe-test`, `eagle-backup-pe-test`, `pe-cosmos-nosql-test`, `pe-demi-foundry-test`, `pe-demi-kv-test`, `pe-demi-search-test`, `pe-notify-cosmos-test`. All load-bearing |
 | Object store | Two copies of the documents. NRS is `nrs.objectstore.gov.bc.ca`, an S3 API via the MinIO client: test bucket `zdspnb` and prod bucket `ozwdez`, both with no key prefix. Bucket `asnpnn/ozwdez/` holds a copy of prod used only as a backfill source, not read by the app. There is no MinIO in OpenShift — NRS is the shared BC Gov store. The other copy is the Azure documents account `demidocs<env>…`, container `documents-<env>`. `STORAGE_BACKEND` picks the one DEMI reads and writes; a timer sync keeps the other level ([[Operating-DEMI-in-Azure]]) |
 
 The API is Flex Consumption, so `az functionapp` is the right command family in both environments;
